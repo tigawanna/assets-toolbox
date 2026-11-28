@@ -13,15 +13,8 @@ import { Layers } from "./components/layers";
 import { ShortcutsDialog, isShortcutHelp } from "./components/shortcuts";
 import { StatusHud, type DragStatus, type Notice } from "./components/status-hud";
 import { ToolRail } from "./components/tool-rail";
-import { completeDesktopFlush, getWorkspaceId, onDesktopFlush } from "./lib/desktop";
-import {
-  documentKey,
-  loadWorkspaceFromLocal,
-  loadWorkspaceFromServer,
-  newestWorkspace,
-  saveWorkspaceToLocal,
-  saveWorkspaceToServer,
-} from "./lib/persistence";
+import type { SvgComposeCapabilities, SvgComposeFlush } from "./lib/capabilities";
+import { documentKey, newestWorkspace } from "./lib/workspace";
 import {
   AlignBottomIcon,
   AlignCenterIcon,
@@ -56,10 +49,10 @@ import { createSaveQueue } from "./lib/save-queue";
 import { toolById } from "./tools/shapes";
 
 type SaveState = "loading" | "saving" | "saved" | "backup" | "error" | "empty";
-type Flush = () => Promise<boolean>;
 
 export type AppProps = {
-  onReady?: (flush: Flush | null) => void;
+  capabilities: SvgComposeCapabilities;
+  onReady?: (flush: SvgComposeFlush | null) => void;
   onHome?: () => void;
   embedded?: boolean;
 };
@@ -73,7 +66,9 @@ const SAVE_LABELS: Record<SaveState, string> = {
   empty: "Autosave ready",
 };
 
-export default function App({ onReady, onHome, embedded = false }: AppProps) {
+export default function App({ capabilities, onReady, onHome, embedded = false }: AppProps) {
+  const capabilitiesRef = useRef(capabilities);
+  capabilitiesRef.current = capabilities;
   const containerRef = useRef<HTMLDivElement>(null);
   const stageRef = useRef<Stage | null>(null);
   const noticeId = useRef(0);
@@ -89,6 +84,7 @@ export default function App({ onReady, onHome, embedded = false }: AppProps) {
   const saveRevisionRef = useRef(0);
   const saveQueueRef = useRef(createSaveQueue());
   const workspaceIdRef = useRef("");
+  const hydrationRef = useRef<Promise<void> | null>(null);
 
   const [zoom, setZoom] = useState(1);
   const [canUndo, setCanUndo] = useState(false);
@@ -116,18 +112,22 @@ export default function App({ onReady, onHome, embedded = false }: AppProps) {
   }, []);
 
   const persistNow = useCallback((): Promise<boolean> => {
-    const pending = pendingSaveRef.current;
-    if (!pending) return Promise.resolve(true);
-    const revision = saveRevisionRef.current;
-    const workspaceId = workspaceIdRef.current;
-    const localSaved = saveWorkspaceToLocal(pending, { workspaceId }) !== null;
-    setSaveState("saving");
-
+    const hydration = hydrationRef.current;
     const run = async (): Promise<boolean> => {
+      // A close/navigation flush must include edits made while restore is in flight.
+      await hydration;
+      const pending = pendingSaveRef.current;
+      if (!pending) return true;
+      const revision = saveRevisionRef.current;
+      const workspaceId = workspaceIdRef.current;
+      const host = capabilitiesRef.current;
+      const localSaved = host.backup.save(pending, { workspaceId }) !== null;
+      setSaveState("saving");
+
       try {
-        const saved = await saveWorkspaceToServer(pending);
+        const saved = await host.workspace.save(pending);
         if (revision === saveRevisionRef.current) {
-          saveWorkspaceToLocal(saved, { workspaceId, updatedAt: saved.updatedAt });
+          host.backup.save(saved, { workspaceId, updatedAt: saved.updatedAt });
           pendingSaveRef.current = null;
           setLastSavedAt(saved.updatedAt);
           setSaveState("saved");
@@ -143,17 +143,6 @@ export default function App({ onReady, onHome, embedded = false }: AppProps) {
 
     return saveQueueRef.current(run);
   }, []);
-
-  useEffect(() => {
-    const unsubscribe = onDesktopFlush((requestId) => {
-      void persistNow().then((succeeded) => completeDesktopFlush(succeeded, requestId));
-    });
-    onReady?.(persistNow);
-    return () => {
-      unsubscribe?.();
-      onReady?.(null);
-    };
-  }, [onReady, persistNow]);
 
   const queueSave = useCallback(
     (snapshot: StageSnapshot) => {
@@ -198,6 +187,12 @@ export default function App({ onReady, onHome, embedded = false }: AppProps) {
       if (!hydratedRef.current) {
         if (!restoring && documentKey(stage.snapshot()) !== hydrationBaselineRef.current) {
           editedDuringHydrationRef.current = true;
+          const snapshot = stage.snapshot();
+          pendingSaveRef.current = {
+            name: "Untitled",
+            svg: snapshot.svg,
+            viewport: snapshot.viewport,
+          };
         }
         return;
       }
@@ -212,67 +207,96 @@ export default function App({ onReady, onHome, embedded = false }: AppProps) {
     sync();
 
     let cancelled = false;
+    let finishHydration = () => {};
+    const hydration = new Promise<void>((resolve) => {
+      finishHydration = resolve;
+    });
+    hydrationRef.current = hydration;
     const restore = async () => {
-      setSaveState("loading");
-      const workspaceId = await getWorkspaceId();
-      if (cancelled) return;
-      workspaceIdRef.current = workspaceId;
-      const [server, local] = await Promise.all([
-        loadWorkspaceFromServer().catch(() => null),
-        Promise.resolve(loadWorkspaceFromLocal(workspaceId)),
-      ]);
-      if (cancelled) return;
-      const saved = newestWorkspace(server, local);
-      const localWon =
-        saved !== null &&
-        saved === local &&
-        (server === null || Date.parse(local.updatedAt) > Date.parse(server.updatedAt));
-      const editedDuringHydration = editedDuringHydrationRef.current;
-      if (saved && !editedDuringHydration) {
-        restoring = true;
-        try {
-          stage.loadSnapshot({ svg: saved.svg, viewport: saved.viewport });
-        } finally {
-          restoring = false;
+      try {
+        setSaveState("loading");
+        const host = capabilitiesRef.current;
+        const workspaceId = await host.workspace.id().catch(() => "");
+        if (cancelled) return;
+        workspaceIdRef.current = workspaceId;
+        const [server, local] = await Promise.all([
+          host.workspace.load().catch(() => null),
+          Promise.resolve()
+            .then(() => host.backup.load(workspaceId))
+            .catch(() => null),
+        ]);
+        if (cancelled) return;
+        const saved = newestWorkspace(server, local);
+        const localWon =
+          saved !== null &&
+          saved === local &&
+          (server === null || Date.parse(local.updatedAt) > Date.parse(server.updatedAt));
+        const editedDuringHydration = editedDuringHydrationRef.current;
+        if (saved && !editedDuringHydration) {
+          restoring = true;
+          try {
+            stage.loadSnapshot({ svg: saved.svg, viewport: saved.viewport });
+          } finally {
+            restoring = false;
+          }
+          host.backup.save(saved, { workspaceId, updatedAt: saved.updatedAt });
+          setLastSavedAt(saved.updatedAt);
+          notify("Restored saved work");
         }
-        saveWorkspaceToLocal(saved, { workspaceId, updatedAt: saved.updatedAt });
-        setLastSavedAt(saved.updatedAt);
-        notify("Restored saved work");
+        lastDocumentKeyRef.current = documentKey(stage.snapshot());
+        hydratedRef.current = true;
+        pendingSaveRef.current = null;
+        if (editedDuringHydration) {
+          const snapshot = stage.snapshot();
+          pendingSaveRef.current = {
+            name: "Untitled",
+            svg: snapshot.svg,
+            viewport: snapshot.viewport,
+          };
+          setSaveState("saving");
+          void persistNow();
+        } else if (!saved) setSaveState("empty");
+        else if (localWon) {
+          pendingSaveRef.current = {
+            name: saved.name,
+            svg: saved.svg,
+            viewport: saved.viewport,
+          };
+          setSaveState("saving");
+          void persistNow();
+        } else setSaveState(server ? "saved" : "error");
+      } catch {
+        if (!cancelled) {
+          const snapshot = stage.snapshot();
+          lastDocumentKeyRef.current = documentKey(snapshot);
+          hydratedRef.current = true;
+          if (editedDuringHydrationRef.current) {
+            pendingSaveRef.current = {
+              name: "Untitled",
+              svg: snapshot.svg,
+              viewport: snapshot.viewport,
+            };
+            setSaveState("saving");
+            void persistNow();
+          } else {
+            pendingSaveRef.current = null;
+            setSaveState("error");
+          }
+        }
+      } finally {
+        finishHydration();
       }
-      lastDocumentKeyRef.current = documentKey(stage.snapshot());
-      hydratedRef.current = true;
-      pendingSaveRef.current = null;
-      if (editedDuringHydration) {
-        const snapshot = stage.snapshot();
-        pendingSaveRef.current = {
-          name: "Untitled",
-          svg: snapshot.svg,
-          viewport: snapshot.viewport,
-        };
-        setSaveState("saving");
-        void persistNow();
-      } else if (!saved) setSaveState("empty");
-      else if (localWon) {
-        pendingSaveRef.current = {
-          name: saved.name,
-          svg: saved.svg,
-          viewport: saved.viewport,
-        };
-        setSaveState("saving");
-        void persistNow();
-      } else setSaveState(server ? "saved" : "error");
     };
     void restore();
 
     const flush = () => {
       const pending = pendingSaveRef.current;
       if (!pending) return;
-      saveWorkspaceToLocal(pending, { workspaceId: workspaceIdRef.current });
-      if (navigator.sendBeacon) {
-        navigator.sendBeacon(
-          "/api/workspace",
-          new Blob([JSON.stringify(pending)], { type: "application/json" }),
-        );
+      const host = capabilitiesRef.current;
+      if (host.lifecycle.flushOnHide) {
+        host.lifecycle.flushOnHide(pending, workspaceIdRef.current);
+      } else {
+        host.backup.save(pending, { workspaceId: workspaceIdRef.current });
       }
     };
     const onVisibility = () => {
@@ -292,8 +316,23 @@ export default function App({ onReady, onHome, embedded = false }: AppProps) {
       hydratedRef.current = false;
       hydrationBaselineRef.current = "";
       editedDuringHydrationRef.current = false;
+      if (hydrationRef.current === hydration) hydrationRef.current = null;
     };
   }, [notify, queueSave]);
+
+  useEffect(() => {
+    const lifecycle = capabilitiesRef.current.lifecycle;
+    const unsubscribe = lifecycle.subscribeToFlush?.((requestId) => {
+      void persistNow().then((succeeded) => {
+        lifecycle.acknowledgeFlush?.(succeeded, requestId);
+      });
+    });
+    onReady?.(persistNow);
+    return () => {
+      unsubscribe?.();
+      onReady?.(null);
+    };
+  }, [onReady, persistNow]);
 
   useEffect(() => {
     stageRef.current?.setTool(toolById(toolId));
@@ -495,7 +534,7 @@ export default function App({ onReady, onHome, embedded = false }: AppProps) {
   const hasSelection = selectedIds.length > 0;
 
   return (
-    <div className={embedded ? "app svg-compose-root" : "app"}>
+    <div className="app svg-compose-root">
       {embedded ? (
         <header data-svg-editor-header>
           <div data-svg-header-brand>

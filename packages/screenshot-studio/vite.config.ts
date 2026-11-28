@@ -21,7 +21,7 @@ const config = defineConfig({
     tsconfigPaths: true,
   },
   ssr: {
-    external: ["drizzle-orm", "konva", "react-konva", "canvas"],
+    external: ["drizzle-orm", "konva", "react-konva"],
   },
   optimizeDeps: {
     include: [

@@ -2,9 +2,9 @@ import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { RouterProvider } from "@tanstack/react-router";
 
-import "./styles/studio.css";
-import "@assets/social-inspect/embedded.css";
-import "@assets/svg-compose/embedded.css";
+import "@tigawanna/screenshot-studio/ui/styles.css";
+import "@tigawanna/social-inspect/ui/styles.css";
+import "@tigawanna/svg-compose/ui/styles.css";
 import "./app.css";
 import "./shell.css";
 import "./cards.css";

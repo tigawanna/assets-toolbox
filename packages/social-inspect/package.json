@@ -34,13 +34,20 @@
     "CHANGELOG.md"
   ],
   "type": "module",
-  "sideEffects": false,
+  "sideEffects": [
+    "**/*.css"
+  ],
   "types": "./dist/index.d.mts",
   "exports": {
     ".": {
       "types": "./dist/index.d.mts",
       "import": "./dist/index.mjs"
     },
+    "./ui": {
+      "types": "./dist/ui.d.mts",
+      "import": "./dist/ui.mjs"
+    },
+    "./ui/styles.css": "./dist/style.css",
     "./package.json": "./package.json"
   },
   "publishConfig": {
@@ -49,16 +56,19 @@
   },
   "scripts": {
     "build": "vp pack",
+    "build:ui": "vp pack",
     "dev": "node scripts/dev.mjs",
+    "dev:ui": "vp pack --watch",
     "start": "node dist/cli.mjs",
     "test": "vp test run",
     "test:watch": "vp test",
+    "pretypecheck": "pnpm run build:ui",
     "typecheck": "tsc --noEmit && tsc --noEmit -p app/tsconfig.json",
     "lint": "vp lint",
     "lint:fix": "vp lint --fix",
     "fmt": "vp fmt",
     "fmt:check": "vp fmt --check",
-    "check-exports": "attw --pack . --profile node16 --ignore-rules cjs-resolves-to-esm",
+    "check-exports": "attw --pack . --profile node16 --ignore-rules cjs-resolves-to-esm --exclude-entrypoints ui/styles.css",
     "postbuild": "npm run check-exports",
     "prepublishOnly": "pnpm run build",
     "release": "changeset publish:social-inspect",

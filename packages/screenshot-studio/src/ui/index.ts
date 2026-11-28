@@ -1,0 +1,50 @@
+export type { ProjectSummary, StudioSettings } from "@/core/types";
+export { ProjectHome, type ProjectHomeProps } from "@/components/project-home";
+export { Studio, type StudioProps } from "@/components/studio";
+export {
+  StudioCapabilitiesProvider,
+  useStudioCapabilities,
+  type StudioFlush,
+  type StudioHostApi,
+  type StudioLifecycle,
+} from "@/ui/capabilities";
+export {
+  createStudioCollections,
+  type StudioCollections,
+  type StudioCollectionQueue,
+} from "@/ui/collections";
+export {
+  createStudioMutations,
+  createStudioRuntime,
+  type CreateStudioMutationsOptions,
+  type StudioMutations,
+} from "@/ui/mutations";
+export { StudioPortalProvider, type StudioPortalContextValue } from "@/ui/portal";
+export { StudioRuntimeProvider, useStudioRuntime, type StudioRuntimeValue } from "@/ui/provider";
+
+export type {
+  AddAssetInput,
+  AddDeviceInput,
+  AddDevicePairInput,
+  AddLineInput,
+  AddOverlayInput,
+  AddShapeInput,
+  AddTextInput,
+  ApplyStoreInput,
+  CloneBoardInput,
+  CloneCollectionInput,
+  CloneSelectedNodeInput,
+  CreateBoardInput,
+  DeleteBoardInput,
+  FocusBoardInput,
+  LoadSettingsInput,
+  PatchBoardInput,
+  PatchNodeInput,
+  RemoveCollectionInput,
+  RemoveNodeInput,
+  RenameBoardInput,
+  ReorderStackInput,
+  ReplaceSnapshotInput,
+  RestoreHistoryInput,
+  SliceRangeInput,
+} from "@/ui/capabilities";

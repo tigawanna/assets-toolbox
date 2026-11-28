@@ -302,8 +302,6 @@ export function fitCamera(
   };
 }
 
-export const FIT_CAMERA_EVENT = "screenshot-studio:fit-camera";
-
 export function nodeCollectionId(node: StudioNode, fallback: string): string {
   return node.collectionId === undefined || node.collectionId === "" ? fallback : node.collectionId;
 }

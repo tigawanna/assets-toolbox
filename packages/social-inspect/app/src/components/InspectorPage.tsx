@@ -1,18 +1,21 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { CSSProperties } from "react";
 
-import { buildAgentBrief } from "@inspect/suggestions";
-import type { InspectReport } from "@inspect/types";
+import { buildAgentBrief } from "../../../src/suggestions";
+import type { InspectReport } from "../../../src/types";
 
-import { inspectorApiPath, inspectorAssetUrl, isEditableElement } from "../inspector-utils";
+import type { InspectorCapabilities } from "../ui/capabilities";
+import { isEditableElement } from "../ui/is-editable-element";
 import { AssetPreviewGallery, type AssetPreviewItem } from "./AssetPreviewGallery";
 import { PreviewCards } from "./PreviewCards";
 
 export interface InspectorPageProps {
+  capabilities: InspectorCapabilities;
   initialUrl?: string | undefined;
   embedded?: boolean | undefined;
   onUrlChange?: ((url: string) => void) | undefined;
-  apiBase?: string | undefined;
+  /** Sticky command-bar offset in embedded mode. Numbers are interpreted as pixels. */
+  embeddedHeaderOffset?: number | string | undefined;
 }
 
 const EXAMPLES = [
@@ -54,11 +57,14 @@ function Skeleton() {
 }
 
 export function InspectorPage({
+  capabilities,
   initialUrl = "",
   embedded = false,
   onUrlChange,
-  apiBase = "",
+  embeddedHeaderOffset,
 }: InspectorPageProps) {
+  const inspectTarget = capabilities.inspect;
+  const resolveAssetUrl = capabilities.assetUrl;
   const [input, setInput] = useState(initialUrl);
   const [report, setReport] = useState<InspectReport | null>(null);
   const [error, setError] = useState("");
@@ -71,7 +77,10 @@ export function InspectorPage({
   const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const copyRequestRef = useRef(0);
   const onUrlChangeRef = useRef(onUrlChange);
-  const lastNotifiedRef = useRef<{ url: string; apiBase: string } | null>(null);
+  const lastNotifiedRef = useRef<{
+    url: string;
+    inspect: InspectorCapabilities["inspect"];
+  } | null>(null);
 
   useEffect(() => {
     onUrlChangeRef.current = onUrlChange;
@@ -128,19 +137,12 @@ export function InspectorPage({
       setReport(null);
 
       try {
-        const response = await fetch(inspectorApiPath(apiBase, "inspect"), {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ url }),
-          signal: controller.signal,
-        });
-        const data = (await response.json()) as InspectReport & { error?: string };
+        const data = await inspectTarget(url, controller.signal);
         if (controller.signal.aborted || requestRef.current !== controller) return;
-        if (!response.ok) throw new Error(data.error || `Request failed (${response.status})`);
 
         setReport(data);
         setTab("cards");
-        lastNotifiedRef.current = { url, apiBase };
+        lastNotifiedRef.current = { url, inspect: inspectTarget };
         onUrlChangeRef.current?.(url);
       } catch (cause) {
         if (controller.signal.aborted || requestRef.current !== controller) return;
@@ -152,7 +154,7 @@ export function InspectorPage({
         }
       }
     },
-    [apiBase],
+    [inspectTarget],
   );
 
   useEffect(() => {
@@ -169,9 +171,9 @@ export function InspectorPage({
     }
 
     const lastNotified = lastNotifiedRef.current;
-    if (lastNotified?.url === initialUrl && lastNotified.apiBase === apiBase) return;
+    if (lastNotified?.url === initialUrl && lastNotified.inspect === inspectTarget) return;
     void inspect(initialUrl);
-  }, [apiBase, initialUrl, inspect]);
+  }, [initialUrl, inspect, inspectTarget]);
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -192,7 +194,7 @@ export function InspectorPage({
     return () => window.removeEventListener("keydown", onKey);
   }, []);
 
-  const proxy = useCallback((url: string) => inspectorAssetUrl(apiBase, url), [apiBase]);
+  const proxy = useCallback((url: string) => resolveAssetUrl(url), [resolveAssetUrl]);
 
   const assetItems: AssetPreviewItem[] = report
     ? [
@@ -602,8 +604,21 @@ export function InspectorPage({
     </>
   );
 
+  const rootStyle =
+    embeddedHeaderOffset === undefined
+      ? undefined
+      : ({
+          "--inspect-header-offset":
+            typeof embeddedHeaderOffset === "number"
+              ? `${embeddedHeaderOffset}px`
+              : embeddedHeaderOffset,
+        } as CSSProperties);
+
   return (
-    <div className={`social-inspect-root ${embedded ? "inspect-embedded" : "inspect-standalone"}`}>
+    <div
+      className={`social-inspect-root ${embedded ? "inspect-embedded" : "inspect-standalone"}`}
+      style={rootStyle}
+    >
       {embedded ? page : <div className="inspect-shell">{page}</div>}
     </div>
   );

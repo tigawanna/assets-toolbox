@@ -1,10 +1,11 @@
 import { useCallback, useEffect } from "react";
 import { useNavigate, useSearch } from "@tanstack/react-router";
 import { Search } from "lucide-react";
-import { InspectorPage } from "@assets/social-inspect/components/InspectorPage";
+import { InspectorPage } from "@tigawanna/social-inspect/ui";
 
 import { PackageIcon } from "../components/PackageIcon";
 import { ToolHeader, ToolHeaderButton } from "../components/ToolHeader";
+import { desktopInspectorCapabilities } from "../lib/social-inspect-capabilities";
 import { useProjectDocument } from "../lib/projects/context";
 
 export function SocialInspectRoute() {
@@ -57,7 +58,13 @@ export function SocialInspectRoute() {
           </ToolHeaderButton>
         }
       />
-      <InspectorPage embedded initialUrl={url ?? ""} onUrlChange={onUrlChange} />
+      <InspectorPage
+        embedded
+        embeddedHeaderOffset={44}
+        initialUrl={url ?? ""}
+        onUrlChange={onUrlChange}
+        capabilities={desktopInspectorCapabilities}
+      />
     </>
   );
 }

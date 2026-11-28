@@ -17,7 +17,7 @@ import { useDesktopFlush, useFlushRegistry } from "../lib/flush";
 import { getActiveProjectId } from "../lib/projects/client";
 import { hasSeenTour } from "../lib/tour";
 import { registerMcpBridge } from "../lib/mcp";
-import { setDesktopModuleActive } from "../lib/desktop";
+import { bridgeDesktopFlush, setDesktopModuleActive } from "../lib/desktop";
 import { formatPlatform, getSystemInfo, type NativeSystemInfo } from "../lib/native";
 import { THEME_LABELS, nextTheme, toggleTheme, useTheme } from "../lib/theme";
 import { PackageIcon } from "./PackageIcon";
@@ -56,12 +56,14 @@ export function AppShell({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     const unregister = registerMcpBridge();
+    const unsubscribeFlush = bridgeDesktopFlush("mcp", mcpFlush);
     setDesktopModuleActive("mcp", true);
     return () => {
       unregister();
+      unsubscribeFlush?.();
       setDesktopModuleActive("mcp", false);
     };
-  }, []);
+  }, [mcpFlush]);
 
   const pathParts = location.pathname.split("/").filter(Boolean);
   const currentSlug = pathParts[0] === "projects" ? (pathParts[2] ?? "") : (pathParts[1] ?? "");

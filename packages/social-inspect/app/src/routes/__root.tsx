@@ -3,7 +3,7 @@ import "@fontsource-variable/jetbrains-mono/index.css";
 
 import { HeadContent, Scripts, createRootRoute } from "@tanstack/react-router";
 
-import appCss from "../styles.css?url";
+import appCss from "@tigawanna/social-inspect/ui/styles.css?url";
 import standaloneCss from "../standalone.css?url";
 
 export const Route = createRootRoute({

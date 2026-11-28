@@ -1,7 +1,6 @@
 import { count } from "@tanstack/db";
 import { HotkeysProvider, useHotkeys, useFormatForDisplay } from "@tanstack/react-hotkeys";
 import { useLiveQuery } from "@tanstack/react-db";
-import { Link } from "@tanstack/react-router";
 import {
   BookmarkPlus,
   Download,
@@ -15,12 +14,15 @@ import {
   SlidersHorizontal,
   Undo2,
 } from "lucide-react";
-import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { flushSync } from "react-dom";
 
 import { downloadSnapshotsZip } from "@/canvas/export-slices";
 import { CanvasHost } from "@/canvas/canvas-host";
-import { completeDesktopFlush, onDesktopFlush, type DesktopFlush } from "@/desktop/runtime";
+import type { StudioFlush } from "@/ui/capabilities";
+import { useStudioCapabilities } from "@/ui/capabilities";
+import { StudioPortalProvider } from "@/ui/portal";
+import { useStudioRuntime } from "@/ui/provider";
 import { ScreenshotStudioIcon } from "@/components/brand-icon";
 import { BoardCloneMenu } from "@/components/board-clone-menu";
 import { StudioSheet } from "@/components/studio-sheet";
@@ -53,7 +55,6 @@ import {
   collectionAsBoard,
   collectionFill,
   collectionSelectionId,
-  FIT_CAMERA_EVENT,
   parseCollectionSelection,
   patchCollection,
   removeSceneCollection,
@@ -72,42 +73,6 @@ import {
   type StudioNode,
   type StudioSnapshot,
 } from "@/lib/studio";
-import {
-  applySnapshot,
-  assetsCollection,
-  clearStudio,
-  mergeSnapshot,
-  boardCollection,
-  dropNode,
-  eventsCollection,
-  nodesCollection,
-  pruneNodes,
-  replaceBoard,
-  replaceNode,
-} from "@/lib/studio-collections";
-import {
-  addAsset,
-  addDevice,
-  addDevicePair,
-  addLine,
-  addOverlay,
-  addText,
-  applyStore,
-  cloneCollection,
-  focusBoard,
-  cloneSelectedNode,
-  cloneSlices,
-  deleteSlices,
-  loadStudio,
-  patchBoard,
-  patchNode,
-  removeCollection,
-  removeNode,
-  renameBoard,
-  reorderStack,
-  restoreHistory,
-  undoEvent,
-} from "@/server/fns";
 
 function busyLabel(busy: string): string {
   if (busy === "delete-strip") return "Deleting strip…";
@@ -118,12 +83,13 @@ function busyLabel(busy: string): string {
 
 export type StudioProps = {
   projectId: string;
-  onReady?: (flush: DesktopFlush | null) => void;
-  onHome?: () => void;
-  onSaveTemplate?: (name: string) => Promise<void> | void;
+  onReady?: (flush: StudioFlush | null) => void;
+  onHome: () => void;
+  onSaveTemplate?: (name: string, snapshot: StudioSnapshot) => Promise<void> | void;
   templatesPanel?: ReactNode;
   reloadKey?: number;
   embedded?: boolean;
+  portalContainer?: Element | null;
 };
 
 export function Studio({
@@ -134,19 +100,22 @@ export function Studio({
   templatesPanel,
   reloadKey,
   embedded = false,
+  portalContainer,
 }: StudioProps) {
   return (
-    <HotkeysProvider>
-      <StudioShell
-        projectId={projectId}
-        onReady={onReady}
-        onHome={onHome}
-        onSaveTemplate={onSaveTemplate}
-        templatesPanel={templatesPanel}
-        reloadKey={reloadKey}
-        embedded={embedded}
-      />
-    </HotkeysProvider>
+    <StudioPortalProvider embedded={embedded} container={portalContainer}>
+      <HotkeysProvider>
+        <StudioShell
+          projectId={projectId}
+          onReady={onReady}
+          onHome={onHome}
+          onSaveTemplate={onSaveTemplate}
+          templatesPanel={templatesPanel}
+          reloadKey={reloadKey}
+          embedded={embedded}
+        />
+      </HotkeysProvider>
+    </StudioPortalProvider>
   );
 }
 
@@ -160,21 +129,23 @@ function StudioShell({
   embedded,
 }: {
   projectId: string;
-  onReady?: (flush: DesktopFlush | null) => void;
-  onHome?: () => void;
-  onSaveTemplate?: (name: string) => Promise<void> | void;
+  onReady?: (flush: StudioFlush | null) => void;
+  onHome: () => void;
+  onSaveTemplate?: (name: string, snapshot: StudioSnapshot) => Promise<void> | void;
   templatesPanel?: ReactNode;
   reloadKey?: number;
   embedded: boolean;
 }) {
-  const boardQuery = useLiveQuery((q) => q.from({ board: boardCollection }));
-  const nodeQuery = useLiveQuery((q) => q.from({ node: nodesCollection }));
-  const assetQuery = useLiveQuery((q) => q.from({ asset: assetsCollection }));
+  const api = useStudioCapabilities();
+  const { collections, mutations } = useStudioRuntime();
+  const boardQuery = useLiveQuery((q) => q.from({ board: collections.board }));
+  const nodeQuery = useLiveQuery((q) => q.from({ node: collections.nodes }));
+  const assetQuery = useLiveQuery((q) => q.from({ asset: collections.assets }));
   const recentEvents = useLiveQuery((q) =>
-    q.from({ event: eventsCollection }).orderBy(({ event }) => event.seq, "desc"),
+    q.from({ event: collections.events }).orderBy(({ event }) => event.seq, "desc"),
   );
   const eventTotal = useLiveQuery((q) =>
-    q.from({ event: eventsCollection }).select(({ event }) => ({ total: count(event.id) })),
+    q.from({ event: collections.events }).select(({ event }) => ({ total: count(event.id) })),
   );
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [error, setError] = useState("");
@@ -189,17 +160,8 @@ function StudioShell({
   const [hydratedProjectId, setHydratedProjectId] = useState<string | null>(null);
   const hydrated = hydratedProjectId === projectId;
   const undoRef = useRef<() => void>(() => {});
+  const disposalTicket = useRef(0);
   const undoing = useRef(false);
-  const projectIdRef = useRef(projectId);
-  const projectGeneration = useRef(0);
-  if (projectIdRef.current !== projectId) {
-    projectIdRef.current = projectId;
-    projectGeneration.current += 1;
-  }
-  const mutationQueue = useRef<Promise<void>>(Promise.resolve());
-  const pendingOperations = useRef(0);
-  const idleWaiters = useRef<Array<() => void>>([]);
-  const mutationFailed = useRef(false);
   const nameRevision = useRef(0);
   const stripRevision = useRef(0);
   const nameEditing = useRef(false);
@@ -214,7 +176,6 @@ function StudioShell({
   const duplicateHint = formatHotkey("Mod+D");
   const undoHint = formatHotkey("Mod+Z");
   const presets = listPresets();
-  const pid = { projectId };
   const board = boardQuery.data[0] ?? defaultBoard();
   const nodes = nodeQuery.data ?? [];
   const assets = assetQuery.data ?? [];
@@ -267,7 +228,7 @@ function StudioShell({
   const appPresets = presets.filter((preset) => preset.store === "app-store");
 
   function isProjectCurrent(generation: number): boolean {
-    return projectGeneration.current === generation && projectIdRef.current === projectId;
+    return mutations.isCurrent(generation);
   }
 
   function reportError(cause: unknown, fallback: string, generation: number) {
@@ -275,55 +236,7 @@ function StudioShell({
     setError(cause instanceof Error ? cause.message : fallback);
   }
 
-  function serializeMutation<T>(generation: number, work: () => Promise<T>): Promise<T | null> {
-    const run = mutationQueue.current.then(async () => {
-      if (!isProjectCurrent(generation)) return null;
-      return await work();
-    });
-    mutationQueue.current = run.then(
-      () => {},
-      () => {},
-    );
-    return run;
-  }
-
-  function beginOperation(): () => void {
-    pendingOperations.current += 1;
-    let ended = false;
-    return () => {
-      if (ended) return;
-      ended = true;
-      pendingOperations.current -= 1;
-      if (pendingOperations.current === 0) {
-        const waiters = idleWaiters.current;
-        idleWaiters.current = [];
-        for (const resolve of waiters) resolve();
-      }
-    };
-  }
-
-  async function waitForOperations(): Promise<void> {
-    while (pendingOperations.current > 0) {
-      await new Promise<void>((resolve) => idleWaiters.current.push(resolve));
-    }
-  }
-
-  const flush = useCallback<DesktopFlush>(async () => {
-    await waitForOperations();
-    await mutationQueue.current;
-    return !mutationFailed.current;
-  }, []);
-
-  useEffect(() => {
-    const unsubscribe = onDesktopFlush("studio", (requestId) => {
-      void flush().then((succeeded) => completeDesktopFlush("studio", succeeded, requestId));
-    });
-    onReady?.(flush);
-    return () => {
-      unsubscribe?.();
-      onReady?.(null);
-    };
-  }, [flush, onReady]);
+  const flush = mutations.flush;
 
   useHotkeys([
     { hotkey: embedded ? "[" : "Mod+B", callback: () => setLeftOpen((open) => !open) },
@@ -347,73 +260,68 @@ function StudioShell({
   ]);
 
   useEffect(() => {
-    void focusBoard({ data: { projectId } });
-    const onFocus = () => {
-      void focusBoard({ data: { projectId } });
+    const focus = () => {
+      void api.boards.focusBoard({ projectId }).catch(() => {
+        // Focus tracking is optional; editing does not depend on it.
+      });
     };
-    window.addEventListener("focus", onFocus);
-    return () => window.removeEventListener("focus", onFocus);
-  }, [projectId]);
-
-  useEffect(() => {
-    return () => {
-      projectGeneration.current += 1;
-    };
-  }, []);
+    focus();
+    window.addEventListener("focus", focus);
+    return () => window.removeEventListener("focus", focus);
+  }, [api, projectId]);
 
   useEffect(() => {
     let cancelled = false;
-    const generation = projectGeneration.current;
+    const hydration = mutations.hydrate();
+    const generation = mutations.captureGeneration();
     nameRevision.current = 0;
     stripRevision.current = 0;
     nameEditing.current = false;
     stripEditing.current = false;
     undoing.current = false;
-    mutationFailed.current = false;
     setError("");
     setSelectedId(null);
     setBusy("");
     setReloading(false);
     setHydratedProjectId(null);
-    void (async () => {
-      try {
-        await clearStudio();
-        if (cancelled || !isProjectCurrent(generation)) return;
-        const snapshot = await loadStudio({ data: { projectId } });
-        if (cancelled || !isProjectCurrent(generation)) return;
-        await applySnapshot(snapshot);
-        if (!cancelled && isProjectCurrent(generation)) setHydratedProjectId(projectId);
-      } catch (cause: unknown) {
+    void hydration
+      .then((loaded) => {
+        if (!cancelled && loaded && isProjectCurrent(generation)) {
+          setHydratedProjectId(projectId);
+        }
+      })
+      .catch((cause: unknown) => {
         if (!cancelled) reportError(cause, "Could not load", generation);
-      }
-    })();
+      });
     return () => {
       cancelled = true;
     };
-  }, [projectId, reloadKey]);
-
-  const seqRef = useRef(0);
-  seqRef.current = events[0]?.seq ?? total;
+  }, [mutations, projectId, reloadKey]);
 
   useEffect(() => {
-    if (embedded || !hydrated) return;
-    const generation = projectGeneration.current;
-    const source = new EventSource(`/api/live?projectId=${encodeURIComponent(projectId)}`);
-    source.onmessage = (event) => {
-      let payload: { type?: string; seq?: number } = {};
-      try {
-        payload = JSON.parse(event.data) as { type?: string; seq?: number };
-      } catch {
-        return;
-      }
-      if (payload.type !== "change") return;
-      if (typeof payload.seq === "number" && payload.seq <= seqRef.current) return;
-      void loadStudio({ data: { projectId } }).then((snapshot) => {
-        if (isProjectCurrent(generation)) return mergeSnapshot(snapshot);
+    const unregister = api.lifecycle?.register(flush);
+    onReady?.(flush);
+    return () => {
+      unregister?.();
+      onReady?.(null);
+    };
+  }, [api.lifecycle, flush, onReady]);
+
+  useEffect(() => {
+    const ticket = ++disposalTicket.current;
+    return () => {
+      queueMicrotask(() => {
+        if (disposalTicket.current === ticket) mutations.dispose();
       });
     };
-    return () => source.close();
-  }, [embedded, hydrated, projectId]);
+  }, [mutations]);
+
+  useEffect(() => {
+    if (!hydrated) return;
+    return mutations.subscribe((cause) =>
+      reportError(cause, "Could not refresh", mutations.captureGeneration()),
+    );
+  }, [hydrated, mutations]);
 
   useEffect(() => {
     if (!nameEditing.current && nameRevision.current === 0) setNameDraft(board.name);
@@ -467,66 +375,10 @@ function StudioShell({
     return () => window.removeEventListener("keydown", onKey);
   }, [selected, span]);
 
-  async function persist<T extends StudioSnapshot>(work: () => Promise<T>): Promise<T | null> {
-    const endOperation = beginOperation();
-    const generation = projectGeneration.current;
-    if (!isProjectCurrent(generation)) {
-      endOperation();
-      return null;
-    }
+  function save(work: () => Promise<StudioSnapshot | null>) {
+    const generation = mutations.captureGeneration();
     setError("");
-    try {
-      const snapshot = await serializeMutation(generation, async () => {
-        const result = await work();
-        if (!isProjectCurrent(generation)) return null;
-        await mergeSnapshot(result);
-        if (isProjectCurrent(generation)) mutationFailed.current = false;
-        return isProjectCurrent(generation) ? result : null;
-      });
-      return snapshot;
-    } catch (cause: unknown) {
-      if (isProjectCurrent(generation)) mutationFailed.current = true;
-      reportError(cause, "Could not save", generation);
-      throw cause;
-    } finally {
-      endOperation();
-    }
-  }
-
-  function save(work: () => Promise<StudioSnapshot>) {
-    void persist(work).catch(() => {
-      // persist has already reported the error for the active project.
-    });
-  }
-
-  async function persistLive(
-    work: () => Promise<StudioSnapshot>,
-    live: (generation: number) => Promise<void>,
-  ): Promise<StudioSnapshot | null> {
-    const endOperation = beginOperation();
-    const generation = projectGeneration.current;
-    if (!isProjectCurrent(generation)) {
-      endOperation();
-      return null;
-    }
-    setError("");
-    try {
-      await live(generation);
-      if (!isProjectCurrent(generation)) return null;
-      return await serializeMutation(generation, async () => {
-        const snapshot = await work();
-        if (!isProjectCurrent(generation)) return null;
-        await mergeSnapshot(snapshot);
-        if (isProjectCurrent(generation)) mutationFailed.current = false;
-        return isProjectCurrent(generation) ? snapshot : null;
-      });
-    } catch (cause: unknown) {
-      if (isProjectCurrent(generation)) mutationFailed.current = true;
-      reportError(cause, "Could not save", generation);
-      return null;
-    } finally {
-      endOperation();
-    }
+    void work().catch((cause: unknown) => reportError(cause, "Could not save", generation));
   }
 
   function markBusy(next: string) {
@@ -539,40 +391,39 @@ function StudioShell({
     label: string,
     kind: "edit" | "move" | "transform" = "edit",
   ) {
-    if (!isProjectCurrent(projectGeneration.current)) return;
+    const generation = mutations.captureGeneration();
+    if (!isProjectCurrent(generation)) return;
     const current = nodes.find((node) => node.id === id);
     if (current === undefined) return;
     const next = { ...current, ...patch, id: current.id, type: current.type } as StudioNode;
-    await persistLive(
-      () => patchNode({ data: { ...pid, id, patch, label, kind } }),
-      () => replaceNode(next),
-    );
+    setError("");
+    try {
+      await mutations.patchNode({ id, patch, label, kind }, next);
+    } catch (cause: unknown) {
+      reportError(cause, "Could not save", generation);
+    }
   }
 
   async function removeSelected(id: string) {
-    if (!isProjectCurrent(projectGeneration.current)) return;
+    const generation = mutations.captureGeneration();
+    if (!isProjectCurrent(generation)) return;
     setSelectedId(null);
-    await persistLive(
-      () => removeNode({ data: { ...pid, id } }),
-      () => dropNode(id),
-    );
+    setError("");
+    try {
+      await mutations.removeNode({ id });
+    } catch (cause: unknown) {
+      reportError(cause, "Could not remove", generation);
+    }
   }
 
   async function commitBoardName(raw: string, normalizeDraft = true) {
-    const generation = projectGeneration.current;
+    const generation = mutations.captureGeneration();
     if (!isProjectCurrent(generation)) return;
     const name = raw.trim() === "" ? "Untitled" : raw.trim();
     if (normalizeDraft) setNameDraft(name);
     const revision = ++nameRevision.current;
     try {
-      const snapshot = await persist(async () => {
-        const result: unknown = await renameBoard({ data: { ...pid, name } });
-        // The browser adapter returns a snapshot; the canonical server returns a summary.
-        if (result !== null && typeof result === "object" && "board" in result) {
-          return result as StudioSnapshot;
-        }
-        return loadStudio({ data: pid });
-      });
+      const snapshot = await mutations.renameBoard({ name });
       if (snapshot === null || !isProjectCurrent(generation) || revision !== nameRevision.current) {
         return;
       }
@@ -593,21 +444,14 @@ function StudioShell({
   }
 
   async function commitStripName(raw: string, normalizeDraft = true) {
-    const generation = projectGeneration.current;
+    const generation = mutations.captureGeneration();
     if (!isProjectCurrent(generation)) return;
     const collectionId = activeCollection.id;
     const name = raw.trim() === "" ? activeCollection.name : raw.trim();
     if (normalizeDraft) setStripDraft(name);
     const revision = ++stripRevision.current;
     try {
-      // The browser adapter supports history-preserving collection renames. The
-      // canonical server keeps its existing patchBoard API in standalone mode.
-      const renameCollection = renameBoard as unknown as (options: {
-        data: { projectId: string; name: string; collectionId: string };
-      }) => Promise<StudioSnapshot>;
-      const snapshot = embedded
-        ? await persist(() => renameCollection({ data: { ...pid, collectionId, name } }))
-        : await persist(() => patchBoard({ data: { ...pid, collectionId, name } }));
+      const snapshot = await mutations.renameBoard({ collectionId, name });
       if (
         snapshot === null ||
         !isProjectCurrent(generation) ||
@@ -644,10 +488,13 @@ function StudioShell({
   }
 
   async function moveCollection(id: string, x: number, y: number) {
-    await persistLive(
-      () => patchBoard({ data: { ...pid, collectionId: id, x, y } }),
-      () => replaceBoard(patchCollection(board, id, { x, y })),
-    );
+    const generation = mutations.captureGeneration();
+    setError("");
+    try {
+      await mutations.patchBoard({ collectionId: id, x, y }, patchCollection(board, id, { x, y }));
+    } catch (cause: unknown) {
+      reportError(cause, "Could not save", generation);
+    }
   }
 
   async function createOverlay(
@@ -656,22 +503,17 @@ function StudioShell({
     assetName?: string,
     shape?: ShapeKind,
   ) {
-    const generation = projectGeneration.current;
+    const generation = mutations.captureGeneration();
     try {
-      const snapshot = await persist(() =>
-        addOverlay({
-          data: {
-            ...pid,
-            kind,
-            shape,
-            slice: span?.start ?? 0,
-            collectionId: activeCollection.id,
-            targetId: selected?.type === "device" ? selected.id : undefined,
-            imageId,
-            assetName,
-          },
-        }),
-      );
+      const snapshot = await mutations.addOverlay({
+        kind,
+        shape,
+        slice: span?.start ?? 0,
+        collectionId: activeCollection.id,
+        targetId: selected?.type === "device" ? selected.id : undefined,
+        imageId,
+        assetName,
+      });
       if (snapshot === null || !isProjectCurrent(generation)) return;
       const addedId = snapshot.events.at(-1)?.nodeId;
       if (addedId !== undefined && addedId !== "") setSelectedId(addedId);
@@ -681,19 +523,14 @@ function StudioShell({
   }
 
   async function createLine(smooth: boolean) {
-    const generation = projectGeneration.current;
+    const generation = mutations.captureGeneration();
     try {
-      const snapshot = await persist(() =>
-        addLine({
-          data: {
-            ...pid,
-            smooth,
-            slice: span?.start ?? 0,
-            collectionId: activeCollection.id,
-            targetId: selected?.type === "device" ? selected.id : undefined,
-          },
-        }),
-      );
+      const snapshot = await mutations.addLine({
+        smooth,
+        slice: span?.start ?? 0,
+        collectionId: activeCollection.id,
+        targetId: selected?.type === "device" ? selected.id : undefined,
+      });
       if (snapshot === null || !isProjectCurrent(generation)) return;
       const addedId = snapshot.events.at(-1)?.nodeId;
       if (addedId !== undefined && addedId !== "") setSelectedId(addedId);
@@ -719,17 +556,12 @@ function StudioShell({
   }
 
   async function commitFill(next = fill) {
-    const generation = projectGeneration.current;
+    const generation = mutations.captureGeneration();
     try {
-      await persist(() =>
-        patchBoard({
-          data: {
-            ...pid,
-            collectionId: activeCollection.id,
-            background: writeBoardFill({ ...next, bands: next.bands }),
-          },
-        }),
-      );
+      await mutations.patchBoard({
+        collectionId: activeCollection.id,
+        background: writeBoardFill({ ...next, bands: next.bands }),
+      });
     } catch (cause: unknown) {
       reportError(cause, "Could not save", generation);
     }
@@ -740,7 +572,7 @@ function StudioShell({
   }
 
   async function commitSliceFill(color: string, imageId?: string) {
-    const generation = projectGeneration.current;
+    const generation = mutations.captureGeneration();
     if (selectedBand !== undefined) {
       await commitFill({
         ...fill,
@@ -758,7 +590,7 @@ function StudioShell({
   }
 
   async function commitSliceSpan(index: number) {
-    const generation = projectGeneration.current;
+    const generation = mutations.captureGeneration();
     if (selectedBand !== undefined) {
       const next = nextCoverage(
         selectedBand.start,
@@ -789,7 +621,7 @@ function StudioShell({
   }
 
   async function resetSlice() {
-    const generation = projectGeneration.current;
+    const generation = mutations.captureGeneration();
     if (selectedBand === undefined) return;
     const start = selectedBand.start;
     await commitFill({ ...fill, bands: removeBand(fill.bands, selectedBand.id) });
@@ -797,42 +629,32 @@ function StudioShell({
   }
 
   async function deleteSelectedSlice() {
-    const generation = projectGeneration.current;
+    const generation = mutations.captureGeneration();
     if (!isProjectCurrent(generation) || span === null) return;
     if (activeCollection.sliceCount <= 1 || span.count >= activeCollection.sliceCount) return;
     setSelectedId(null);
     try {
-      await persist(() =>
-        deleteSlices({
-          data: {
-            ...pid,
-            start: span.start,
-            count: span.count,
-            collectionId: activeCollection.id,
-          },
-        }),
-      );
+      await mutations.deleteSlices({
+        start: span.start,
+        count: span.count,
+        collectionId: activeCollection.id,
+      });
     } catch (cause: unknown) {
       reportError(cause, "Could not delete slice", generation);
     }
   }
 
   async function duplicateSelectedSlice() {
-    const generation = projectGeneration.current;
+    const generation = mutations.captureGeneration();
     if (!isProjectCurrent(generation) || span === null) return;
     if (activeCollection.sliceCount + span.count > MAX_SLICES) return;
     const copyStart = span.start + span.count;
     try {
-      await persist(() =>
-        cloneSlices({
-          data: {
-            ...pid,
-            start: span.start,
-            count: span.count,
-            collectionId: activeCollection.id,
-          },
-        }),
-      );
+      await mutations.cloneSlices({
+        start: span.start,
+        count: span.count,
+        collectionId: activeCollection.id,
+      });
       if (isProjectCurrent(generation)) {
         setSelectedId(sliceSelectionId(activeCollection.id, copyStart));
       }
@@ -842,9 +664,9 @@ function StudioShell({
   }
 
   async function duplicateSelectedNode(id: string) {
-    const generation = projectGeneration.current;
+    const generation = mutations.captureGeneration();
     try {
-      const snapshot = await persist(() => cloneSelectedNode({ data: { ...pid, id } }));
+      const snapshot = await mutations.cloneSelectedNode({ id });
       if (snapshot === null || !isProjectCurrent(generation) || snapshot.nodeId === undefined) {
         return;
       }
@@ -860,35 +682,29 @@ function StudioShell({
   }
 
   async function restack(ids: string[]) {
+    const generation = mutations.captureGeneration();
     const count = ids.length;
-    await persistLive(
-      () => reorderStack({ data: { ...pid, ids } }),
-      async (generation) => {
-        for (const node of nodes) {
-          if (!isProjectCurrent(generation)) return;
-          const index = ids.indexOf(node.id);
-          if (index < 0) continue;
-          await replaceNode({ ...node, z: count - 1 - index });
-        }
-      },
-    );
+    const nextNodes = nodes.map((node) => {
+      const index = ids.indexOf(node.id);
+      return index < 0 ? node : { ...node, z: count - 1 - index };
+    });
+    setError("");
+    try {
+      await mutations.reorderStack({ ids }, nextNodes);
+    } catch (cause: unknown) {
+      reportError(cause, "Could not reorder layers", generation);
+    }
   }
 
   async function undoLast() {
-    const generation = projectGeneration.current;
+    const generation = mutations.captureGeneration();
     if (!hydrated || !isProjectCurrent(generation) || total < 1 || undoing.current) return;
     undoing.current = true;
     setError("");
     try {
-      const snapshot = await serializeMutation(generation, async () => {
-        const next = await undoEvent({ data: pid });
-        if (!isProjectCurrent(generation)) return null;
-        await applySnapshot(next);
-        return next;
-      });
+      const snapshot = await mutations.undo();
       if (snapshot !== null && isProjectCurrent(generation)) setSelectedId(null);
     } catch (cause: unknown) {
-      if (isProjectCurrent(generation)) mutationFailed.current = true;
       reportError(cause, "Could not undo", generation);
     } finally {
       undoing.current = false;
@@ -899,36 +715,25 @@ function StudioShell({
   };
 
   async function restoreToEvent(seq: number) {
-    const generation = projectGeneration.current;
+    const generation = mutations.captureGeneration();
     if (!isProjectCurrent(generation)) return;
     setError("");
     try {
-      const snapshot = await serializeMutation(generation, async () => {
-        const next = await restoreHistory({ data: { ...pid, seq } });
-        if (!isProjectCurrent(generation)) return null;
-        await applySnapshot(next);
-        return next;
-      });
+      const snapshot = await mutations.restore({ seq });
       if (snapshot !== null && isProjectCurrent(generation)) setSelectedId(null);
     } catch (cause: unknown) {
-      if (isProjectCurrent(generation)) mutationFailed.current = true;
       reportError(cause, "Could not restore", generation);
     }
   }
 
   async function reloadLatest() {
-    const generation = projectGeneration.current;
+    const generation = mutations.captureGeneration();
     if (!isProjectCurrent(generation)) return;
     setReloading(true);
     setError("");
     try {
-      await serializeMutation(generation, async () => {
-        const snapshot = await loadStudio({ data: pid });
-        if (!isProjectCurrent(generation)) return;
-        await applySnapshot(snapshot);
-      });
+      await mutations.reload();
     } catch (cause: unknown) {
-      if (isProjectCurrent(generation)) mutationFailed.current = true;
       reportError(cause, "Could not reload", generation);
     } finally {
       if (isProjectCurrent(generation)) setReloading(false);
@@ -936,16 +741,12 @@ function StudioShell({
   }
 
   async function cloneCurrent(store?: StoreName, collectionId = activeCollection.id) {
-    const generation = projectGeneration.current;
+    const generation = mutations.captureGeneration();
     if (!isProjectCurrent(generation)) return;
     markBusy("clone");
     setError("");
     try {
-      const snapshot = await persist(() =>
-        cloneCollection({
-          data: { ...pid, collectionId, store },
-        }),
-      );
+      const snapshot = await mutations.cloneCollection({ collectionId, store });
       if (snapshot === null || !isProjectCurrent(generation)) return;
       const added = boardCollections(snapshot.board).at(-1);
       if (added !== undefined) setSelectedId(collectionSelectionId(added.id));
@@ -957,7 +758,7 @@ function StudioShell({
   }
 
   async function deleteCurrentStrip(collectionId: string) {
-    const generation = projectGeneration.current;
+    const generation = mutations.captureGeneration();
     if (!isProjectCurrent(generation)) return;
     markBusy("delete-strip");
     setError("");
@@ -965,14 +766,7 @@ function StudioShell({
     const remaining = boardCollections(next.board)[0];
     setSelectedId(remaining === undefined ? null : collectionSelectionId(remaining.id));
     try {
-      await persistLive(
-        () => removeCollection({ data: { ...pid, collectionId } }),
-        async (liveGeneration) => {
-          await replaceBoard(next.board);
-          if (!isProjectCurrent(liveGeneration)) return;
-          await pruneNodes(new Set(next.nodes.map((node) => node.id)));
-        },
-      );
+      await mutations.removeCollection({ collectionId }, next);
     } catch (cause: unknown) {
       reportError(cause, "Could not delete strip", generation);
     } finally {
@@ -981,18 +775,16 @@ function StudioShell({
   }
 
   async function applyStoreRules(store: StoreName) {
-    const generation = projectGeneration.current;
+    const generation = mutations.captureGeneration();
     try {
-      await persist(() =>
-        applyStore({ data: { ...pid, store, collectionId: activeCollection.id } }),
-      );
+      await mutations.applyStore({ store, collectionId: activeCollection.id });
     } catch (cause: unknown) {
       reportError(cause, "Could not apply store rules", generation);
     }
   }
 
   async function exportCollection() {
-    const generation = projectGeneration.current;
+    const generation = mutations.captureGeneration();
     if (!isProjectCurrent(generation)) return;
     markBusy("export");
     setError("");
@@ -1027,48 +819,47 @@ function StudioShell({
     apply?: "board" | "device" | "band" | "overlay",
     shape?: ShapeKind,
   ) {
-    const generation = projectGeneration.current;
+    const generation = mutations.captureGeneration();
     if (!isProjectCurrent(generation)) return;
-    const endOperation = beginOperation();
-    try {
-      const data = await readImageFile(file);
-      if (!isProjectCurrent(generation)) return;
-      const snapshot = await persist(() =>
-        addAsset({
-          data: { ...pid, name: file.name, mime: file.type || "image/png", data },
-        }),
-      );
-      if (snapshot === null || !isProjectCurrent(generation)) return;
-      const assetId = snapshot.assetId;
-      if (assetId === undefined) return;
-      if (apply === "board") {
-        await commitBoardFill(fill.color, assetId);
+    await mutations.track(async () => {
+      try {
+        const data = await readImageFile(file);
         if (!isProjectCurrent(generation)) return;
-      }
-      if (apply === "band") {
-        await commitSliceFill(span?.color ?? fill.color, assetId);
-        if (!isProjectCurrent(generation)) return;
-      }
-      if (apply === "device" && selected !== null && selected.type === "device") {
-        await commitNode(selected.id, { screenAssetId: assetId }, "Screen image");
-        if (!isProjectCurrent(generation)) return;
-      }
-      if (apply === "overlay") {
-        if (selected !== null && selected.type === "shape") {
-          await commitNode(
-            selected.id,
-            { imageId: assetId, ...(shape === undefined ? {} : { shape }) },
-            "Overlay image",
-          );
-        } else {
-          await createOverlay("image", assetId, file.name, shape);
+        const snapshot = await mutations.addAsset({
+          name: file.name,
+          mime: file.type || "image/png",
+          data,
+        });
+        if (snapshot === null || !isProjectCurrent(generation)) return;
+        const assetId = snapshot.assetId;
+        if (assetId === undefined) return;
+        if (apply === "board") {
+          await commitBoardFill(fill.color, assetId);
+          if (!isProjectCurrent(generation)) return;
         }
+        if (apply === "band") {
+          await commitSliceFill(span?.color ?? fill.color, assetId);
+          if (!isProjectCurrent(generation)) return;
+        }
+        if (apply === "device" && selected !== null && selected.type === "device") {
+          await commitNode(selected.id, { screenAssetId: assetId }, "Screen image");
+          if (!isProjectCurrent(generation)) return;
+        }
+        if (apply === "overlay") {
+          if (selected !== null && selected.type === "shape") {
+            await commitNode(
+              selected.id,
+              { imageId: assetId, ...(shape === undefined ? {} : { shape }) },
+              "Overlay image",
+            );
+          } else {
+            await createOverlay("image", assetId, file.name, shape);
+          }
+        }
+      } catch (cause: unknown) {
+        reportError(cause, "Could not import", generation);
       }
-    } catch (cause: unknown) {
-      reportError(cause, "Could not import", generation);
-    } finally {
-      endOperation();
-    }
+    });
   }
 
   const exportLabel = busy === "export" ? "Exporting" : "Export";
@@ -1077,7 +868,8 @@ function StudioShell({
   if (!hydrated) {
     return (
       <div
-        className={`grid ${embedded ? "screenshot-studio-root h-full" : "h-screen"} place-items-center bg-background text-sm text-muted-foreground`}
+        className={`screenshot-studio-root grid ${embedded ? "h-full" : "h-screen"} place-items-center bg-background text-sm text-muted-foreground`}
+        data-studio-theme={embedded ? "host" : "standalone"}
       >
         {error === "" ? "Opening board…" : error}
       </div>
@@ -1086,31 +878,20 @@ function StudioShell({
 
   return (
     <div
-      className={`flex ${embedded ? "h-full" : "h-screen"} min-h-0 flex-col overflow-hidden bg-background text-foreground${embedded ? " screenshot-studio-root" : ""}`}
+      className={`screenshot-studio-root flex ${embedded ? "h-full" : "h-screen"} min-h-0 flex-col overflow-hidden bg-background text-foreground`}
+      data-studio-theme={embedded ? "host" : "standalone"}
     >
       <header className="no-scrollbar flex h-11 shrink-0 items-center gap-1.5 overflow-x-auto border-b border-border px-2">
-        {onHome ? (
-          <button
-            type="button"
-            className="flex shrink-0 items-center gap-1.5 text-xs text-muted-foreground transition-colors hover:text-primary"
-            title="Screenshot Studio boards"
-            aria-label="Screenshot Studio boards"
-            onClick={onHome}
-          >
-            <ScreenshotStudioIcon className="size-5" />
-            <span>Boards</span>
-          </button>
-        ) : (
-          <Link
-            to="/"
-            className="flex shrink-0 items-center gap-1.5 text-xs text-muted-foreground transition-colors hover:text-primary"
-            title="Screenshot Studio boards"
-            aria-label="Screenshot Studio boards"
-          >
-            <ScreenshotStudioIcon className="size-5" />
-            <span>Boards</span>
-          </Link>
-        )}
+        <button
+          type="button"
+          className="flex shrink-0 items-center gap-1.5 text-xs text-muted-foreground transition-colors hover:text-primary"
+          title="Screenshot Studio boards"
+          aria-label="Screenshot Studio boards"
+          onClick={onHome}
+        >
+          <ScreenshotStudioIcon className="size-5" />
+          <span>Boards</span>
+        </button>
         <Input
           aria-label="Board name"
           value={nameDraft}
@@ -1188,9 +969,7 @@ function StudioShell({
             const store = raw.slice(0, sep) as "play" | "app-store";
             const presetId = raw.slice(sep + 1);
             save(() =>
-              patchBoard({
-                data: { ...pid, collectionId: activeCollection.id, store, presetId },
-              }),
+              mutations.patchBoard({ collectionId: activeCollection.id, store, presetId }),
             );
           }}
         >
@@ -1217,13 +996,10 @@ function StudioShell({
             disabled={activeCollection.sliceCount <= 1}
             onClick={() =>
               save(() =>
-                deleteSlices({
-                  data: {
-                    ...pid,
-                    start: activeCollection.sliceCount - 1,
-                    count: 1,
-                    collectionId: activeCollection.id,
-                  },
+                mutations.deleteSlices({
+                  start: activeCollection.sliceCount - 1,
+                  count: 1,
+                  collectionId: activeCollection.id,
                 }),
               )
             }
@@ -1238,12 +1014,9 @@ function StudioShell({
             size="xs"
             onClick={() =>
               save(() =>
-                patchBoard({
-                  data: {
-                    ...pid,
-                    collectionId: activeCollection.id,
-                    sliceCount: Math.min(MAX_SLICES, activeCollection.sliceCount + 1),
-                  },
+                mutations.patchBoard({
+                  collectionId: activeCollection.id,
+                  sliceCount: Math.min(MAX_SLICES, activeCollection.sliceCount + 1),
                 }),
               )
             }
@@ -1289,7 +1062,9 @@ function StudioShell({
                     size="xs"
                     disabled={!templateName.trim()}
                     onClick={() => {
-                      void Promise.resolve(onSaveTemplate?.(templateName.trim())).finally(() => {
+                      void Promise.resolve(
+                        onSaveTemplate(templateName.trim(), { board, nodes, events, assets }),
+                      ).finally(() => {
                         setTemplateOpen(false);
                         setTemplateName("");
                       });
@@ -1341,7 +1116,7 @@ function StudioShell({
           data-testid="recenter-board"
           title="Fit every scene strip in the view (0)"
           aria-label="Recenter board"
-          onClick={() => window.dispatchEvent(new Event(FIT_CAMERA_EVENT))}
+          onClick={() => mutations.commands.fitCamera()}
         >
           <LocateFixed />
           {embedded ? null : "Recenter"}
@@ -1435,38 +1210,29 @@ function StudioShell({
               <DevicesPanel
                 onDevice={(model: DeviceModelId) =>
                   save(() =>
-                    addDevice({
-                      data: {
-                        ...pid,
-                        model,
-                        slice: span?.start ?? 0,
-                        collectionId: activeCollection.id,
-                      },
+                    mutations.addDevice({
+                      model,
+                      slice: span?.start ?? 0,
+                      collectionId: activeCollection.id,
                     }),
                   )
                 }
                 onPair={(android, apple) =>
                   save(() =>
-                    addDevicePair({
-                      data: {
-                        ...pid,
-                        android,
-                        apple,
-                        slice: span?.start ?? 0,
-                        collectionId: activeCollection.id,
-                      },
+                    mutations.addDevicePair({
+                      android,
+                      apple,
+                      slice: span?.start ?? 0,
+                      collectionId: activeCollection.id,
                     }),
                   )
                 }
                 onText={(role) =>
                   save(() =>
-                    addText({
-                      data: {
-                        ...pid,
-                        role,
-                        slice: span?.start ?? 0,
-                        collectionId: activeCollection.id,
-                      },
+                    mutations.addText({
+                      role,
+                      slice: span?.start ?? 0,
+                      collectionId: activeCollection.id,
                     }),
                   )
                 }
@@ -1509,6 +1275,7 @@ function StudioShell({
             onPatchNode={(id, patch, label) => void commitNode(id, patch, label)}
             onBringToFront={(id) => stackNode(id, "front")}
             onSendToBack={(id) => stackNode(id, "back")}
+            subscribeFitCamera={mutations.commands.subscribeFitCamera}
           />
         </main>
         {rightOpen ? (

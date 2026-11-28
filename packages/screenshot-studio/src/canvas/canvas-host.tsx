@@ -20,6 +20,7 @@ export interface CanvasHostProps extends StudioMenuActions {
     id: string,
     next: { x: number; y: number; width: number; height: number; rotation: number },
   ) => void;
+  subscribeFitCamera: (callback: () => void) => () => void;
 }
 
 export function CanvasHost(props: CanvasHostProps) {

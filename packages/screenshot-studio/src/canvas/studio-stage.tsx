@@ -14,7 +14,6 @@ import {
   applyCollectionHandleDrag,
   boardCollections,
   COLLECTION_HANDLE,
-  FIT_CAMERA_EVENT,
   fitCamera,
   collectionAsBoard,
   collectionFill,
@@ -49,6 +48,7 @@ interface StudioStageProps extends StudioMenuActions {
     id: string,
     next: { x: number; y: number; width: number; height: number; rotation: number },
   ) => void;
+  subscribeFitCamera: (callback: () => void) => () => void;
 }
 
 function konvaSelectionId(target: Konva.Node): string | null {
@@ -83,6 +83,7 @@ export function StudioStage({
   onPatchNode,
   onBringToFront,
   onSendToBack,
+  subscribeFitCamera,
 }: StudioStageProps) {
   const wrapper = useRef<HTMLDivElement>(null);
   const stageRef = useRef<Konva.Stage>(null);
@@ -144,11 +145,7 @@ export function StudioStage({
     setFitted(true);
   }, [fitted, size.height, size.width]);
 
-  useEffect(() => {
-    const fit = () => applyFit();
-    window.addEventListener(FIT_CAMERA_EVENT, fit);
-    return () => window.removeEventListener(FIT_CAMERA_EVENT, fit);
-  }, []);
+  useEffect(() => subscribeFitCamera(() => applyFit()), [subscribeFitCamera]);
 
   useEffect(() => {
     const down = (event: KeyboardEvent) => {

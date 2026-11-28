@@ -8,6 +8,10 @@
     "lib": ["ES2022", "DOM", "DOM.Iterable"],
     "types": ["vite/client", "node"],
     "moduleResolution": "bundler",
+    "paths": {
+      "@tigawanna/svg-compose/ui": ["./src/ui/index.ts"],
+      "@tigawanna/svg-compose/ui/styles.css": ["./src/ui/styles.css"]
+    },
     "noEmit": true,
     "skipLibCheck": true,
     "strict": true,

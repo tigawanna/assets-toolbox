@@ -1,9 +1,9 @@
-import { useCallback, useEffect } from "react";
+import { useCallback } from "react";
 import { useNavigate, useParams } from "@tanstack/react-router";
-import { ProjectHome } from "@assets/screenshot-studio/components/project-home";
-import { Studio } from "@assets/screenshot-studio/components/studio";
+import { ProjectHome, Studio } from "@tigawanna/screenshot-studio/ui";
 
-import { setDesktopModuleActive, type DesktopFlush } from "../lib/desktop";
+import { DesktopStudioProvider } from "../lib/studio/runtime";
+import type { DesktopFlush } from "../lib/desktop";
 import { useFlushRegistry } from "../lib/flush";
 
 export function ScreenshotStudioHomeRoute() {
@@ -19,7 +19,9 @@ export function ScreenshotStudioHomeRoute() {
 
   return (
     <div className="editor-page">
-      <ProjectHome onOpenBoard={openBoard} />
+      <DesktopStudioProvider projectId="">
+        <ProjectHome onOpenBoard={openBoard} />
+      </DesktopStudioProvider>
     </div>
   );
 }
@@ -42,14 +44,11 @@ export function ScreenshotStudioBoardRoute({ projectId }: { projectId: string })
     void navigate({ to: "/packages/screenshot-studio" });
   }, [navigate]);
 
-  useEffect(() => {
-    setDesktopModuleActive("studio", true);
-    return () => setDesktopModuleActive("studio", false);
-  }, []);
-
   return (
     <div className="editor-page">
-      <Studio projectId={projectId} embedded onReady={onReady} onHome={goHome} />
+      <DesktopStudioProvider projectId={projectId}>
+        <Studio projectId={projectId} embedded onReady={onReady} onHome={goHome} />
+      </DesktopStudioProvider>
     </div>
   );
 }

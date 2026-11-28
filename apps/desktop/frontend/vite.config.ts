@@ -3,18 +3,6 @@ import react from "@vitejs/plugin-react";
 import { fileURLToPath } from "node:url";
 import { defineConfig } from "vite-plus";
 
-const studioSource = fileURLToPath(
-  new URL("../../../packages/screenshot-studio/src/", import.meta.url),
-);
-const studioBrowserApi = fileURLToPath(
-  new URL("../../../packages/screenshot-studio/src/desktop/browser-fns.ts", import.meta.url),
-);
-const socialAppSource = fileURLToPath(
-  new URL("../../../packages/social-inspect/app/src/", import.meta.url),
-);
-const socialCoreSource = fileURLToPath(
-  new URL("../../../packages/social-inspect/src/", import.meta.url),
-);
 const socialApiTarget =
   process.env.SOCIAL_INSPECT_API_URL ??
   `http://${process.env.SOCIAL_INSPECT_API_ADDR ?? "127.0.0.1:4332"}`;
@@ -22,32 +10,23 @@ const socialApiTarget =
 export default defineConfig({
   plugins: [react(), tailwindcss()],
   resolve: {
+    dedupe: ["react", "react-dom", "@tanstack/db", "@tanstack/react-db"],
     alias: [
+      {
+        // jsdom resolves Konva's Node entry, which needs the native `canvas` package.
+        find: /^konva$/,
+        replacement: fileURLToPath(
+          new URL(
+            "../../../packages/screenshot-studio/node_modules/konva/lib/index.js",
+            import.meta.url,
+          ),
+        ),
+      },
       {
         find: "@tigawanna/cabra-sound",
         replacement: fileURLToPath(
           new URL("../../../packages/cabra-sound/src/index.ts", import.meta.url),
         ),
-      },
-      {
-        find: /^@\/server\/fns$/,
-        replacement: studioBrowserApi,
-      },
-      {
-        find: /^@\//,
-        replacement: studioSource,
-      },
-      {
-        find: "@assets/screenshot-studio",
-        replacement: studioSource,
-      },
-      {
-        find: /^@inspect\//,
-        replacement: socialCoreSource,
-      },
-      {
-        find: "@assets/social-inspect",
-        replacement: socialAppSource,
       },
       {
         find: "@assets/brand-assets",
@@ -56,10 +35,6 @@ export default defineConfig({
       {
         find: "@assets/expo-assets",
         replacement: fileURLToPath(new URL("../../../packages/expo-assets/src/", import.meta.url)),
-      },
-      {
-        find: "@assets/svg-compose",
-        replacement: fileURLToPath(new URL("../../../packages/svg-compose/src/", import.meta.url)),
       },
     ],
   },
@@ -100,5 +75,16 @@ export default defineConfig({
     environment: "jsdom",
     setupFiles: ["src/test/setup.ts"],
     include: ["src/**/*.test.{ts,tsx}"],
+    alias: [
+      {
+        find: /^react-konva$/,
+        replacement: fileURLToPath(new URL("./src/test/react-konva-stub.tsx", import.meta.url)),
+      },
+    ],
+    server: {
+      deps: {
+        inline: ["react-konva"],
+      },
+    },
   },
 });

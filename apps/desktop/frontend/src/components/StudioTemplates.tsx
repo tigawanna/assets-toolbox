@@ -8,7 +8,7 @@ import {
   saveStudioTemplate,
 } from "../lib/studio-templates";
 import type { TemplateRecord } from "../lib/templates/types";
-import type { StudioSnapshot } from "@assets/screenshot-studio/lib/studio";
+import type { StudioSnapshot } from "@tigawanna/screenshot-studio/core";
 import { ToolHeaderButton } from "./ToolHeader";
 import "./studio-templates.css";
 

@@ -1,0 +1,346 @@
+@import "tailwindcss/preflight.css" layer(base);
+@import "tailwindcss/utilities.css" layer(utilities);
+
+@source "../components";
+@source "../canvas";
+@source "../devices";
+@source "../hooks";
+
+@custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *, .dark, .dark *));
+
+@theme inline {
+  --color-background: var(--studio-background);
+  --color-foreground: var(--studio-foreground);
+  --color-primary: var(--studio-primary);
+  --color-primary-foreground: var(--studio-primary-foreground);
+  --color-secondary: var(--studio-secondary);
+  --color-secondary-foreground: var(--studio-secondary-foreground);
+  --color-muted: var(--studio-muted);
+  --color-muted-foreground: var(--studio-muted-foreground);
+  --color-accent: var(--studio-accent);
+  --color-accent-foreground: var(--studio-accent-foreground);
+  --color-destructive: var(--studio-destructive);
+  --color-border: var(--studio-border);
+  --color-input: var(--studio-input);
+  --color-ring: var(--studio-ring);
+  --color-popover: var(--studio-popover);
+  --color-popover-foreground: var(--studio-popover-foreground);
+  --color-sidebar: var(--studio-sidebar);
+  --color-sidebar-foreground: var(--studio-sidebar-foreground);
+  --color-sidebar-primary: var(--studio-sidebar-primary);
+  --color-sidebar-primary-foreground: var(--studio-sidebar-primary-foreground);
+  --color-sidebar-accent: var(--studio-sidebar-accent);
+  --color-sidebar-accent-foreground: var(--studio-sidebar-accent-foreground);
+  --color-sidebar-border: var(--studio-sidebar-border);
+  --color-sidebar-ring: var(--studio-sidebar-ring);
+  --font-sans: var(--font-sans, ui-sans-serif, system-ui, sans-serif);
+  --font-mono: var(--font-mono, ui-monospace, SFMono-Regular, monospace);
+  --spacing: 0.25rem;
+  --text-xs: 0.75rem;
+  --text-sm: 0.875rem;
+  --text-base: 1rem;
+  --text-lg: 1.125rem;
+  --text-xl: 1.25rem;
+  --text-2xl: 1.5rem;
+  --text-3xl: 1.875rem;
+  --text-4xl: 2.25rem;
+  --leading-tight: 1.25;
+  --leading-relaxed: 1.625;
+  --tracking-tight: -0.025em;
+  --tracking-wide: 0.025em;
+  --tracking-widest: 0.1em;
+  --font-weight-medium: 500;
+  --font-weight-semibold: 600;
+  --container-md: 28rem;
+  --container-xl: 36rem;
+  --container-3xl: 48rem;
+  --container-4xl: 56rem;
+  --breakpoint-sm: 40rem;
+  --radius: 0.25rem;
+  --radius-2xl: 1rem;
+  --radius-sm: calc(var(--studio-radius) - 4px);
+  --radius-md: calc(var(--studio-radius) - 2px);
+  --radius-lg: var(--studio-radius);
+  --shadow-xs: 0 1px 2px 0 rgb(0 0 0 / 0.05);
+  --shadow-md: 0 4px 6px -1px rgb(0 0 0 / 0.1), 0 2px 4px -2px rgb(0 0 0 / 0.1);
+  --shadow-lg: 0 10px 15px -3px rgb(0 0 0 / 0.1), 0 4px 6px -4px rgb(0 0 0 / 0.1);
+  --shadow-xl: 0 20px 25px -5px rgb(0 0 0 / 0.1), 0 8px 10px -6px rgb(0 0 0 / 0.1);
+  --blur-sm: 8px;
+  --animate-spin: spin 1s linear infinite;
+}
+
+.screenshot-studio-root,
+.screenshot-studio-portal {
+  --studio-background: var(--background, oklch(0.985 0.006 145));
+  --studio-foreground: var(--foreground, oklch(0.21 0.02 145));
+  --studio-primary: var(--primary, oklch(0.58 0.15 145));
+  --studio-primary-foreground: var(--primary-foreground, oklch(0.985 0.01 145));
+  --studio-secondary: var(--secondary, oklch(0.95 0.008 145));
+  --studio-secondary-foreground: var(--secondary-foreground, oklch(0.25 0.02 145));
+  --studio-muted: var(--muted, oklch(0.95 0.008 145));
+  --studio-muted-foreground: var(--muted-foreground, oklch(0.5 0.02 145));
+  --studio-accent: var(--accent, oklch(0.92 0.015 145));
+  --studio-accent-foreground: var(--accent-foreground, oklch(0.25 0.02 145));
+  --studio-destructive: var(--destructive, oklch(0.58 0.2 25));
+  --studio-border: var(--border, oklch(0.88 0.01 145));
+  --studio-input: var(--input, oklch(0.88 0.01 145));
+  --studio-ring: var(--ring, oklch(0.58 0.15 145));
+  --studio-popover: var(--popover, oklch(0.995 0.004 145));
+  --studio-popover-foreground: var(--popover-foreground, oklch(0.21 0.02 145));
+  --studio-sidebar: var(--sidebar, oklch(0.98 0.006 145));
+  --studio-sidebar-foreground: var(--sidebar-foreground, oklch(0.21 0.02 145));
+  --studio-sidebar-primary: var(--sidebar-primary, oklch(0.58 0.15 145));
+  --studio-sidebar-primary-foreground: var(--sidebar-primary-foreground, oklch(0.985 0.01 145));
+  --studio-sidebar-accent: var(--sidebar-accent, oklch(0.92 0.015 145));
+  --studio-sidebar-accent-foreground: var(--sidebar-accent-foreground, oklch(0.25 0.02 145));
+  --studio-sidebar-border: var(--sidebar-border, oklch(0.88 0.01 145));
+  --studio-sidebar-ring: var(--sidebar-ring, oklch(0.58 0.15 145));
+  --studio-canvas-bg: var(--canvas-bg, oklch(0.965 0.005 145));
+  --studio-canvas-dot: var(--canvas-dot, oklch(0.86 0.012 145));
+  --studio-scrollbar-thumb: var(--scrollbar-thumb, oklch(0.8 0.012 145));
+  --studio-scrollbar-thumb-hover: var(--scrollbar-thumb-hover, oklch(0.7 0.02 145));
+  --studio-radius: var(--radius, 0.5rem);
+  color-scheme: light;
+}
+
+[data-theme="dark"] :is(.screenshot-studio-root, .screenshot-studio-portal),
+.dark :is(.screenshot-studio-root, .screenshot-studio-portal) {
+  --studio-background: var(--background, oklch(0.16 0.012 145));
+  --studio-foreground: var(--foreground, oklch(0.93 0.01 140));
+  --studio-primary: var(--primary, oklch(0.82 0.18 135));
+  --studio-primary-foreground: var(--primary-foreground, oklch(0.18 0.02 140));
+  --studio-secondary: var(--secondary, oklch(0.24 0.012 145));
+  --studio-secondary-foreground: var(--secondary-foreground, oklch(0.93 0.01 140));
+  --studio-muted: var(--muted, oklch(0.24 0.01 145));
+  --studio-muted-foreground: var(--muted-foreground, oklch(0.7 0.02 140));
+  --studio-accent: var(--accent, oklch(0.28 0.02 145));
+  --studio-accent-foreground: var(--accent-foreground, oklch(0.93 0.01 140));
+  --studio-destructive: var(--destructive, oklch(0.63 0.18 25));
+  --studio-border: var(--border, oklch(0.32 0.012 145));
+  --studio-input: var(--input, oklch(0.32 0.012 145));
+  --studio-ring: var(--ring, oklch(0.82 0.18 135));
+  --studio-popover: var(--popover, oklch(0.2 0.012 145));
+  --studio-popover-foreground: var(--popover-foreground, oklch(0.93 0.01 140));
+  --studio-sidebar: var(--sidebar, oklch(0.2 0.012 145));
+  --studio-sidebar-foreground: var(--sidebar-foreground, oklch(0.93 0.01 140));
+  --studio-sidebar-primary: var(--sidebar-primary, oklch(0.82 0.18 135));
+  --studio-sidebar-primary-foreground: var(--sidebar-primary-foreground, oklch(0.18 0.02 140));
+  --studio-sidebar-accent: var(--sidebar-accent, oklch(0.28 0.02 145));
+  --studio-sidebar-accent-foreground: var(--sidebar-accent-foreground, oklch(0.93 0.01 140));
+  --studio-sidebar-border: var(--sidebar-border, oklch(0.32 0.012 145));
+  --studio-sidebar-ring: var(--sidebar-ring, oklch(0.82 0.18 135));
+  --studio-canvas-bg: var(--canvas-bg, oklch(0.16 0.012 145));
+  --studio-canvas-dot: var(--canvas-dot, oklch(0.32 0.012 145));
+  --studio-scrollbar-thumb: var(--scrollbar-thumb, oklch(0.36 0.012 145));
+  --studio-scrollbar-thumb-hover: var(--scrollbar-thumb-hover, oklch(0.48 0.02 145));
+  color-scheme: dark;
+}
+
+/* Embedded hosts keep their own shell palette, including custom/pitch-black themes. */
+:is(.screenshot-studio-root, .screenshot-studio-portal)[data-studio-theme="host"] {
+  --studio-background: var(--canvas);
+  --studio-foreground: var(--text);
+  --studio-primary: var(--accent);
+  --studio-primary-foreground: var(--on-ink);
+  --studio-secondary: var(--surface-muted);
+  --studio-secondary-foreground: var(--text);
+  --studio-muted: var(--surface-muted);
+  --studio-muted-foreground: var(--text-muted);
+  --studio-accent: var(--surface-hover);
+  --studio-accent-foreground: var(--text);
+  --studio-destructive: #c45a45;
+  --studio-border: var(--line);
+  --studio-input: var(--line);
+  --studio-ring: var(--accent);
+  --studio-popover: var(--surface);
+  --studio-popover-foreground: var(--text);
+  --studio-sidebar: var(--sidebar);
+  --studio-sidebar-foreground: var(--text);
+  --studio-sidebar-primary: var(--accent);
+  --studio-sidebar-primary-foreground: var(--on-ink);
+  --studio-sidebar-accent: var(--sidebar-active);
+  --studio-sidebar-accent-foreground: var(--text);
+  --studio-sidebar-border: var(--line);
+  --studio-sidebar-ring: var(--accent);
+  --studio-canvas-bg: var(--surface-muted);
+  --studio-canvas-dot: var(--line-strong);
+  --studio-scrollbar-thumb: var(--line-strong);
+  --studio-scrollbar-thumb-hover: var(--text-subtle);
+  --studio-radius: var(--radius-md);
+}
+
+.screenshot-studio-root {
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  background: var(--studio-background);
+  color: var(--studio-foreground);
+  font-family: var(--font-sans);
+  line-height: 1.45;
+}
+
+.screenshot-studio-portal {
+  color: var(--studio-foreground);
+  font-family: var(--font-sans);
+  line-height: 1.45;
+}
+
+:is(.screenshot-studio-root, .screenshot-studio-portal)[data-studio-theme="host"] {
+  font-size: calc(13px * var(--text-scale, 1));
+}
+
+:is(.screenshot-studio-root, .screenshot-studio-portal)[data-studio-theme="host"] :is(.text-xs) {
+  font-size: calc(11px * var(--text-scale, 1));
+}
+
+:is(.screenshot-studio-root, .screenshot-studio-portal)[data-studio-theme="host"] :is(.text-sm) {
+  font-size: calc(13px * var(--text-scale, 1));
+}
+
+:is(.screenshot-studio-root, .screenshot-studio-portal)[data-studio-theme="host"] :is(.text-base) {
+  font-size: calc(13px * var(--text-scale, 1));
+}
+
+:is(.screenshot-studio-root, .screenshot-studio-portal)[data-studio-theme="host"] :is(.text-lg) {
+  font-size: calc(15px * var(--text-scale, 1));
+}
+
+:is(.screenshot-studio-root, .screenshot-studio-portal)[data-studio-theme="host"] :is(.text-xl) {
+  font-size: calc(17px * var(--text-scale, 1));
+}
+
+:is(.screenshot-studio-root, .screenshot-studio-portal)[data-studio-theme="host"] :is(.text-2xl) {
+  font-size: calc(21px * var(--text-scale, 1));
+}
+
+:is(.screenshot-studio-root, .screenshot-studio-portal)[data-studio-theme="host"] :is(.text-3xl) {
+  font-size: calc(30px * var(--text-scale, 1));
+}
+
+:is(.screenshot-studio-root, .screenshot-studio-portal)[data-studio-theme="host"] :is(.text-4xl) {
+  font-size: calc(34px * var(--text-scale, 1));
+}
+
+.screenshot-studio-root[data-studio-theme="host"] > header {
+  display: flex;
+  height: 44px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 0 12px;
+  background: var(--studio-popover);
+}
+
+.screenshot-studio-root[data-studio-theme="host"] > header > * {
+  flex-shrink: 0;
+}
+
+.screenshot-studio-root[data-studio-theme="host"] > header :is(input, select) {
+  font-size: calc(11px * var(--text-scale, 1));
+}
+
+.screenshot-studio-root [data-studio-home-identity] {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 8px;
+}
+
+.screenshot-studio-root [data-studio-home-identity] > div {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.screenshot-studio-root [data-studio-home-identity] strong {
+  overflow: hidden;
+  font-size: calc(12px * var(--text-scale, 1));
+  font-weight: 650;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.screenshot-studio-root [data-studio-home-identity] span {
+  color: var(--studio-muted-foreground);
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-size: calc(9px * var(--text-scale, 1));
+}
+
+.screenshot-studio-root [data-studio-home-actions] {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 6px;
+  margin-left: auto;
+}
+
+.screenshot-studio-root [data-testid="empty-boards"] {
+  padding: 24px;
+  border-radius: 12px;
+}
+
+:is(.screenshot-studio-root, .screenshot-studio-portal),
+:is(.screenshot-studio-root, .screenshot-studio-portal) *,
+:is(.screenshot-studio-root, .screenshot-studio-portal) *::before,
+:is(.screenshot-studio-root, .screenshot-studio-portal) *::after {
+  box-sizing: border-box;
+}
+
+:is(.screenshot-studio-root, .screenshot-studio-portal)
+  :is(h1, h2, h3, h4, p, ul, ol, dl, dd, figure) {
+  margin: 0;
+}
+
+:is(.screenshot-studio-root, .screenshot-studio-portal) :is(button, input, select, textarea) {
+  font: inherit;
+}
+
+:is(.screenshot-studio-root, .screenshot-studio-portal) :is(button, a, input, select, textarea) {
+  -webkit-tap-highlight-color: transparent;
+}
+
+:is(.screenshot-studio-root, .screenshot-studio-portal) :is(img, svg) {
+  display: block;
+  vertical-align: middle;
+}
+
+.screenshot-studio-root .canvas-grid {
+  background-color: var(--studio-canvas-bg);
+  background-image: radial-gradient(var(--studio-canvas-dot) 1px, transparent 1px);
+  background-size: 22px 22px;
+}
+
+.screenshot-studio-root .no-scrollbar {
+  scrollbar-width: none;
+}
+
+.screenshot-studio-root .no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+:is(.screenshot-studio-root, .screenshot-studio-portal) * {
+  scrollbar-width: thin;
+  scrollbar-color: var(--studio-scrollbar-thumb) transparent;
+}
+
+:is(.screenshot-studio-root, .screenshot-studio-portal) ::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+:is(.screenshot-studio-root, .screenshot-studio-portal) ::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+:is(.screenshot-studio-root, .screenshot-studio-portal) ::-webkit-scrollbar-thumb {
+  border: 2px solid transparent;
+  border-radius: 9999px;
+  background: var(--studio-scrollbar-thumb);
+  background-clip: content-box;
+}
+
+:is(.screenshot-studio-root, .screenshot-studio-portal) ::-webkit-scrollbar-thumb:hover {
+  background: var(--studio-scrollbar-thumb-hover);
+  background-clip: content-box;
+}

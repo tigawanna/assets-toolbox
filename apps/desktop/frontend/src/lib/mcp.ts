@@ -1,5 +1,5 @@
-import { listBoards, loadStudio, putStudio } from "@assets/screenshot-studio/desktop/browser-fns";
-import type { StudioSnapshot } from "@assets/screenshot-studio/lib/studio";
+import type { StudioSnapshot } from "@tigawanna/screenshot-studio/core";
+import { listBoards, loadStudio, putStudio } from "./studio/browser-fns";
 
 import { deleteTemplate, listTemplates, saveTemplate } from "./templates/client";
 import type { TemplateTool } from "./templates/types";

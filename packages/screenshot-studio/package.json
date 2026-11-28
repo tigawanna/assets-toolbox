@@ -25,6 +25,7 @@
   },
   "files": [
     "bin",
+    "dist",
     ".output",
     "assets",
     "docs",
@@ -33,17 +34,38 @@
     "CHANGELOG.md"
   ],
   "type": "module",
+  "sideEffects": [
+    "**/*.css"
+  ],
+  "exports": {
+    "./ui": {
+      "types": "./dist/ui/index.d.ts",
+      "import": "./dist/ui/index.js"
+    },
+    "./core": {
+      "types": "./dist/core/index.d.ts",
+      "import": "./dist/core/index.js"
+    },
+    "./ui/styles.css": {
+      "types": "./dist/ui/styles.d.ts",
+      "default": "./dist/ui/styles.css"
+    },
+    "./package.json": "./package.json"
+  },
   "publishConfig": {
     "access": "public",
     "registry": "https://registry.npmjs.org/"
   },
   "scripts": {
     "dev": "vp dev --port 4320",
-    "build": "vp build",
+    "build": "pnpm run build:ui && vp build",
+    "build:ui": "vp build --config vite.ui.config.ts && tsc -p tsconfig.build.json && node scripts/finalize-ui-build.mjs",
+    "dev:ui": "node scripts/dev-ui.mjs",
     "preview": "vp preview",
     "start": "node bin/screenshot-studio.mjs --no-open",
     "test": "vp test run",
     "test:watch": "vp test",
+    "pretypecheck": "pnpm run build:ui",
     "typecheck": "tsc --noEmit",
     "lint": "vp lint",
     "lint:fix": "vp lint --fix",

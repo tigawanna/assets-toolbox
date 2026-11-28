@@ -47,9 +47,9 @@ pnpm --filter @tigawanna/svg-compose dev
 frontend. All six workspace tools—SVG Compose, Social Inspect, Brand Assets,
 Expo Assets, Screenshot Studio, and Cabra Sound—are working desktop routes.
 The shell keeps the original light/dark theme and card design, uses one React
-root, and imports the canonical React package sources instead of maintaining
-Svelte translations or copied package UIs. The previous Svelte implementation is
-preserved read-only at `apps/desktop-svelte` for reference.
+root, and imports shared screens from browser-safe package UI exports instead of
+maintaining Svelte translations or copied package UIs. The previous Svelte
+implementation was removed so there is only one desktop host to maintain.
 
 ```bash
 pnpm run desktop:dev
@@ -57,7 +57,12 @@ pnpm run desktop:build
 
 # Browser-only frontend work
 pnpm --filter @assets-toolbox/desktop dev
+
+# Rebuild shared tool UI in watch mode when working outside `pnpm dev`
+pnpm run dev:ui
 ```
+
+`pnpm dev` runs the shared UI watch tasks alongside the standalone applications. `pnpm run desktop:dev` builds and watches the shared UI for the Wails host automatically.
 
 The executable is written to `apps/desktop/build/bin/assets-toolbox`. The generic
 `pnpm build`, `pnpm dev`, and `pnpm test` scripts exclude the native desktop target

@@ -1,7 +1,7 @@
 import { useState } from "react";
 
-import { resolveAsset } from "@inspect/url";
-import type { InspectReport } from "@inspect/types";
+import { resolveAsset } from "../../../src/url";
+import type { InspectReport } from "../../../src/types";
 
 const platforms = [
   "Google",

@@ -1,11 +1,12 @@
 import { lazy, Suspense, useCallback, useEffect, useState } from "react";
 import { useNavigate, useParams } from "@tanstack/react-router";
+import type { StudioSnapshot } from "@tigawanna/screenshot-studio/core";
 
 import { ProjectProvider } from "../lib/projects/context";
 import { setActiveProjectId } from "../lib/projects/client";
 import { isProjectId, isToolId, type ToolId } from "../lib/projects/types";
-import { setDesktopModuleActive } from "../lib/desktop";
 import { saveStudioTemplate } from "../lib/studio-templates";
+import { DesktopStudioProvider } from "../lib/studio/runtime";
 import { StudioTemplates } from "../components/StudioTemplates";
 import { ToolTourHost } from "../components/ToolTourHost";
 import { useFlushRegistry } from "../lib/flush";
@@ -27,7 +28,7 @@ const SvgComposeRoute = lazy(() =>
   import("./SvgComposeRoute").then((module) => ({ default: module.SvgComposeRoute })),
 );
 const Studio = lazy(() =>
-  import("@assets/screenshot-studio/components/studio").then((module) => ({
+  import("@tigawanna/screenshot-studio/ui").then((module) => ({
     default: module.Studio,
   })),
 );
@@ -108,33 +109,31 @@ function ProjectStudio({ projectId }: { projectId: `p_${string}` }) {
   }, [navigate, projectId]);
 
   const onSaveTemplate = useCallback(
-    (name: string) => saveStudioTemplate(projectId, name).then(() => undefined),
+    (name: string, snapshot: StudioSnapshot) =>
+      saveStudioTemplate(projectId, name, snapshot).then(() => undefined),
     [projectId],
   );
-
-  useEffect(() => {
-    setDesktopModuleActive("studio", true);
-    return () => setDesktopModuleActive("studio", false);
-  }, []);
 
   return (
     <ToolTourHost slug="studio">
       <div className="editor-page">
-        <Studio
-          projectId={projectId}
-          embedded
-          onReady={onReady}
-          onHome={onHome}
-          onSaveTemplate={onSaveTemplate}
-          reloadKey={templateReloadKey}
-          templatesPanel={
-            <StudioTemplates
-              projectId={projectId}
-              panel
-              onApplied={() => setTemplateReloadKey((key) => key + 1)}
-            />
-          }
-        />
+        <DesktopStudioProvider projectId={projectId}>
+          <Studio
+            projectId={projectId}
+            embedded
+            onReady={onReady}
+            onHome={onHome}
+            onSaveTemplate={onSaveTemplate}
+            reloadKey={templateReloadKey}
+            templatesPanel={
+              <StudioTemplates
+                projectId={projectId}
+                panel
+                onApplied={() => setTemplateReloadKey((key) => key + 1)}
+              />
+            }
+          />
+        </DesktopStudioProvider>
       </div>
     </ToolTourHost>
   );

@@ -1,7 +1,8 @@
+import { InspectorPage } from "@tigawanna/social-inspect/ui";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useCallback } from "react";
 
-import { InspectorPage } from "../components/InspectorPage";
+import { standaloneInspectorCapabilities } from "../host/node-capabilities";
 import { validateInspectorSearch } from "../inspector-utils";
 
 export const Route = createFileRoute("/")({
@@ -20,5 +21,11 @@ function StandaloneInspectorPage() {
     [navigate],
   );
 
-  return <InspectorPage initialUrl={url} onUrlChange={handleUrlChange} />;
+  return (
+    <InspectorPage
+      capabilities={standaloneInspectorCapabilities}
+      initialUrl={url}
+      onUrlChange={handleUrlChange}
+    />
+  );
 }

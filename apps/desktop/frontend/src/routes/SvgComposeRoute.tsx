@@ -1,9 +1,10 @@
 import { useCallback, useEffect } from "react";
 import { useNavigate } from "@tanstack/react-router";
-import SvgComposeApp from "@assets/svg-compose/App";
+import { App as SvgComposeApp } from "@tigawanna/svg-compose/ui";
 
 import { setDesktopModuleActive, type DesktopFlush } from "../lib/desktop";
 import { useFlushRegistry } from "../lib/flush";
+import { svgComposeCapabilities } from "../lib/svg-compose-capabilities";
 
 export function SvgComposeRoute() {
   const navigate = useNavigate();
@@ -24,7 +25,12 @@ export function SvgComposeRoute() {
 
   return (
     <div className="editor-page">
-      <SvgComposeApp embedded onReady={onReady} onHome={goHome} />
+      <SvgComposeApp
+        embedded
+        capabilities={svgComposeCapabilities}
+        onReady={onReady}
+        onHome={goHome}
+      />
     </div>
   );
 }

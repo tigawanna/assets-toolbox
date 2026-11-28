@@ -1,5 +1,4 @@
-import { useEffect, useState } from "react";
-import { useNavigate } from "@tanstack/react-router";
+import { useEffect, useRef, useState } from "react";
 import { ArrowUpRight, Download, Plus } from "lucide-react";
 
 import { downloadSnapshotsZip } from "@/canvas/export-slices";
@@ -8,17 +7,11 @@ import { BoardCloneMenu } from "@/components/board-clone-menu";
 import { SettingsDrawer } from "@/components/settings-drawer";
 import { Button } from "@/components/ui/button";
 import { ThemeToggle } from "@/components/ui/theme-toggle";
+import type { ProjectSummary } from "@/core/types";
 import { fileSlug, storeLabel } from "@/lib/store-rules";
 import type { StoreName } from "@/lib/studio";
-import {
-  cloneBoard,
-  createBoard,
-  deleteBoard,
-  focusBoard,
-  listBoards,
-  loadStudio,
-  type ProjectSummary,
-} from "@/server/fns";
+import { useStudioCapabilities } from "@/ui/capabilities";
+import { StudioPortalProvider } from "@/ui/portal";
 
 function relativeTime(iso: string): string {
   const delta = Date.now() - new Date(iso).getTime();
@@ -33,24 +26,16 @@ function relativeTime(iso: string): string {
 }
 
 export type ProjectHomeProps = {
-  onOpenBoard?: (projectId: string) => void | Promise<void>;
+  onOpenBoard: (projectId: string) => void | Promise<void>;
+  embedded?: boolean;
+  portalContainer?: Element | null;
 };
 
-export function ProjectHome(props: ProjectHomeProps) {
-  return props.onOpenBoard ? (
-    <ProjectHomeContent onOpenBoard={props.onOpenBoard} embedded />
-  ) : (
-    <RoutedProjectHome />
-  );
-}
-
-function RoutedProjectHome() {
-  const navigate = useNavigate();
+export function ProjectHome({ onOpenBoard, embedded = false, portalContainer }: ProjectHomeProps) {
   return (
-    <ProjectHomeContent
-      onOpenBoard={(projectId) => navigate({ to: "/board/$projectId", params: { projectId } })}
-      embedded={false}
-    />
+    <StudioPortalProvider embedded={embedded} container={portalContainer}>
+      <ProjectHomeContent onOpenBoard={onOpenBoard} embedded={embedded} />
+    </StudioPortalProvider>
   );
 }
 
@@ -61,21 +46,30 @@ function ProjectHomeContent({
   onOpenBoard: (projectId: string) => void | Promise<void>;
   embedded: boolean;
 }) {
+  const api = useStudioCapabilities();
+  const mounted = useRef(true);
   const [projects, setProjects] = useState<ProjectSummary[] | null>(null);
   const [error, setError] = useState("");
   const [creating, setCreating] = useState(false);
   const [busy, setBusy] = useState("");
 
   useEffect(() => {
+    mounted.current = true;
     void refresh();
-    void focusBoard({ data: { projectId: null } });
-  }, []);
+    void api.boards.focusBoard({ projectId: null });
+    return () => {
+      mounted.current = false;
+    };
+  }, [api]);
 
   async function refresh() {
     try {
-      setProjects(await listBoards());
+      const next = await api.boards.listBoards();
+      if (mounted.current) setProjects(next);
     } catch (cause: unknown) {
-      setError(cause instanceof Error ? cause.message : "Could not list boards");
+      if (mounted.current) {
+        setError(cause instanceof Error ? cause.message : "Could not list boards");
+      }
     }
   }
 
@@ -83,21 +77,25 @@ function ProjectHomeContent({
     setCreating(true);
     setError("");
     try {
-      const project = await createBoard({ data: { name } });
+      const project = await api.boards.createBoard({ name });
       await onOpenBoard(project.id);
     } catch (cause: unknown) {
-      setError(cause instanceof Error ? cause.message : "Could not create a board");
-      setCreating(false);
+      if (mounted.current) {
+        setError(cause instanceof Error ? cause.message : "Could not create a board");
+        setCreating(false);
+      }
     }
   }
 
   async function remove(id: string) {
     setError("");
     try {
-      await deleteBoard({ data: { projectId: id } });
-      setProjects((current) => current?.filter((project) => project.id !== id) ?? []);
+      await api.boards.deleteBoard({ projectId: id });
+      if (mounted.current) {
+        setProjects((current) => current?.filter((project) => project.id !== id) ?? []);
+      }
     } catch (cause: unknown) {
-      setError(cause instanceof Error ? cause.message : "Could not delete");
+      if (mounted.current) setError(cause instanceof Error ? cause.message : "Could not delete");
     }
   }
 
@@ -105,12 +103,12 @@ function ProjectHomeContent({
     setBusy(`clone:${id}`);
     setError("");
     try {
-      await cloneBoard({ data: { projectId: id, store } });
+      await api.boards.cloneBoard({ projectId: id, store });
       await refresh();
     } catch (cause: unknown) {
-      setError(cause instanceof Error ? cause.message : "Could not clone");
+      if (mounted.current) setError(cause instanceof Error ? cause.message : "Could not clone");
     } finally {
-      setBusy("");
+      if (mounted.current) setBusy("");
     }
   }
 
@@ -118,12 +116,12 @@ function ProjectHomeContent({
     setBusy(`export:${project.id}`);
     setError("");
     try {
-      const snapshot = await loadStudio({ data: { projectId: project.id } });
+      const snapshot = await api.document.loadStudio(project.id);
       await downloadSnapshotsZip([snapshot], `${fileSlug(project.name)}.zip`);
     } catch (cause: unknown) {
-      setError(cause instanceof Error ? cause.message : "Could not export");
+      if (mounted.current) setError(cause instanceof Error ? cause.message : "Could not export");
     } finally {
-      setBusy("");
+      if (mounted.current) setBusy("");
     }
   }
 
@@ -134,13 +132,13 @@ function ProjectHomeContent({
     try {
       const snapshots = [];
       for (const project of projects) {
-        snapshots.push(await loadStudio({ data: { projectId: project.id } }));
+        snapshots.push(await api.document.loadStudio(project.id));
       }
       await downloadSnapshotsZip(snapshots, "screenshot-studio-boards.zip");
     } catch (cause: unknown) {
-      setError(cause instanceof Error ? cause.message : "Could not export");
+      if (mounted.current) setError(cause instanceof Error ? cause.message : "Could not export");
     } finally {
-      setBusy("");
+      if (mounted.current) setBusy("");
     }
   }
 
@@ -149,7 +147,8 @@ function ProjectHomeContent({
 
   return (
     <div
-      className={`${embedded ? "screenshot-studio-root h-full min-h-0 overflow-y-auto" : "min-h-svh"} bg-background text-foreground`}
+      className={`screenshot-studio-root ${embedded ? "h-full min-h-0 overflow-y-auto" : "min-h-svh"} bg-background text-foreground`}
+      data-studio-theme={embedded ? "host" : "standalone"}
     >
       {embedded ? (
         <header data-studio-home-header>

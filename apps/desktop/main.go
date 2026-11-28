@@ -100,9 +100,7 @@ func main() {
 				Icon:  appIcon,
 			},
 		},
-		SingleInstanceLock: &options.SingleInstanceLock{
-			UniqueId: "com.tigawanna.assets-toolbox",
-		},
+		SingleInstanceLock: singleInstanceLock(),
 	})
 	if err != nil {
 		log.Fatal(err)

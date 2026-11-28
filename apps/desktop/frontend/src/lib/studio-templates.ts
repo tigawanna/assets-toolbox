@@ -1,4 +1,4 @@
-import { defaultBoard, type StudioSnapshot } from "@assets/screenshot-studio/lib/studio";
+import { defaultBoard, type StudioSnapshot } from "@tigawanna/screenshot-studio/core";
 
 import { deleteTemplate, listTemplates, saveTemplate } from "./templates/client";
 import type { TemplateRecord } from "./templates/types";
@@ -67,8 +67,10 @@ export async function listStudioTemplates(): Promise<Array<TemplateRecord<Studio
 export async function saveStudioTemplate(
   projectId: string,
   name: string,
+  currentSnapshot?: StudioSnapshot,
 ): Promise<TemplateRecord<StudioSnapshot>> {
   const snapshot =
+    currentSnapshot ??
     (await loadStudioBoard(projectId)) ??
     ({ board: defaultBoard("Studio board"), nodes: [], events: [], assets: [] } as StudioSnapshot);
   return saveTemplate<StudioSnapshot>({

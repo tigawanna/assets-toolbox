@@ -26,6 +26,25 @@ export function completeDesktopFlush(
   desktopRuntime()?.EventsEmit(`${module}:flushed`, succeeded, requestId);
 }
 
+/**
+ * Answer Go's close-time flush request for a module. Without this acknowledgement
+ * `OnBeforeClose` vetoes the window close, times out, and the app stays open —
+ * which makes the title bar X (and SIGTERM) appear to do nothing.
+ */
+export function bridgeDesktopFlush(
+  module: DesktopModule,
+  flush: DesktopFlush,
+): (() => void) | undefined {
+  return onDesktopFlush(module, (requestId) => {
+    void Promise.resolve()
+      .then(flush)
+      .then(
+        (succeeded) => completeDesktopFlush(module, succeeded, requestId),
+        () => completeDesktopFlush(module, false, requestId),
+      );
+  });
+}
+
 export function setDesktopModuleActive(module: DesktopModule, active: boolean): void {
   desktopRuntime()?.EventsEmit(`${module}:${active ? "active" : "inactive"}`);
 }

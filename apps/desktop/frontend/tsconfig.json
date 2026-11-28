@@ -18,14 +18,8 @@
     "types": ["vite/client", "node"],
     "paths": {
       "@tigawanna/cabra-sound": ["../../../packages/cabra-sound/src/index.ts"],
-      "@/server/fns": ["../../../packages/screenshot-studio/src/desktop/browser-fns.ts"],
-      "@/*": ["../../../packages/screenshot-studio/src/*"],
-      "@assets/screenshot-studio/*": ["../../../packages/screenshot-studio/src/*"],
       "@assets/brand-assets/*": ["../../../packages/brand-assets/src/*"],
-      "@assets/expo-assets/*": ["../../../packages/expo-assets/src/*"],
-      "@assets/social-inspect/*": ["../../../packages/social-inspect/app/src/*"],
-      "@assets/svg-compose/*": ["../../../packages/svg-compose/src/*"],
-      "@inspect/*": ["../../../packages/social-inspect/src/*"]
+      "@assets/expo-assets/*": ["../../../packages/expo-assets/src/*"]
     }
   },
   "include": ["src", "vite.config.ts"]

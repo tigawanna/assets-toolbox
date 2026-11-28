@@ -1,6 +1,6 @@
 import { Check, ChevronLeft, ChevronRight, Eye, Images, Plus, X } from "lucide-react";
 import { useEffect, useState } from "react";
-import { createPortal } from "react-dom";
+import { StudioPortal } from "@/ui/portal";
 
 import { StudioSheet } from "@/components/studio-sheet";
 import { Button } from "@/components/ui/button";
@@ -144,71 +144,70 @@ export function AssetsDrawer({
           )}
         </div>
       </StudioSheet>
-      {previewIndex !== null && assets[previewIndex]
-        ? createPortal(
+      {previewIndex !== null && assets[previewIndex] ? (
+        <StudioPortal>
+          <div
+            className="fixed inset-0 z-50 grid place-items-center bg-black/80 p-6"
+            role="presentation"
+            onClick={() => setPreviewIndex(null)}
+          >
             <div
-              className="fixed inset-0 z-50 grid place-items-center bg-black/80 p-6"
-              role="presentation"
-              onClick={() => setPreviewIndex(null)}
+              role="dialog"
+              aria-modal="true"
+              aria-label={`Preview ${assets[previewIndex].name}`}
+              className="flex max-h-full w-full max-w-4xl flex-col overflow-hidden rounded-lg border border-border bg-background shadow-xl"
+              onClick={(event) => event.stopPropagation()}
             >
-              <div
-                role="dialog"
-                aria-modal="true"
-                aria-label={`Preview ${assets[previewIndex].name}`}
-                className="flex max-h-full w-full max-w-4xl flex-col overflow-hidden rounded-lg border border-border bg-background shadow-xl"
-                onClick={(event) => event.stopPropagation()}
-              >
-                <div className="flex items-center justify-between gap-2 border-b border-border px-3 py-2">
-                  <span className="truncate text-xs font-medium text-foreground">
-                    {assets[previewIndex].name}
-                  </span>
-                  <div className="flex items-center gap-1">
-                    <Button
-                      variant="ghost"
-                      size="icon-xs"
-                      aria-label="Previous image"
-                      onClick={() =>
-                        setPreviewIndex((index) =>
-                          index === null ? null : (index - 1 + assets.length) % assets.length,
-                        )
-                      }
-                    >
-                      <ChevronLeft />
-                    </Button>
-                    <Button
-                      variant="ghost"
-                      size="icon-xs"
-                      aria-label="Next image"
-                      onClick={() =>
-                        setPreviewIndex((index) =>
-                          index === null ? null : (index + 1) % assets.length,
-                        )
-                      }
-                    >
-                      <ChevronRight />
-                    </Button>
-                    <Button
-                      variant="ghost"
-                      size="icon-xs"
-                      aria-label="Close preview"
-                      onClick={() => setPreviewIndex(null)}
-                    >
-                      <X />
-                    </Button>
-                  </div>
-                </div>
-                <div className="grid min-h-0 flex-1 place-items-center overflow-auto bg-muted/30 p-6">
-                  <img
-                    src={assets[previewIndex].data}
-                    alt={assets[previewIndex].name}
-                    className="max-h-full max-w-full object-contain"
-                  />
+              <div className="flex items-center justify-between gap-2 border-b border-border px-3 py-2">
+                <span className="truncate text-xs font-medium text-foreground">
+                  {assets[previewIndex].name}
+                </span>
+                <div className="flex items-center gap-1">
+                  <Button
+                    variant="ghost"
+                    size="icon-xs"
+                    aria-label="Previous image"
+                    onClick={() =>
+                      setPreviewIndex((index) =>
+                        index === null ? null : (index - 1 + assets.length) % assets.length,
+                      )
+                    }
+                  >
+                    <ChevronLeft />
+                  </Button>
+                  <Button
+                    variant="ghost"
+                    size="icon-xs"
+                    aria-label="Next image"
+                    onClick={() =>
+                      setPreviewIndex((index) =>
+                        index === null ? null : (index + 1) % assets.length,
+                      )
+                    }
+                  >
+                    <ChevronRight />
+                  </Button>
+                  <Button
+                    variant="ghost"
+                    size="icon-xs"
+                    aria-label="Close preview"
+                    onClick={() => setPreviewIndex(null)}
+                  >
+                    <X />
+                  </Button>
                 </div>
               </div>
-            </div>,
-            document.body,
-          )
-        : null}
+              <div className="grid min-h-0 flex-1 place-items-center overflow-auto bg-muted/30 p-6">
+                <img
+                  src={assets[previewIndex].data}
+                  alt={assets[previewIndex].name}
+                  className="max-h-full max-w-full object-contain"
+                />
+              </div>
+            </div>
+          </div>
+        </StudioPortal>
+      ) : null}
     </>
   );
 }

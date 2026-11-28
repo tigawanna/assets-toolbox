@@ -178,7 +178,7 @@
 .social-inspect-root.inspect-embedded .inspect-command-wrap {
   position: sticky;
   z-index: 15;
-  top: 44px;
+  top: var(--inspect-header-offset, 44px);
   padding: 8px 0;
   background: var(--inspect-canvas, var(--canvas, #0b0c0d));
 }

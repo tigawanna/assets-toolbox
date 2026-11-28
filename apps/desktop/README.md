@@ -1,8 +1,8 @@
 # Assets Toolbox desktop app
 
 A Wails + Go desktop application with a React 19 and TanStack Router frontend.
-The previous SvelteKit implementation is archived at `apps/desktop-svelte`; it is
-not part of the pnpm workspace and is not used by the active desktop build.
+The previous SvelteKit implementation has been removed; this React frontend is
+the only desktop host.
 
 ## Requirements
 
@@ -55,21 +55,28 @@ manually with a tag name to publish.
 ## Package integration
 
 The desktop does not copy package applications or translate them into another
-framework. Vite aliases import the canonical React sources directly:
+framework. Shared screens are imported from real package exports:
 
-- `@assets/svg-compose/*` → `packages/svg-compose/src/*`
-- `@assets/screenshot-studio/*` → `packages/screenshot-studio/src/*`
-- `@assets/social-inspect/*` → `packages/social-inspect/app/src/*`
-- `@assets/brand-assets/*` → `packages/brand-assets/src/*`
-- `@assets/expo-assets/*` → `packages/expo-assets/src/*`
-- `@/server/fns` → Screenshot Studio's IndexedDB-backed browser adapter
+- `@tigawanna/svg-compose/ui`
+- `@tigawanna/screenshot-studio/ui` and `@tigawanna/screenshot-studio/core`
+- `@tigawanna/social-inspect/ui`
 
-SVG Compose keeps its native Go workspace bridge and HTTP/browser fallback.
-Screenshot Studio uses IndexedDB in the desktop and real TanStack routes for
-board navigation. Social Inspect uses its canonical React page with Go-backed
-`/api/inspect` and `/api/asset` handlers. Cabra Sound uses the canonical Web Audio
-engine with a native React interface. Expo Assets runs the canonical Sharp
-generators in a per-job Node sidecar; Go stages inputs, handles native file
+Each shared screen receives its capabilities from a desktop-owned adapter. No
+UI entry imports Wails, a Vite middleware, a server function, or a hardcoded
+HTTP path:
+
+- SVG Compose uses Wails workspace methods in the native app and keeps the
+  same-origin HTTP workspace API for browser preview.
+- Screenshot Studio uses a desktop-owned IndexedDB adapter and a per-mounted
+  collection/mutation runtime; Studio server functions stay in the standalone
+  host.
+- Social Inspect uses Go-backed `/api/inspect` and `/api/asset` through an
+  injected capability object.
+
+Brand Assets and Expo Assets still import browser-safe constants/types from
+their packages while the interactive UI remains desktop-owned. Cabra Sound uses
+the canonical Web Audio engine with a native React interface. Expo and Brand
+generation run through the Node sidecar; Go stages inputs, handles native file
 dialogs, validates artifacts, and saves previews or ZIP sets. Native open/save
 dialogs remember their last folders in `assets-toolbox/dialogs.json`. Brand Assets
 also includes a visual OG card editor for placing text, shapes, and images before exporting a PNG.

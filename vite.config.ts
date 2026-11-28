@@ -16,7 +16,6 @@ export default defineConfig({
       "MCP_PLAN.md",
       "PROJECTS_PLAN.md",
       "VERIFICATION.md",
-      "apps/desktop-svelte/**",
       "apps/desktop/frontend/src/lib/wailsjs/**",
     ],
   },
@@ -30,7 +29,6 @@ export default defineConfig({
       "references/**",
       // Vendored agent skills ship their own style; don't lint them as app code.
       ".agents/**",
-      "apps/desktop-svelte/**",
       "apps/desktop/frontend/src/lib/wailsjs/**",
     ],
     options: { typeAware: true, typeCheck: true },

@@ -15,21 +15,38 @@
     "README.md"
   ],
   "type": "module",
+  "sideEffects": [
+    "**/*.css"
+  ],
+  "exports": {
+    "./ui": {
+      "types": "./dist/ui/index.d.mts",
+      "import": "./dist/ui/index.mjs",
+      "default": "./dist/ui/index.mjs"
+    },
+    "./ui/styles.css": "./dist/ui/style.css",
+    "./server/*": "./server/*",
+    "./package.json": "./package.json"
+  },
   "publishConfig": {
     "access": "public",
     "registry": "https://registry.npmjs.org/"
   },
   "scripts": {
     "dev": "vp dev --port 4330",
-    "build": "vp build",
+    "build": "vp build && pnpm run build:ui",
+    "build:ui": "vp pack",
+    "dev:ui": "vp pack --watch",
     "preview": "vp preview",
     "start": "node server/index.mjs",
     "test": "vp test run",
     "test:watch": "vp test",
+    "pretypecheck": "pnpm run build:ui",
     "typecheck": "tsc --noEmit",
     "lint": "vp lint",
     "format": "vp fmt",
     "fmt:check": "vp fmt --check",
+    "check-exports": "attw --pack . --profile node16 --ignore-rules cjs-resolves-to-esm --exclude-entrypoints ./ui/styles.css",
     "prepublishOnly": "pnpm run build",
     "release": "changeset publish:svg-compose"
   },

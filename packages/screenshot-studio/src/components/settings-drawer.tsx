@@ -3,9 +3,10 @@ import { useEffect, useState } from "react";
 
 import { StudioSheet } from "@/components/studio-sheet";
 import { Button } from "@/components/ui/button";
+import type { StudioSettings } from "@/core/types";
 import { useTheme } from "@/lib/theme";
 import { cn } from "@/lib/utils";
-import { loadSettings, type StudioSettings } from "@/server/fns";
+import { useStudioCapabilities } from "@/ui/capabilities";
 
 function AppearanceRow() {
   const [theme, setTheme] = useTheme();
@@ -94,17 +95,27 @@ export function SettingsDrawer({
   align?: "ghost" | "header";
   embedded?: boolean;
 }) {
+  const api = useStudioCapabilities();
   const [settings, setSettings] = useState<StudioSettings | null>(null);
   const [error, setError] = useState("");
 
   useEffect(() => {
     if (embedded) return;
-    void loadSettings({ data: { projectId } })
-      .then(setSettings)
-      .catch((cause: unknown) =>
-        setError(cause instanceof Error ? cause.message : "Could not load settings"),
-      );
-  }, [embedded, projectId]);
+    let cancelled = false;
+    void api.boards
+      .loadSettings({ projectId })
+      .then((next) => {
+        if (!cancelled) setSettings(next);
+      })
+      .catch((cause: unknown) => {
+        if (!cancelled) {
+          setError(cause instanceof Error ? cause.message : "Could not load settings");
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [api, embedded, projectId]);
 
   const origin = typeof window === "undefined" ? settings?.origin : window.location.origin;
   const mcpUrl = origin === undefined ? "" : `${origin}/mcp`;
