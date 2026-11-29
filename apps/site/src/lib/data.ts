@@ -219,6 +219,7 @@ export const steps = [
 
 // Everything the footer offers: one command per CLI tool, plus the desktop app.
 export const installCommands = [
+  "curl -fsSL https://raw.githubusercontent.com/tigawanna/assets-toolbox/main/scripts/install.sh | sh",
   "npx @tigawanna/brand-assets --icon ./logo.svg --out ./public",
   "npx @tigawanna/expo-assets --icon ./logo.svg --out ./assets/images",
   "npx @tigawanna/screenshot-studio",

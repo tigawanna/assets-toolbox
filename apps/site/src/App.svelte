@@ -289,7 +289,7 @@
 
       <div class="footer-code">
         <div class="footer-code-head mono">
-          <span>Terminal · npx commands</span>
+          <span>Terminal · install &amp; npx commands</span>
           <span>one-click copy</span>
         </div>
         <div class="footer-command-list">
