@@ -4,7 +4,7 @@ package main
 
 import (
 	"context"
-	"log"
+	"log/slog"
 	"strings"
 	"time"
 
@@ -19,7 +19,7 @@ const updaterRepository = "tigawanna/assets-toolbox"
 // SHA256SUMS, which the GitHub provider uses to digest-check the downloaded
 // artifact. See docs/plans/wails-v3-migration-plan.md for the signed-payload
 // upgrade path.
-func initUpdater(app *application.App) error {
+func initUpdater(app *application.App, logger *slog.Logger) error {
 	provider, err := github.New(github.Config{
 		Repository:    updaterRepository,
 		ChecksumAsset: "SHA256SUMS",
@@ -28,6 +28,7 @@ func initUpdater(app *application.App) error {
 	if err != nil {
 		return err
 	}
+	logger.Info("updater configured", "repository", updaterRepository, "version", appVersion)
 	return app.Updater.Init(updater.Config{
 		CurrentVersion: appVersion,
 		Providers:      []updater.Provider{provider},
@@ -38,16 +39,22 @@ func initUpdater(app *application.App) error {
 // checkForUpdatesOnLaunch performs one silent check shortly after startup.
 // Check alone emits no window, so an up-to-date launch stays quiet; the
 // built-in UI is opened only when a newer release is actually available.
-func checkForUpdatesOnLaunch(app *application.App) {
+func checkForUpdatesOnLaunch(app *application.App, logger *slog.Logger) {
 	go func() {
 		time.Sleep(2 * time.Second)
 		ctx := context.Background()
 		release, err := app.Updater.Check(ctx)
-		if err != nil || release == nil {
+		if err != nil {
+			logger.Warn("update check failed", "error", err)
 			return
 		}
+		if release == nil {
+			logger.Info("no update available", "version", appVersion)
+			return
+		}
+		logger.Info("update available", "version", release.Version)
 		if err := app.Updater.CheckAndInstall(ctx); err != nil {
-			log.Printf("update install failed: %v", err)
+			logger.Error("update install failed", "error", err)
 		}
 	}()
 }

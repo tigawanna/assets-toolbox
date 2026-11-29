@@ -149,6 +149,17 @@ when an update exists) and every six hours. Choose **Install**, then
 **Restart & Apply**. Manual download and checksum steps are in
 [`docs/install.md`](./docs/install.md).
 
+## Logs
+
+The app writes structured logs (startup, version, Wails system messages, update
+checks and shutdown) to a dated file in your user config directory:
+
+- Linux: `~/.config/assets-toolbox/logs/`
+- macOS: `~/Library/Application Support/assets-toolbox/logs/`
+- Windows: `%AppData%\assets-toolbox\logs\`
+
+The newest seven daily files are kept. The active path is printed at startup.
+
 ## Website
 
 `apps/site` is the Svelte + TypeScript landing page, hosted at

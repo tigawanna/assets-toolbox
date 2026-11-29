@@ -26,6 +26,10 @@ var assets embed.FS
 var appIcon []byte
 
 func main() {
+	logger := newAppLogger()
+	defer logger.Close()
+	logger.Slog().Info("starting Assets Toolbox", "version", appVersion, "logFile", logger.String())
+
 	frontend, err := fs.Sub(assets, "frontend/build")
 	if err != nil {
 		log.Fatal(err)
@@ -80,10 +84,11 @@ func main() {
 	}
 
 	wailsApp := application.New(application.Options{
-		Name:  appName,
-		Icon:  appIcon,
-		Mac:   application.MacOptions{ApplicationShouldTerminateAfterLastWindowClosed: true},
-		Linux: application.LinuxOptions{ApplicationID: "com.tigawanna.assets-toolbox"},
+		Name:   appName,
+		Icon:   appIcon,
+		Logger: logger.Slog(),
+		Mac:    application.MacOptions{ApplicationShouldTerminateAfterLastWindowClosed: true},
+		Linux:  application.LinuxOptions{ApplicationID: "com.tigawanna.assets-toolbox"},
 		Services: []application.Service{
 			application.NewService(app),
 		},
@@ -95,13 +100,16 @@ func main() {
 		},
 		// v3 asks "should quit?"; the v2 OnBeforeClose callback answered
 		// "should veto close?", hence the inversion.
-		ShouldQuit:     func() bool { return !app.beforeClose(context.Background()) },
-		OnShutdown:     app.shutdown,
+		ShouldQuit: func() bool { return !app.beforeClose(context.Background()) },
+		OnShutdown: func() {
+			app.shutdown()
+			logger.Slog().Info("shutting down")
+		},
 		SingleInstance: singleInstanceLock(),
 	})
 	app.bindRuntime(wailsApp)
-	if err := initUpdater(wailsApp); err != nil {
-		log.Printf("updater unavailable: %v", err)
+	if err := initUpdater(wailsApp, logger.Slog()); err != nil {
+		logger.Slog().Error("updater unavailable", "error", err)
 	}
 
 	wailsApp.Window.NewWithOptions(application.WebviewWindowOptions{
@@ -119,7 +127,7 @@ func main() {
 		},
 	})
 
-	checkForUpdatesOnLaunch(wailsApp)
+	checkForUpdatesOnLaunch(wailsApp, logger.Slog())
 	if err := wailsApp.Run(); err != nil {
 		log.Fatal(err)
 	}
