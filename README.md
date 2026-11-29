@@ -94,6 +94,10 @@ which starts the workflow. Pass `major`, `minor`, or `patch` to bump the version
 first; commit and push that change, then run the command again so the tag points
 at the commit that contains it.
 
+Release notes live in [`CHANGELOG.md`](./CHANGELOG.md) and are shown to users on
+the in-app **What's new** page (`src/lib/changelog.ts`). Add the release there
+before tagging so an automatic update can explain what changed.
+
 ```bash
 pnpm desktop:release minor
 git add package.json && git commit -m "Bump desktop release to the next minor."
@@ -109,82 +113,40 @@ committed version already has a tag, the command does nothing. The publish step
 uses the `tag` input when the workflow is dispatched, and the pushed tag name
 otherwise.
 
-## Install a release
+## Install
 
-Downloads are on the
-[latest GitHub release](https://github.com/tigawanna/assets-toolbox/releases/latest).
-Each release ships one swappable asset per platform plus `SHA256SUMS`:
-`assets-toolbox-linux-amd64`, `assets-toolbox-windows-amd64.exe`, and
-`assets-toolbox-darwin-universal.zip`.
-
-Verify the download first (from the download folder):
+**Linux (amd64) / macOS (universal):**
 
 ```bash
-curl -LO https://github.com/tigawanna/assets-toolbox/releases/latest/download/SHA256SUMS
-sha256sum -c --ignore-missing SHA256SUMS
+curl -fsSL https://raw.githubusercontent.com/tigawanna/assets-toolbox/main/scripts/install.sh | sh
 ```
 
-### Linux (amd64)
+**Windows (amd64, PowerShell):**
 
-Install the WebKitGTK 4.1 runtime (Debian 12 / Ubuntu 23.04 / Zorin 18):
+```powershell
+irm https://raw.githubusercontent.com/tigawanna/assets-toolbox/main/scripts/install.ps1 | iex
+```
+
+Both installers download the latest release, verify its `SHA256SUMS` checksum,
+and install into a user-writable location (`~/.local/bin` on Linux,
+`~/Applications` on macOS, `%LOCALAPPDATA%\AssetsToolbox` on Windows). Add
+`~/.local/bin` to your `PATH` if the Linux script asks you to. Pin a version with
+`sh -s -- v0.2.0` instead of `sh`.
+
+Linux needs the WebKitGTK 4.1 runtime first (Debian 12 / Ubuntu 23.04 / Zorin 18):
 
 ```bash
-sudo apt update
 sudo apt install -y libgtk-3-0 libwebkit2gtk-4.1-0 \
   libjavascriptcoregtk-4.1-0 libsoup-3.0-0 libayatana-appindicator3-1
 ```
 
-Download the binary and put it somewhere writable:
+Windows needs the [WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/)
+if it isn't already installed. macOS is unsigned: on first launch use
+**Right-click → Open → Open**.
 
-```bash
-curl -LO https://github.com/tigawanna/assets-toolbox/releases/latest/download/assets-toolbox-linux-amd64
-chmod +x assets-toolbox-linux-amd64
-mkdir -p ~/.local/bin
-mv assets-toolbox-linux-amd64 ~/.local/bin/assets-toolbox
-~/.local/bin/assets-toolbox
-```
-
-Add `~/.local/bin` to `PATH` to launch it by name. Avoid `/usr/bin`: the updater
-stages updates beside the running binary, so a system-wide install needs root.
-Optional desktop entry (`~/.local/share/applications/assets-toolbox.desktop`):
-
-```ini
-[Desktop Entry]
-Type=Application
-Name=Assets Toolbox
-Exec=%h/.local/bin/assets-toolbox
-Icon=applications-graphics
-Terminal=false
-Categories=Graphics;Utility;
-```
-
-### macOS (universal)
-
-```bash
-curl -LO https://github.com/tigawanna/assets-toolbox/releases/latest/download/assets-toolbox-darwin-universal.zip
-unzip assets-toolbox-darwin-universal.zip
-mv assets-toolbox.app /Applications/
-open /Applications/assets-toolbox.app
-```
-
-The app is unsigned; on first launch use **Right-click → Open → Open** or allow
-it in **System Settings → Privacy & Security**.
-
-### Windows (amd64)
-
-Download `assets-toolbox-windows-amd64.exe` and run it. WebView2 is required
-(bundled with Windows 11, otherwise install the
-[WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/)).
-SmartScreen may warn because the executable is unsigned — verify the checksum
-with `Get-FileHash .\assets-toolbox-windows-amd64.exe -Algorithm SHA256` before
-choosing **More info → Run anyway**.
-
-### Updates
-
-Production builds check GitHub on launch (silently; the window opens only when
-an update exists) and every six hours. Choose **Install**, then
-**Restart & Apply**. If the install directory is not writable, download the new
-release manually with the steps above. More detail is in
+Production builds check for updates on launch (silently, opening the window only
+when an update exists) and every six hours. Choose **Install**, then
+**Restart & Apply**. Manual download and checksum steps are in
 [`docs/install.md`](./docs/install.md).
 
 ## Website
