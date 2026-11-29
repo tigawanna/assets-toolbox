@@ -2,6 +2,7 @@ packages:
   - "packages/*"
   - "apps/desktop/frontend"
   - "apps/desktop/sidecar"
+  - "apps/site"
 
 onlyBuiltDependencies:
   - esbuild

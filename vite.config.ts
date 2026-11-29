@@ -92,6 +92,16 @@ export default defineConfig({
         files: ["apps/desktop/frontend/src/routes/ExpoAssetsRoute.tsx"],
         rules: { "shadcn/no-inline-styles": "off" },
       },
+      {
+        // The landing page is a standalone Svelte app with its own CSS tokens.
+        files: ["apps/site/**"],
+        rules: {
+          "shadcn/no-raw-colors": "off",
+          "shadcn/no-arbitrary-values": "off",
+          "shadcn/no-inline-styles": "off",
+          "shadcn/no-unknown-classes": "off",
+        },
+      },
     ],
   },
 });

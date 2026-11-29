@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="brand-assets">
+  <rect width="64" height="64" rx="16" fill="#211a38" />
+  <rect x="7" y="11" width="50" height="42" rx="9" fill="none" stroke="#c4b5fd" stroke-width="4" />
+  <path d="M7 24h50" stroke="#c4b5fd" stroke-width="3" />
+  <circle cx="15" cy="17.5" r="1.8" fill="#c4b5fd" />
+  <circle cx="22" cy="17.5" r="1.8" fill="#c4b5fd" />
+  <path d="M32 29l2.9 5.9 6.5 1-4.7 4.6 1.1 6.5-5.8-3.1-5.8 3.1 1.1-6.5-4.7-4.6 6.5-1z" fill="#c4b5fd" />
+
+</svg>
