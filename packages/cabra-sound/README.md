@@ -1,5 +1,9 @@
 # @tigawanna/cabra-sound
 
+<p align="center">
+  <img src="./assets/banner.svg" alt="Cabra Sound — 182 procedural UI sounds, zero audio assets" width="720" />
+</p>
+
 A tiny Web Audio sound engine: 182 procedurally synthesized UI sounds, gesture-based unlock, persistent volume/mute settings, offline waveform analysis and 16-bit WAV export. No audio assets — the whole library is about 11 KB gzipped.
 
 ## Install

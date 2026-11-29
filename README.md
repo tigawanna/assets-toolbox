@@ -1,7 +1,7 @@
 # assets-toolbox
 
 <p align="center">
-  <img src="./packages/screenshot-studio/assets/banner.svg" alt="Screenshot Studio — one canvas for Play and App Store listings" width="720" />
+  <img src="./assets/banner.svg" alt="assets-toolbox — every tool your product's assets need" width="720" />
 </p>
 
 Tools for most of a product’s asset needs: React on the web, React Native, React on the server, then Google Play and App Store listing screenshots.
@@ -78,6 +78,26 @@ pnpm exec turbo run lint --filter=desktop
 
 See [`apps/desktop/README.md`](./apps/desktop/README.md) for prerequisites,
 architecture, and the package integration workflow.
+
+### Desktop release
+
+[`.github/workflows/desktop-release.yml`](./.github/workflows/desktop-release.yml)
+builds Linux, Windows, and macOS binaries and publishes a GitHub release. It
+runs when a tag matching `v*` is pushed, or when you start it by hand with a
+`tag` input. A tag that contains a hyphen (for example `v0.2.0-beta.1`) is
+published as a prerelease.
+
+```bash
+git tag v0.2.0
+git push origin v0.2.0
+
+# Or dispatch without pushing a new tag
+gh workflow run "Desktop release" --ref main -f tag=v0.2.0
+```
+
+The publish step uses the `tag` input when the workflow is dispatched, and the
+pushed tag name otherwise. The tag should already exist so the release can be
+attached to it.
 
 ## Quick use
 

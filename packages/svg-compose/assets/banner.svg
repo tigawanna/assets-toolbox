@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 320" role="img" aria-labelledby="title desc">
+  <title id="title">SVG Compose</title>
+  <desc id="desc">Local SVG compositor: import, flatten, edit, and export SVG in the live DOM.</desc>
+  <defs>
+    <pattern id="dots" width="24" height="24" patternUnits="userSpaceOnUse">
+      <circle cx="1.5" cy="1.5" r="1.5" fill="#fda4af" fill-opacity="0.12" />
+    </pattern>
+  </defs>
+  <rect width="1200" height="320" rx="28" fill="#20131a" />
+  <rect width="1200" height="320" rx="28" fill="url(#dots)" />
+  <g transform="translate(72 88) scale(2.25)">
+    <rect width="64" height="64" rx="16" fill="#2d1a23" />
+    <rect x="8" y="9" width="30" height="30" rx="5" fill="none" stroke="#fda4af" stroke-width="3" />
+    <circle cx="41" cy="39" r="13" fill="none" stroke="#fda4af" stroke-width="3" />
+    <rect x="6" y="7" width="4" height="4" fill="#fda4af" />
+    <rect x="36" y="7" width="4" height="4" fill="#fda4af" />
+    <rect x="6" y="37" width="4" height="4" fill="#fda4af" />
+    <circle cx="41" cy="26" r="2.2" fill="#fda4af" />
+    <circle cx="54" cy="39" r="2.2" fill="#fda4af" />
+  </g>
+  <text x="248" y="158" fill="#eef1ec" font-family="Inter, ui-sans-serif, system-ui, sans-serif" font-size="66" font-weight="700" letter-spacing="-2">SVG <tspan fill="#fda4af">Compose</tspan></text>
+  <text x="252" y="212" fill="#b79aa4" font-family="Inter, ui-sans-serif, system-ui, sans-serif" font-size="26">Import, edit and export SVG in the live DOM</text>
+  <g transform="translate(252 250)">
+    <rect width="166" height="34" rx="17" fill="#fda4af" fill-opacity="0.12" />
+    <text x="83" y="22" text-anchor="middle" fill="#fda4af" font-family="Inter, ui-sans-serif, system-ui, sans-serif" font-size="15" font-weight="600" letter-spacing="1">SVG · NODES · PNG</text>
+  </g>
+</svg>

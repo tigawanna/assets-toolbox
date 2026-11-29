@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 320" role="img" aria-labelledby="title desc">
+  <title id="title">Brand Assets</title>
+  <desc id="desc">Favicon set plus an OG image from one SVG icon.</desc>
+  <defs>
+    <pattern id="dots" width="24" height="24" patternUnits="userSpaceOnUse">
+      <circle cx="1.5" cy="1.5" r="1.5" fill="#c4b5fd" fill-opacity="0.12" />
+    </pattern>
+  </defs>
+  <rect width="1200" height="320" rx="28" fill="#161226" />
+  <rect width="1200" height="320" rx="28" fill="url(#dots)" />
+  <g transform="translate(72 88) scale(2.25)">
+    <rect width="64" height="64" rx="16" fill="#211a38" />
+    <rect x="7" y="11" width="50" height="42" rx="9" fill="none" stroke="#c4b5fd" stroke-width="4" />
+    <path d="M7 24h50" stroke="#c4b5fd" stroke-width="3" />
+    <circle cx="15" cy="17.5" r="1.8" fill="#c4b5fd" />
+    <circle cx="22" cy="17.5" r="1.8" fill="#c4b5fd" />
+    <path d="M32 29l2.9 5.9 6.5 1-4.7 4.6 1.1 6.5-5.8-3.1-5.8 3.1 1.1-6.5-4.7-4.6 6.5-1z" fill="#c4b5fd" />
+  </g>
+  <text x="248" y="158" fill="#eef1ec" font-family="Inter, ui-sans-serif, system-ui, sans-serif" font-size="66" font-weight="700" letter-spacing="-2">Brand <tspan fill="#c4b5fd">Assets</tspan></text>
+  <text x="252" y="212" fill="#a7a0bb" font-family="Inter, ui-sans-serif, system-ui, sans-serif" font-size="26">A favicon set and OG image from one SVG icon</text>
+  <g transform="translate(252 250)">
+    <rect width="226" height="34" rx="17" fill="#c4b5fd" fill-opacity="0.12" />
+    <text x="113" y="22" text-anchor="middle" fill="#c4b5fd" font-family="Inter, ui-sans-serif, system-ui, sans-serif" font-size="15" font-weight="600" letter-spacing="1">FAVICON · OG · WEBMANIFEST</text>
+  </g>
+</svg>

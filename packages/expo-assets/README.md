@@ -1,5 +1,9 @@
 # @tigawanna/expo-assets
 
+<p align="center">
+  <img src="./assets/banner.svg" alt="Expo Assets — every Expo app asset from a single logo" width="720" />
+</p>
+
 Generate the complete Expo app-asset set from **one SVG or PNG logo** — the third member of the `assets-toolbox` monorepo.
 
 ```bash

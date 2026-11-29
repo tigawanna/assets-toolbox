@@ -1,5 +1,9 @@
 # @tigawanna/brand-assets
 
+<p align="center">
+  <img src="./assets/banner.svg" alt="Brand Assets — a favicon set and OG image from one SVG icon" width="720" />
+</p>
+
 Generate a complete brand asset set from **one SVG icon path**:
 
 - `favicon.ico` (16/32/48), `favicon-32x32.png`, `favicon-96x96.png`

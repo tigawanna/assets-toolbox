@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 320" role="img" aria-labelledby="title desc">
+  <title id="title">Social Inspect</title>
+  <desc id="desc">Local inspector for any URL: OG tags, favicons, social cards, and scored issues.</desc>
+  <defs>
+    <pattern id="dots" width="24" height="24" patternUnits="userSpaceOnUse">
+      <circle cx="1.5" cy="1.5" r="1.5" fill="#7dd3fc" fill-opacity="0.12" />
+    </pattern>
+  </defs>
+  <rect width="1200" height="320" rx="28" fill="#0d1a22" />
+  <rect width="1200" height="320" rx="28" fill="url(#dots)" />
+  <g transform="translate(72 88) scale(2.25)">
+    <rect width="64" height="64" rx="16" fill="#142531" />
+    <rect x="8" y="11" width="34" height="26" rx="5" fill="none" stroke="#7dd3fc" stroke-width="3" />
+    <path d="M14 20h16M14 27h11" stroke="#7dd3fc" stroke-width="2.5" stroke-linecap="round" />
+    <circle cx="40" cy="40" r="12" fill="#0d1a22" stroke="#7dd3fc" stroke-width="4" />
+    <path d="M49 49l8 8" stroke="#7dd3fc" stroke-width="4" stroke-linecap="round" />
+  </g>
+  <text x="248" y="158" fill="#eef1ec" font-family="Inter, ui-sans-serif, system-ui, sans-serif" font-size="66" font-weight="700" letter-spacing="-2">Social <tspan fill="#7dd3fc">Inspect</tspan></text>
+  <text x="252" y="212" fill="#9aa8b4" font-family="Inter, ui-sans-serif, system-ui, sans-serif" font-size="26">See how any URL looks everywhere, before you ship</text>
+  <g transform="translate(252 250)">
+    <rect width="192" height="34" rx="17" fill="#7dd3fc" fill-opacity="0.12" />
+    <text x="96" y="22" text-anchor="middle" fill="#7dd3fc" font-family="Inter, ui-sans-serif, system-ui, sans-serif" font-size="15" font-weight="600" letter-spacing="1">OG · FAVICONS · SCORE</text>
+  </g>
+</svg>

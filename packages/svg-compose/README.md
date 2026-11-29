@@ -1,5 +1,9 @@
 # @tigawanna/svg-compose
 
+<p align="center">
+  <img src="./assets/banner.svg" alt="SVG Compose — import, edit and export SVG in the live DOM" width="720" />
+</p>
+
 A local SVG icon editor built around the **live SVG DOM** — no canvas renderer, no Konva. Groups, paths, rects, ids and transforms in the document are the real thing, so export is just serialization and stays faithful to the source.
 
 > **Status:** this package is `private: true` and is not published to npm. It is a local-only app in this monorepo.

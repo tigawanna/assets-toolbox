@@ -1,5 +1,9 @@
 # @tigawanna/social-inspect
 
+<p align="center">
+  <img src="./assets/banner.svg" alt="Social Inspect — see how any URL looks everywhere, before you ship" width="720" />
+</p>
+
 A **local-first** Open Graph / social preview inspector, inspired by [opengraph.to](https://www.opengraph.to/u/cravfted.vercel.app). It's a small [TanStack Start](https://tanstack.com/start) app that boots on demand via `npx` — nothing is deployed.
 
 ```bash
