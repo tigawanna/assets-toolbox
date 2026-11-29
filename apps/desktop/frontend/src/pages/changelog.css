@@ -1,0 +1,217 @@
+.changelog-page {
+  color: var(--text);
+  display: flex;
+  flex-direction: column;
+  font-size: calc(13px * var(--text-scale, 1));
+  margin: 0 auto;
+  max-width: 960px;
+  padding-bottom: 72px;
+  width: 100%;
+}
+
+.changelog-eyebrow {
+  color: var(--accent);
+  font-family: var(--font-mono);
+  font-size: calc(10px * var(--text-scale, 1));
+  font-weight: 650;
+  letter-spacing: 0.12em;
+  margin: 0;
+  text-transform: uppercase;
+}
+
+.changelog-hero {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 32px 0 20px;
+}
+
+.changelog-hero h1 {
+  font-size: clamp(calc(30px * var(--text-scale, 1)), 4vw, calc(44px * var(--text-scale, 1)));
+  font-weight: 650;
+  letter-spacing: -0.035em;
+  line-height: 1.1;
+  margin: 0;
+}
+
+.changelog-lead {
+  color: var(--text-muted);
+  font-size: calc(14px * var(--text-scale, 1));
+  line-height: 1.7;
+  margin: 0;
+  max-width: 720px;
+}
+
+.changelog-version-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 6px;
+}
+
+.changelog-version {
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  color: var(--text-subtle);
+  font-size: calc(10px * var(--text-scale, 1));
+  padding: 4px 10px;
+}
+
+.changelog-version strong {
+  color: var(--text);
+  font-family: var(--font-mono);
+  font-weight: 600;
+}
+
+.changelog-releases {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.changelog-release {
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  padding: 20px;
+}
+
+.changelog-release:first-child {
+  border-color: var(--line-strong);
+}
+
+.changelog-release-head {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  justify-content: space-between;
+}
+
+.changelog-release-meta {
+  align-items: center;
+  display: flex;
+  gap: 10px;
+}
+
+.changelog-version-tag {
+  border: 1px solid var(--line-strong);
+  border-radius: 6px;
+  color: var(--text);
+  font-family: var(--font-mono);
+  font-size: calc(11px * var(--text-scale, 1));
+  font-weight: 600;
+  padding: 3px 8px;
+}
+
+.changelog-release time {
+  color: var(--text-subtle);
+  font-size: calc(10px * var(--text-scale, 1));
+}
+
+.changelog-latest {
+  border: 1px solid color-mix(in srgb, var(--accent) 45%, transparent);
+  border-radius: 999px;
+  color: var(--accent);
+  font-size: calc(10px * var(--text-scale, 1));
+  font-weight: 600;
+  padding: 3px 9px;
+}
+
+.changelog-release h2 {
+  font-size: calc(18px * var(--text-scale, 1));
+  font-weight: 650;
+  letter-spacing: -0.02em;
+  margin: 14px 0 16px;
+}
+
+.changelog-group + .changelog-group {
+  margin-top: 14px;
+}
+
+.changelog-group h3 {
+  color: var(--text-muted);
+  font-family: var(--font-mono);
+  font-size: calc(10px * var(--text-scale, 1));
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  margin: 0 0 7px;
+  text-transform: uppercase;
+}
+
+.changelog-group ul {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  margin: 0;
+  padding: 0 0 0 18px;
+}
+
+.changelog-group li {
+  color: var(--text-muted);
+  line-height: 1.6;
+  padding-left: 2px;
+}
+
+.changelog-group li::marker {
+  color: var(--accent);
+}
+
+.changelog-note {
+  align-items: flex-start;
+  background: var(--surface-muted);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  display: grid;
+  gap: 12px;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  margin-top: 18px;
+  padding: 16px 18px;
+}
+
+.changelog-note > svg {
+  color: var(--accent);
+  margin-top: 2px;
+}
+
+.changelog-note strong {
+  font-size: calc(12px * var(--text-scale, 1));
+}
+
+.changelog-note p {
+  color: var(--text-muted);
+  font-size: calc(11px * var(--text-scale, 1));
+  line-height: 1.6;
+  margin: 5px 0 0;
+}
+
+.changelog-note button {
+  align-items: center;
+  background: var(--surface);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-sm);
+  color: var(--text-muted);
+  cursor: pointer;
+  display: inline-flex;
+  font: inherit;
+  font-size: calc(11px * var(--text-scale, 1));
+  gap: 6px;
+  padding: 7px 10px;
+  white-space: nowrap;
+}
+
+.changelog-note button:hover {
+  background: var(--surface-hover);
+  color: var(--text);
+}
+
+@media (max-width: 720px) {
+  .changelog-note {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+
+  .changelog-note button {
+    grid-column: 2;
+    justify-self: start;
+  }
+}

@@ -192,6 +192,14 @@
   color: var(--accent);
 }
 
+.nav-badge {
+  width: 6px;
+  height: 6px;
+  margin-left: auto;
+  border-radius: 999px;
+  background: var(--accent);
+}
+
 .nav-count {
   min-width: 20px;
   margin-left: auto;

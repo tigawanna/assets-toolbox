@@ -119,6 +119,7 @@ also includes a visual OG card editor for placing text, shapes, and images befor
 - `/packages/brand-assets` — favicon, OG card, and manifest generator
 - `/packages/expo-assets` — Expo asset generator
 - `/packages/cabra-sound` — sound browser and exporter
+- `/whats-new` — in-app release notes and update information
 - `/settings` — appearance preferences
 
 ## Settings

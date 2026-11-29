@@ -10,11 +10,13 @@ import {
   Moon,
   PanelLeft,
   SlidersHorizontal,
+  Sparkles,
   Sun,
 } from "lucide-react";
 import { Link, useBlocker, useLocation } from "@tanstack/react-router";
 
 import { findPackage, toolPackages } from "../lib/catalog";
+import { hasUnseenChangelog, markChangelogSeen } from "../lib/changelog";
 import { useDesktopFlush, useFlushRegistry } from "../lib/flush";
 import { getActiveProjectId, getProjectClient } from "../lib/projects/client";
 import { scheduleSettingsSync, SETTINGS_APPLIED_EVENT } from "../lib/settings";
@@ -52,6 +54,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const [tourOpen, setTourOpen] = useState(() => !hasSeenTour());
   const [isMobile, setIsMobile] = useState(() => window.matchMedia("(max-width: 900px)").matches);
+  const [changelogUnseen, setChangelogUnseen] = useState(false);
   const sidebarRef = useRef<HTMLElement>(null);
   const menuButtonRef = useRef<HTMLButtonElement>(null);
   const { flushAll } = useFlushRegistry();
@@ -81,9 +84,10 @@ export function AppShell({ children }: { children: ReactNode }) {
   };
   const currentPackage = findPackage(toolPackagesBySlug[currentSlug] ?? currentSlug);
   const onSettings = location.pathname === "/settings" || location.pathname.endsWith("/settings");
-  const currentLabel = onSettings
-    ? "Settings"
-    : (currentPackage?.name ?? (pathParts[0] === "projects" ? "Project" : "Projects"));
+  const onWhatsNew = location.pathname === "/whats-new";
+  let currentLabel = currentPackage?.name ?? (pathParts[0] === "projects" ? "Project" : "Projects");
+  if (onSettings) currentLabel = "Settings";
+  else if (onWhatsNew) currentLabel = "What's new";
   // Only real tool workspaces use the edge-to-edge editor layout. A help guide
   // such as /help/compose shares the slug but must keep normal page padding and
   // scrolling.
@@ -133,6 +137,16 @@ export function AppShell({ children }: { children: ReactNode }) {
       active = false;
     };
   }, []);
+
+  useEffect(() => {
+    setChangelogUnseen(hasUnseenChangelog(systemInfo?.version ?? ""));
+  }, [systemInfo?.version]);
+
+  useEffect(() => {
+    if (!onWhatsNew || !systemInfo?.version) return;
+    markChangelogSeen(systemInfo.version);
+    setChangelogUnseen(false);
+  }, [onWhatsNew, systemInfo?.version]);
 
   useBlocker({
     shouldBlockFn: async ({ current, next }) => {
@@ -385,6 +399,19 @@ export function AppShell({ children }: { children: ReactNode }) {
             >
               <CircleHelp size={17} strokeWidth={1.8} aria-hidden="true" />
               <span>Help</span>
+            </ShellLink>
+            <ShellLink
+              to="/whats-new"
+              className="nav-link"
+              aria-label="What's new"
+              title="Release notes and updates"
+              aria-current={onWhatsNew ? "page" : undefined}
+            >
+              <Sparkles size={17} strokeWidth={1.8} aria-hidden="true" />
+              <span>What&apos;s new</span>
+              {changelogUnseen ? (
+                <span className="nav-badge" role="img" aria-label="Unread release notes" />
+              ) : null}
             </ShellLink>
             <ShellLink
               to="/feedback"

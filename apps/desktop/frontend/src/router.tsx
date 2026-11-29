@@ -12,6 +12,7 @@ import { AppShell } from "./components/AppShell";
 import { findPackage } from "./lib/catalog";
 import { legacyBoardPath } from "./lib/legacy-route";
 import { getActiveProjectId } from "./lib/projects/client";
+import { ChangelogPage } from "./pages/ChangelogPage";
 import { ErrorPage } from "./pages/ErrorPage";
 import { FeedbackPage } from "./pages/FeedbackPage";
 import { HelpPage } from "./pages/HelpPage";
@@ -123,6 +124,12 @@ const helpToolRoute = createRoute({
   component: HelpToolPage,
 });
 
+const changelogRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "whats-new",
+  component: ChangelogPage,
+});
+
 const feedbackRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "feedback",
@@ -230,6 +237,7 @@ export const routeTree = rootRoute.addChildren([
   libraryRoute,
   helpRoute,
   helpToolRoute,
+  changelogRoute,
   feedbackRoute,
   settingsRoute,
   mcpRoute,
