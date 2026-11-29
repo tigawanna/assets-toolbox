@@ -123,8 +123,9 @@ Compat layer is deliberately isolated; follow-up can replace adapters with direc
 ## Phase 5 — Updater
 
 Implemented: `updater.go` (`!dev`) registers `app.Updater` with the GitHub Releases provider,
-`ChecksumAsset: "SHA256SUMS"`, a custom asset matcher for the macOS universal zip, and a 6-hour
-check interval. `updater_dev.go` makes dev builds a no-op. `appVersion` is injected with
+`ChecksumAsset: "SHA256SUMS"`, a custom asset matcher that selects the raw Linux binary, Windows
+`.exe` or macOS universal `.app` zip (never the multi-entry Linux tarball), and a 6-hour check
+interval. `updater_dev.go` makes dev builds a no-op. `appVersion` is injected with
 `-X main.appVersion=<tag without v>` in `Taskfile.yml` and `package-macos.mjs`; headless modes
 return before updater init.
 

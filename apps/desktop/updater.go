@@ -33,22 +33,27 @@ func initUpdater(app *application.App) error {
 	})
 }
 
-// matchReleaseAsset extends the default matcher with our macOS universal zip,
-// which has no architecture in its filename, and keeps installers/checksums out.
+// matchReleaseAsset only selects artifacts the updater can actually swap in:
+// a single binary (Linux/Windows) or the macOS .app zip. The Linux .tar.gz and
+// .deb are for first-time installation — the tarball has a top-level directory
+// and cannot replace a single binary on disk.
 func matchReleaseAsset(req updater.CheckRequest, assets []github.ReleaseAsset) int {
+	platform := strings.ToLower(req.Platform)
+	arch := strings.ToLower(req.Arch)
+	exact := "assets-toolbox-" + platform + "-" + arch
+
 	for i, asset := range assets {
 		name := strings.ToLower(asset.Name)
-		if !strings.Contains(name, strings.ToLower(req.Platform)) {
-			continue
-		}
-		if strings.Contains(name, "-installer.") || strings.Contains(name, "_installer.") || name == "installer.exe" {
-			continue
-		}
-		if strings.Contains(name, strings.ToLower(req.Arch)) {
+		if name == exact || name == exact+".exe" {
 			return i
 		}
-		if req.Platform == "darwin" && strings.Contains(name, "-universal.") {
-			return i
+	}
+	if platform == "darwin" {
+		for i, asset := range assets {
+			name := strings.ToLower(asset.Name)
+			if strings.Contains(name, "darwin") && strings.Contains(name, "-universal.") && strings.HasSuffix(name, ".zip") {
+				return i
+			}
 		}
 	}
 	return -1

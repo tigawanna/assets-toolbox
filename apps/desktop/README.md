@@ -56,7 +56,10 @@ manually with a tag name to publish.
 
 Production builds register the Wails v3 updater against the same repository's
 GitHub Releases. `SHA256SUMS` is used as the checksum asset, so each downloaded
-artifact is digest-checked before the atomic swap. The internal version is
+artifact is digest-checked before the atomic swap. On Linux the updater uses the
+raw `assets-toolbox-linux-amd64` release asset, not the `.tar.gz`/`.deb` (those
+are for first-time installation); Windows uses the raw `.exe` and macOS the
+universal `.app` zip. The internal version is
 injected from the release tag (`v0.2.0` → `0.2.0`) by the
 build scripts; dev builds skip update checks entirely.
 

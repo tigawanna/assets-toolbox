@@ -80,6 +80,7 @@ jobs:
         with:
           name: linux-amd64
           path: |
+            apps/desktop/build/bin/assets-toolbox-linux-amd64
             apps/desktop/build/dist/assets-toolbox_*.deb
             apps/desktop/build/dist/assets-toolbox-linux-amd64.tar.gz
           if-no-files-found: error
@@ -203,6 +204,7 @@ jobs:
           prerelease: ${{ contains(inputs.tag || github.ref_name, '-') }}
           fail_on_unmatched_files: true
           files: |
+            dist/assets-toolbox-linux-amd64
             dist/assets-toolbox_*.deb
             dist/assets-toolbox-linux-amd64.tar.gz
             dist/assets-toolbox-windows-amd64.exe

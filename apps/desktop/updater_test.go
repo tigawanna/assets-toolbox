@@ -13,6 +13,7 @@ func TestMatchReleaseAsset(t *testing.T) {
 	assets := []github.ReleaseAsset{
 		{Name: "SHA256SUMS"},
 		{Name: "assets-toolbox_0.2.0_amd64.deb"},
+		{Name: "assets-toolbox-linux-amd64"},
 		{Name: "assets-toolbox-linux-amd64.tar.gz"},
 		{Name: "assets-toolbox-windows-amd64-installer.exe"},
 		{Name: "assets-toolbox-windows-amd64.exe"},
@@ -24,7 +25,7 @@ func TestMatchReleaseAsset(t *testing.T) {
 		req  updater.CheckRequest
 		want string
 	}{
-		{"linux amd64", updater.CheckRequest{Platform: "linux", Arch: "amd64"}, "assets-toolbox-linux-amd64.tar.gz"},
+		{"linux amd64", updater.CheckRequest{Platform: "linux", Arch: "amd64"}, "assets-toolbox-linux-amd64"},
 		{"windows amd64", updater.CheckRequest{Platform: "windows", Arch: "amd64"}, "assets-toolbox-windows-amd64.exe"},
 		{"darwin amd64", updater.CheckRequest{Platform: "darwin", Arch: "amd64"}, "assets-toolbox-darwin-universal.zip"},
 		{"darwin arm64", updater.CheckRequest{Platform: "darwin", Arch: "arm64"}, "assets-toolbox-darwin-universal.zip"},
