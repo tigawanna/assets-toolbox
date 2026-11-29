@@ -50,25 +50,26 @@ The executable is written to `apps/desktop/build/bin/assets-toolbox`.
 `.github/workflows/desktop-release.yml` builds a Linux amd64 binary, a Windows
 amd64 `.exe`, and a universal macOS `.app` zip on native runners, then publishes
 them with `SHA256SUMS` to a GitHub release. Push a `v*` tag or run the workflow
-manually with a tag name to publish.
+manually with a tag name to publish. End-user setup instructions are in
+[`docs/install.md`](../../docs/install.md).
 
 ### Auto updates
 
 Production builds register the Wails v3 updater against the same repository's
 GitHub Releases. `SHA256SUMS` is used as the checksum asset, so each downloaded
-artifact is digest-checked before the atomic swap. On Linux the updater uses the
-raw `assets-toolbox-linux-amd64` release asset, not the `.tar.gz`/`.deb` (those
-are for first-time installation); Windows uses the raw `.exe` and macOS the
-universal `.app` zip. The internal version is
+artifact is digest-checked before the atomic swap. Each release publishes exactly
+one swappable asset per platform: `assets-toolbox-linux-amd64`,
+`assets-toolbox-windows-amd64.exe` and `assets-toolbox-darwin-universal.zip`.
+The internal version is
 injected from the release tag (`v0.2.0` → `0.2.0`) by the
 build scripts; dev builds skip update checks entirely.
 
 No GitHub token is needed for a public repository (the unauthenticated API rate
 limit is ample for a six-hour poll). Only published, non-prerelease tags are
-offered. The first check happens six hours after launch, not immediately, and
-the staged update lives beside the running binary — so installs under
-`/usr/bin` (via the `.deb`) usually need root; prefer a user-writable location
-such as `~/.local/bin` if you want self-updates to work.
+offered. A silent check runs on launch (it only opens the updater window when an
+actual update exists), followed by a check every six hours. The staged update
+lives beside the running binary — so installs under `/usr/bin` usually need
+root; prefer a user-writable location such as `~/.local/bin`.
 
 Digest-only verification authenticates against GitHub's TLS plus the checksum
 file. For cryptographically signed payloads, generate a keypair with

@@ -119,6 +119,7 @@ func main() {
 		},
 	})
 
+	checkForUpdatesOnLaunch(wailsApp)
 	if err := wailsApp.Run(); err != nil {
 		log.Fatal(err)
 	}

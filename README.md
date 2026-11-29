@@ -77,7 +77,8 @@ pnpm exec turbo run lint --filter=desktop
 ```
 
 See [`apps/desktop/README.md`](./apps/desktop/README.md) for prerequisites,
-architecture, and the package integration workflow.
+architecture, and the package integration workflow. For end-user setup on
+Linux, macOS and Windows, see [`docs/install.md`](./docs/install.md).
 
 ### Desktop release
 
@@ -108,17 +109,16 @@ committed version already has a tag, the command does nothing. The publish step
 uses the `tag` input when the workflow is dispatched, and the pushed tag name
 otherwise.
 
-Linux releases ship a `.deb` package for Debian/Ubuntu and a `.tar.gz` archive
-for other distributions. Both preserve the executable bit, so the app opens
-normally instead of showing a "no app installed for Executable files" dialog.
+Each release ships one raw binary per platform (plus `SHA256SUMS`) so the
+built-in updater can swap it in place. See [`docs/install.md`](./docs/install.md)
+for download, checksum verification and platform-specific setup:
 
 ```bash
-sudo apt install ./assets-toolbox_0.2.0_amd64.deb
-
-# Or run without installing:
-tar -xzf assets-toolbox-linux-amd64.tar.gz
-cd assets-toolbox-linux-amd64
-./assets-toolbox
+curl -LO https://github.com/tigawanna/assets-toolbox/releases/latest/download/assets-toolbox-linux-amd64
+chmod +x assets-toolbox-linux-amd64
+mkdir -p ~/.local/bin
+mv assets-toolbox-linux-amd64 ~/.local/bin/assets-toolbox
+~/.local/bin/assets-toolbox
 ```
 
 ## Website

@@ -9,3 +9,5 @@ import "github.com/wailsapp/wails/v3/pkg/application"
 func initUpdater(_ *application.App) error {
 	return nil
 }
+
+func checkForUpdatesOnLaunch(_ *application.App) {}

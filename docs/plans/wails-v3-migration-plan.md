@@ -102,7 +102,7 @@ Compat layer is deliberately isolated; follow-up can replace adapters with direc
   watcher + `social-inspect-api`, (3) runs the app.
 - Add minimal root `apps/desktop/Taskfile.yml` with `build`, `run`, `dev`, `package` tasks that
   reuse existing scripts rather than copying the whole generated template. Keep output at
-  `build/bin/<name>` and `-o` naming compatible with `scripts/package-linux.mjs`.
+  `build/bin/<name>` with release-friendly names.
 - `scripts/desktop.mjs`: invoke `wails3` (keep WebKitGTK sysroot staging, allowlist, watchers).
 - `apps/desktop/turbo.json` / root `package.json`: `-tags gtk3` instead of `webkit2_41`, `wails3 build`.
 - `.github/workflows/desktop-release.yml`: `go install github.com/wailsapp/wails/v3/cmd/wails@v3.0.0`
@@ -125,7 +125,8 @@ Compat layer is deliberately isolated; follow-up can replace adapters with direc
 Implemented: `updater.go` (`!dev`) registers `app.Updater` with the GitHub Releases provider,
 `ChecksumAsset: "SHA256SUMS"`, a custom asset matcher that selects the raw Linux binary, Windows
 `.exe` or macOS universal `.app` zip (never the multi-entry Linux tarball), and a 6-hour check
-interval. `updater_dev.go` makes dev builds a no-op. `appVersion` is injected with
+interval plus a silent check on launch that only opens the window when an upgrade exists.
+`updater_dev.go` makes dev builds a no-op. `appVersion` is injected with
 `-X main.appVersion=<tag without v>` in `Taskfile.yml` and `package-macos.mjs`; headless modes
 return before updater init.
 
@@ -135,14 +136,18 @@ populates a `sha256` digest. Adding `Config.PublicKey` today would fail closed, 
 setup is digest-only. To upgrade, add a provider wrapper that fetches a per-asset signature JSON
 from the release, populate `Release.Verification`, and embed the `.pub` key.
 
+Release artifacts were simplified to the swappable assets only: the Linux `.deb` and
+multi-entry `.tar.gz` (and `scripts/package-linux.mjs`) were removed from the release pipeline;
+[`docs/install.md`](../install.md) documents manual installation per platform.
+
 ## Decision log
 
 - **Compat layer over big-bang frontend rewrite**: keeps browser-preview fallbacks and shared
   packages working; one place to remove later. The bridge installs itself only after a local
   `/__desktop` probe served by the Go asset middleware, so browser previews never see `window.go`
   or `window.runtime`.
-- **Keep GTK 3 / WebKitGTK 4.1 (`gtk3` tag)**: matches the staged sysroot, Debian control deps and
-  `package-linux.mjs`; avoids adding GTK4/WebKitGTK 6.0 build deps during migration.
+- **Keep GTK 3 / WebKitGTK 4.1 (`gtk3` tag)**: matches the staged sysroot and the documented system
+  dependencies; avoids adding GTK4/WebKitGTK 6.0 build deps during migration.
 - **Dev asset passthrough**: when `FRONTEND_DEVSERVER_URL` is set, `newSPAHandler` delegates every
   request to v3's Vite proxy; serving the stale embedded `index.html` in dev produced a blank
   WebView because its bundled `/assets/*.js` files do not exist on the dev server.

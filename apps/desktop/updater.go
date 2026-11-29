@@ -3,6 +3,8 @@
 package main
 
 import (
+	"context"
+	"log"
 	"strings"
 	"time"
 
@@ -31,6 +33,23 @@ func initUpdater(app *application.App) error {
 		Providers:      []updater.Provider{provider},
 		CheckInterval:  6 * time.Hour,
 	})
+}
+
+// checkForUpdatesOnLaunch performs one silent check shortly after startup.
+// Check alone emits no window, so an up-to-date launch stays quiet; the
+// built-in UI is opened only when a newer release is actually available.
+func checkForUpdatesOnLaunch(app *application.App) {
+	go func() {
+		time.Sleep(2 * time.Second)
+		ctx := context.Background()
+		release, err := app.Updater.Check(ctx)
+		if err != nil || release == nil {
+			return
+		}
+		if err := app.Updater.CheckAndInstall(ctx); err != nil {
+			log.Printf("update install failed: %v", err)
+		}
+	}()
 }
 
 // matchReleaseAsset only selects artifacts the updater can actually swap in:

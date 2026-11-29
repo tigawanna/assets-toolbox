@@ -71,18 +71,10 @@ jobs:
           export APP_VERSION="${RELEASE_TAG#v}"
           wails3 build
 
-      - name: Package desktop app
-        env:
-          RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
-        run: node scripts/package-linux.mjs --binary apps/desktop/build/bin/assets-toolbox-linux-amd64
-
       - uses: actions/upload-artifact@v6
         with:
           name: linux-amd64
-          path: |
-            apps/desktop/build/bin/assets-toolbox-linux-amd64
-            apps/desktop/build/dist/assets-toolbox_*.deb
-            apps/desktop/build/dist/assets-toolbox-linux-amd64.tar.gz
+          path: apps/desktop/build/bin/assets-toolbox-linux-amd64
           if-no-files-found: error
 
   windows:
@@ -205,8 +197,6 @@ jobs:
           fail_on_unmatched_files: true
           files: |
             dist/assets-toolbox-linux-amd64
-            dist/assets-toolbox_*.deb
-            dist/assets-toolbox-linux-amd64.tar.gz
             dist/assets-toolbox-windows-amd64.exe
             dist/assets-toolbox-darwin-universal.zip
             dist/SHA256SUMS
