@@ -13,6 +13,7 @@ import { findPackage } from "./lib/catalog";
 import { legacyBoardPath } from "./lib/legacy-route";
 import { getActiveProjectId } from "./lib/projects/client";
 import { ErrorPage } from "./pages/ErrorPage";
+import { FeedbackPage } from "./pages/FeedbackPage";
 import { HelpPage } from "./pages/HelpPage";
 import { HelpToolPage } from "./pages/HelpToolPage";
 import { McpPage } from "./pages/McpPage";
@@ -122,6 +123,12 @@ const helpToolRoute = createRoute({
   component: HelpToolPage,
 });
 
+const feedbackRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "feedback",
+  component: FeedbackPage,
+});
+
 const settingsRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "settings",
@@ -223,6 +230,7 @@ export const routeTree = rootRoute.addChildren([
   libraryRoute,
   helpRoute,
   helpToolRoute,
+  feedbackRoute,
   settingsRoute,
   mcpRoute,
   projectRoute,

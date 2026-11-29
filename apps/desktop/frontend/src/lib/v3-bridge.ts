@@ -9,7 +9,7 @@
  *
  * Remove this file once every adapter imports `@wailsio/runtime` directly.
  */
-import { Events } from "@wailsio/runtime";
+import { Browser, Clipboard, Events } from "@wailsio/runtime";
 
 import * as desktopApp from "../../bindings/github.com/tigawanna/assets-toolbox/apps/desktop/app";
 
@@ -18,6 +18,8 @@ type Callback = (...args: unknown[]) => void;
 type LegacyRuntime = {
   EventsOn: (name: string, callback: Callback) => () => void;
   EventsEmit: (name: string, ...data: unknown[]) => void;
+  BrowserOpenURL: (url: string) => void;
+  ClipboardSetText: (text: string) => Promise<boolean>;
 };
 
 type LegacyWindow = Window & {
@@ -59,6 +61,15 @@ export const wailsBridgeReady: Promise<boolean> = isDesktopHost().then((isDeskto
       // v3 Emit takes a single data value; multiple values travel as an array
       // and are unpacked again by argsFromEvent on the Go side.
       void Events.Emit(name, data.length === 1 ? data[0] : data);
+    },
+    BrowserOpenURL(url) {
+      void Browser.OpenURL(url);
+    },
+    ClipboardSetText(text) {
+      return Clipboard.SetText(text).then(
+        () => true,
+        () => false,
+      );
     },
   };
 

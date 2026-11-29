@@ -676,6 +676,74 @@ button {
   background: #2c3446;
 }
 
+.node-context-menu {
+  left: var(--menu-x);
+  top: var(--menu-y);
+  background: #1d2434;
+  border: 1px solid #3b4356;
+  border-radius: 8px;
+  box-shadow: 0 12px 28px rgb(0 0 0 / 45%);
+  min-width: 196px;
+  padding: 4px;
+  position: fixed;
+  z-index: 40;
+}
+
+.node-context-title {
+  border-bottom: 1px solid #2b3140;
+  color: #9aa3b8;
+  font-size: 11px;
+  margin-bottom: 4px;
+  overflow: hidden;
+  padding: 6px 9px 8px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.node-context-menu button {
+  align-items: center;
+  background: transparent;
+  border: 0;
+  border-radius: 5px;
+  color: inherit;
+  cursor: pointer;
+  display: flex;
+  font-size: 12px;
+  gap: 8px;
+  padding: 7px 9px;
+  text-align: left;
+  width: 100%;
+}
+
+.node-context-menu button:disabled {
+  cursor: default;
+  opacity: 0.45;
+}
+
+.node-context-menu button:hover:not(:disabled) {
+  background: #2c3446;
+}
+
+.node-context-menu kbd {
+  color: #8f98ad;
+  font-family: inherit;
+  font-size: 10px;
+  margin-left: auto;
+}
+
+.node-context-separator {
+  border-top: 1px solid #2b3140;
+  margin: 4px 0;
+}
+
+.node-context-danger {
+  color: #fda4af;
+}
+
+.node-context-danger:hover:not(:disabled) {
+  background: #3a2630;
+}
+
 .layer:hover {
   background: #232937;
 }

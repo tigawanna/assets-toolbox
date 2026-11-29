@@ -30,6 +30,9 @@ export function HelpPage() {
             <ToolHeaderButton onClick={() => void navigate({ to: "/mcp" })}>
               MCP settings
             </ToolHeaderButton>
+            <ToolHeaderButton onClick={() => void navigate({ to: "/feedback" })}>
+              Feedback
+            </ToolHeaderButton>
           </>
         }
       />

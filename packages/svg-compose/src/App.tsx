@@ -10,6 +10,7 @@ import {
 import { ActionButton } from "./components/action-button";
 import { Inspector } from "./components/inspector";
 import { Layers } from "./components/layers";
+import { NodeContextMenu } from "./components/node-context-menu";
 import { ShortcutsDialog, isShortcutHelp } from "./components/shortcuts";
 import { StatusHud, type DragStatus, type Notice } from "./components/status-hud";
 import { ToolRail } from "./components/tool-rail";
@@ -70,6 +71,15 @@ const SAVE_LABELS: Record<SaveState, string> = {
   empty: "Autosave ready",
 };
 
+function findLayer(nodes: LayerNode[], id: string): LayerNode | null {
+  for (const node of nodes) {
+    if (node.id === id) return node;
+    const nested = findLayer(node.children, id);
+    if (nested) return nested;
+  }
+  return null;
+}
+
 export default function App({
   capabilities,
   projectId,
@@ -113,6 +123,7 @@ export default function App({
   const [railExpanded, setRailExpanded] = useState(true);
   const [rightExpanded, setRightExpanded] = useState(true);
   const [style, setStyle] = useState<SelectionStyle | null>(null);
+  const [nodeMenu, setNodeMenu] = useState<{ id: string; x: number; y: number } | null>(null);
 
   const notify = useCallback((label: string, keyHint?: string, detail?: string) => {
     noticeId.current += 1;
@@ -182,6 +193,7 @@ export default function App({
     if (!container) return;
     // A scope change must not carry the previous project's unsaved document.
     pendingSaveRef.current = null;
+    setNodeMenu(null);
     const stage = new Stage(container);
     stageRef.current = stage;
     hydrationBaselineRef.current = documentKey(stage.snapshot());
@@ -583,6 +595,7 @@ export default function App({
 
   const activeTool = toolId ? (toolById(toolId)?.label ?? toolId) : null;
   const hasSelection = selectedIds.length > 0;
+  const contextNode = nodeMenu ? findLayer(tree, nodeMenu.id) : null;
 
   return (
     <div className="app svg-compose-root">
@@ -788,6 +801,22 @@ export default function App({
         <section
           className={dropping ? "canvas-area dropping" : "canvas-area"}
           ref={containerRef}
+          onContextMenu={(event) => {
+            event.preventDefault();
+            const stage = stageRef.current;
+            if (!stage) return;
+            const id = stage.pickAt(event.clientX, event.clientY);
+            if (!id) {
+              stage.clearSelection();
+              setNodeMenu(null);
+              return;
+            }
+            // Locked items stay out of the selection so no drag handles appear,
+            // but the menu still reaches them to offer Unlock.
+            const node = findLayer(tree, id);
+            if (!node?.locked) stage.select(id);
+            setNodeMenu({ id, x: event.clientX, y: event.clientY });
+          }}
           onDragOver={(event) => {
             event.preventDefault();
             setDropping(true);
@@ -803,6 +832,43 @@ export default function App({
           <StatusHud notice={notice} drag={drag} activeTool={activeTool} />
           {dropping && <div className="drop-hint">Drop SVG files to import</div>}
         </section>
+
+        {nodeMenu && contextNode ? (
+          <NodeContextMenu
+            x={nodeMenu.x}
+            y={nodeMenu.y}
+            label={contextNode.label}
+            locked={contextNode.locked}
+            hidden={contextNode.hidden}
+            onClose={() => setNodeMenu(null)}
+            onDuplicate={() => {
+              stageRef.current?.duplicateById(nodeMenu.id);
+              notify("Duplicated", "⌘D");
+            }}
+            onToggleLock={() => {
+              stageRef.current?.toggleLock(nodeMenu.id);
+              notify(contextNode.locked ? "Unlocked" : "Locked");
+            }}
+            onToggleVisibility={() => {
+              stageRef.current?.toggleVisibility(nodeMenu.id);
+              notify(contextNode.hidden ? "Shown" : "Hidden");
+            }}
+            onBringToFront={() => {
+              stageRef.current?.select(nodeMenu.id);
+              stageRef.current?.reorder("front");
+              notify("Brought to front");
+            }}
+            onSendToBack={() => {
+              stageRef.current?.select(nodeMenu.id);
+              stageRef.current?.reorder("back");
+              notify("Sent to back");
+            }}
+            onDelete={() => {
+              stageRef.current?.deleteById(nodeMenu.id);
+              notify("Deleted");
+            }}
+          />
+        ) : null}
 
         {rightExpanded ? (
           <aside className="panel side">

@@ -260,6 +260,8 @@
         <a href={links.github} target="_blank" rel="noreferrer">GitHub</a>
         <a href={links.npm} target="_blank" rel="noreferrer">npm</a>
         <a href={links.desktopGuide} target="_blank" rel="noreferrer">Docs</a>
+        <a href={links.issues} target="_blank" rel="noreferrer">Feedback</a>
+        <a href={links.pulls} target="_blank" rel="noreferrer">Contribute</a>
         <a href="#top">Back to top ↑</a>
       </nav>
     </div>
@@ -275,6 +277,12 @@
         <div class="footer-get-actions">
           <a class="btn btn-solid" href={links.releases} target="_blank" rel="noreferrer">
             Download desktop <span class="btn-arrow" aria-hidden="true">↗</span>
+          </a>
+          <a class="btn btn-outline" href={links.newIssue} target="_blank" rel="noreferrer">
+            Send feedback <span class="btn-arrow" aria-hidden="true">↗</span>
+          </a>
+          <a class="btn btn-outline" href={links.pulls} target="_blank" rel="noreferrer">
+            Open a PR <span class="btn-arrow" aria-hidden="true">↗</span>
           </a>
         </div>
       </div>

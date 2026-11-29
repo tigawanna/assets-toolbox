@@ -223,10 +223,11 @@ export const RecenterIcon = () => (
   </Glyph>
 );
 
+/** Import brings a file into the app: arrow up into a tray. */
 export const ImportIcon = () => (
   <Glyph>
-    <path d="M12 3v11m0 0l-4-4m4 4l4-4" />
-    <path d="M4 17v3h16v-3" />
+    <path d="M12 20V9m0 0l-4 4m4-4l4 4" />
+    <path d="M4 5h16" />
   </Glyph>
 );
 
@@ -236,10 +237,11 @@ export const FolderIcon = () => (
   </Glyph>
 );
 
+/** Save / download / export all point down into a tray, like lucide Download. */
 export const ExportIcon = () => (
   <Glyph>
-    <path d="M12 20V9m0 0l-4 4m4-4l4 4" />
-    <path d="M4 5h16" />
+    <path d="M12 3v11m0 0l-4-4m4 4l4-4" />
+    <path d="M4 17v3h16v-3" />
   </Glyph>
 );
 

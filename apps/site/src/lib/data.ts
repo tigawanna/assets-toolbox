@@ -231,4 +231,7 @@ export const links = {
   releases: `${repo}/releases`,
   desktopGuide: `${repo}#desktop-app`,
   npm: "https://www.npmjs.com/org/tigawanna",
+  issues: `${repo}/issues`,
+  newIssue: `${repo}/issues/new`,
+  pulls: `${repo}/pulls`,
 };

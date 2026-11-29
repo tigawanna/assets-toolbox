@@ -6,6 +6,7 @@ import {
   FolderOpen,
   LayoutGrid,
   List,
+  MessageSquareText,
   Moon,
   PanelLeft,
   SlidersHorizontal,
@@ -384,6 +385,16 @@ export function AppShell({ children }: { children: ReactNode }) {
             >
               <CircleHelp size={17} strokeWidth={1.8} aria-hidden="true" />
               <span>Help</span>
+            </ShellLink>
+            <ShellLink
+              to="/feedback"
+              className="nav-link"
+              aria-label="Feedback"
+              title="Feedback"
+              aria-current={location.pathname === "/feedback" ? "page" : undefined}
+            >
+              <MessageSquareText size={17} strokeWidth={1.8} aria-hidden="true" />
+              <span>Feedback</span>
             </ShellLink>
             {inProject && projectId ? (
               <Link

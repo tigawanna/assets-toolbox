@@ -563,6 +563,23 @@ export class Stage {
       .filter((element): element is SVGGraphicsElement => Boolean(element));
   }
 
+  /**
+   * Resolve a right-click into the document item under the pointer. Unlike a
+   * normal click this also picks locked items, so a context menu can unlock
+   * them. Returns null when the pointer is over empty canvas.
+   */
+  pickAt(clientX: number, clientY: number): string | null {
+    const target = document.elementFromPoint(clientX, clientY);
+    let element = target instanceof Element ? target : null;
+    const scope = this.scopeRoot();
+    if (!element || element === scope || !this.docGroup.contains(element)) return null;
+    while (element && parentOf(element) && parentOf(element) !== scope) {
+      if (element === scope) return null;
+      element = parentOf(element);
+    }
+    return element && parentOf(element) === scope && element.id ? element.id : null;
+  }
+
   deleteSelection(): void {
     const elements = this.selectedElements();
     if (!elements.length) return;
@@ -781,6 +798,20 @@ export class Stage {
     if (hidden) element.removeAttribute("display");
     else element.setAttribute("display", "none");
     if (!hidden) this.selection.delete(id);
+    this.emit();
+  }
+
+  /** Lock an item against pointer edits; right-click still reaches it to unlock. */
+  toggleLock(id: string): void {
+    const element = this.elementFor(id);
+    if (!element) return;
+    this.checkpoint();
+    const locked = element.getAttribute("data-locked") === "true";
+    if (locked) element.removeAttribute("data-locked");
+    else {
+      element.setAttribute("data-locked", "true");
+      this.selection.delete(id);
+    }
     this.emit();
   }
 

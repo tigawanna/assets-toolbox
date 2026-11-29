@@ -92,6 +92,7 @@ Press `Shift+?` in the app for the same reference in a YouTube-style dialog. All
 | Square node `drag` / circle handle `drag` | Move a node / bend a bezier handle                                                         |
 | Layer row trash button                    | Delete that layer                                                                          |
 | Right-click a layer row                   | Delete / Duplicate layer, or Enter group                                                   |
+| Right-click an object on the canvas       | Duplicate / Lock or Unlock / Hide or Show / Bring to front / Send to back / Delete         |
 
 ### Common combos
 
