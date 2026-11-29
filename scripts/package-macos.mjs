@@ -8,6 +8,7 @@ const desktopDirectory = path.join(repositoryRoot, "apps", "desktop");
 const binDirectory = path.join(desktopDirectory, "build", "bin");
 const appBundle = path.join(binDirectory, "assets-toolbox.app");
 const archDirectory = path.join(binDirectory, "darwin-arch");
+const appVersion = (process.env.APP_VERSION ?? "0.1.0").replace(/^v/, "");
 
 function run(command, args, env = process.env) {
   const result = spawnSync(command, args, { cwd: desktopDirectory, stdio: "inherit", env });
@@ -27,7 +28,17 @@ for (const arch of ["amd64", "arm64"]) {
   const output = path.join(archDirectory, `assets-toolbox-${arch}`);
   run(
     "go",
-    ["build", "-tags", "gtk3,production", "-trimpath", "-ldflags", "-s -w", "-o", output, "."],
+    [
+      "build",
+      "-tags",
+      "gtk3,production",
+      "-trimpath",
+      "-ldflags",
+      `-s -w -X main.appVersion=${appVersion}`,
+      "-o",
+      output,
+      ".",
+    ],
     {
       ...process.env,
       GOOS: "darwin",

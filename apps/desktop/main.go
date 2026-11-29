@@ -100,6 +100,9 @@ func main() {
 		SingleInstance: singleInstanceLock(),
 	})
 	app.bindRuntime(wailsApp)
+	if err := initUpdater(wailsApp); err != nil {
+		log.Printf("updater unavailable: %v", err)
+	}
 
 	wailsApp.Window.NewWithOptions(application.WebviewWindowOptions{
 		Title:            appName,

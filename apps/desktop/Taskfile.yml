@@ -7,6 +7,8 @@ vars:
   APP_NAME: assets-toolbox
   BINARY_NAME: '{{.BINARY_NAME | default "assets-toolbox"}}'
   TAGS: '{{.TAGS | default "gtk3"}}'
+  # APP_VERSION comes from CI (release tag without the leading v).
+  VERSION: '{{.APP_VERSION | default "0.1.0"}}'
 
 tasks:
   build:
@@ -14,7 +16,7 @@ tasks:
     cmds:
       - >-
         go build
-        {{if eq .DEV "true"}}-tags {{.TAGS}},dev{{else}}-tags {{.TAGS}},production -trimpath -ldflags "-s -w"{{end}}
+        {{if eq .DEV "true"}}-tags {{.TAGS}},dev -ldflags "-X main.appVersion={{.VERSION}}"{{else}}-tags {{.TAGS}},production -trimpath -ldflags "-s -w -X main.appVersion={{.VERSION}}"{{end}}
         -o build/bin/{{.BINARY_NAME}} .
 
   run:

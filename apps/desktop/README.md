@@ -52,6 +52,20 @@ amd64 `.exe`, and a universal macOS `.app` zip on native runners, then publishes
 them with `SHA256SUMS` to a GitHub release. Push a `v*` tag or run the workflow
 manually with a tag name to publish.
 
+### Auto updates
+
+Production builds register the Wails v3 updater against the same repository's
+GitHub Releases. `SHA256SUMS` is used as the checksum asset, so each downloaded
+artifact is digest-checked before the atomic swap. The internal version is
+injected from the release tag (`v0.2.0` → `0.2.0`) by the
+build scripts; dev builds skip update checks entirely.
+
+Digest-only verification authenticates against GitHub's TLS plus the checksum
+file. For cryptographically signed payloads, generate a keypair with
+`wails3 updater genkey`, publish `wails3 updater sign` output alongside each
+release asset, add a provider that populates `Release.Verification.Signature`,
+and embed the `.pub` key via `go:embed` in `Config.PublicKey`.
+
 ## Package integration
 
 The desktop does not copy package applications or translate them into another

@@ -20,8 +20,8 @@ Verified: `go test -tags gtk3 ./...`, desktop `tsc --noEmit`, desktop Vitest (91
 `vp check` on changed files, and a `wails3 build` smoke build using the staged WebKitGTK sysroot.
 
 Pending: a repo-wide `vp check` (currently blocked by pre-existing formatting issues in unrelated
-files), manual desktop/browser smoke test of dialogs, close-flush handshake and MCP bridge, and
-Phase 5 updater wiring.
+files) and the signed-payload upgrade described in Phase 5. Manual desktop smoke test passed
+(user clicked through the dev build after the dev asset-proxy fix).
 
 ## Scope / constraints
 
@@ -120,13 +120,19 @@ Compat layer is deliberately isolated; follow-up can replace adapters with direc
 - Manual smoke: open/choose folder/save dialogs, close flush handshake, headless MCP HTTP + STDIO.
 - Production `wails3 build` on Linux with `-tags gtk3`; Windows/macOS CI builds.
 
-## Phase 5 — Updater (after migration is green)
+## Phase 5 — Updater
 
-`app.Updater.Init` with `github` provider (`Repository`, `ChecksumAsset: "SHA256SUMS"`),
-`CurrentVersion` from the existing `appVersion`, signing key embedded, and a periodic check.
-Release assets already match `DefaultAssetMatcher`; `.deb` stays as first-install only. Generate
-`wails3 updater genkey`, wire private key into the release workflow for digest/signature, add
-`ChecksumAsset` to the publish step. Headless modes must skip updater init.
+Implemented: `updater.go` (`!dev`) registers `app.Updater` with the GitHub Releases provider,
+`ChecksumAsset: "SHA256SUMS"`, a custom asset matcher for the macOS universal zip, and a 6-hour
+check interval. `updater_dev.go` makes dev builds a no-op. `appVersion` is injected with
+`-X main.appVersion=<tag without v>` in `Taskfile.yml` and `package-macos.mjs`; headless modes
+return before updater init.
+
+Not implemented (upgrade path): signature verification. `wails3 updater genkey` +
+`wails3 updater sign` can produce ed25519ph signatures, but the in-tree GitHub provider only
+populates a `sha256` digest. Adding `Config.PublicKey` today would fail closed, so the current
+setup is digest-only. To upgrade, add a provider wrapper that fetches a per-asset signature JSON
+from the release, populate `Release.Verification`, and embed the `.pub` key.
 
 ## Decision log
 

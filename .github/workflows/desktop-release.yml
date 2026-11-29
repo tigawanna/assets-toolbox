@@ -66,7 +66,10 @@ jobs:
         working-directory: apps/desktop
         env:
           BINARY_NAME: assets-toolbox-linux-amd64
-        run: wails3 build
+          RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
+        run: |
+          export APP_VERSION="${RELEASE_TAG#v}"
+          wails3 build
 
       - name: Package desktop app
         env:
@@ -117,7 +120,10 @@ jobs:
         env:
           CGO_ENABLED: "0"
           BINARY_NAME: assets-toolbox-windows-amd64.exe
-        run: wails3 build
+          RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
+        run: |
+          export APP_VERSION="${RELEASE_TAG#v}"
+          wails3 build
 
       - uses: actions/upload-artifact@v6
         with:
@@ -159,6 +165,7 @@ jobs:
       - name: Build and package universal app bundle
         env:
           RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
+          APP_VERSION: ${{ inputs.tag || github.ref_name }}
         run: node scripts/package-macos.mjs
 
       - name: Archive app bundle

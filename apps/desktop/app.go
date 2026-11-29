@@ -23,10 +23,10 @@ import (
 	"github.com/wailsapp/wails/v3/pkg/application"
 )
 
-const (
-	appName    = "Assets Toolbox"
-	appVersion = "0.1.0"
-)
+const appName = "Assets Toolbox"
+
+// appVersion is overridden at build time with -X main.appVersion=<release tag without v>.
+var appVersion = "0.1.0"
 
 // SystemInfo is the small native bridge used by the desktop shell.
 // The catalog itself stays in TypeScript so package UI can be mounted without
