@@ -343,7 +343,7 @@
 }
 
 .brand-card input:not([type="checkbox"]),
-.brand-card .ui-select-native {
+.brand-card .ui-select-trigger {
   height: 32px;
   min-width: 0;
   padding: 0 9px;
@@ -477,9 +477,9 @@
 
 .brand-generate {
   min-height: 36px;
-  border-color: var(--accent);
-  background: var(--accent);
-  color: var(--on-ink);
+  border-color: var(--primary-bg);
+  background: var(--primary-bg);
+  color: var(--on-primary-bg);
   font-weight: 600;
 }
 

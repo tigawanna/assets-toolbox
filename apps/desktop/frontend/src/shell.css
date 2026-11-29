@@ -106,14 +106,14 @@
   flex: 1;
 }
 
-.project-switcher .ui-select-native {
+.project-switcher .ui-select-trigger {
   height: 26px;
   border: 0;
   background: transparent;
   color: var(--text);
 }
 
-.project-switcher .ui-select-native:focus-visible {
+.project-switcher .ui-select-trigger:focus-visible {
   outline: none;
 }
 
@@ -235,7 +235,7 @@
 
 .sidebar-controls {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 34px;
+  grid-template-columns: minmax(0, 1fr);
   gap: 6px;
   margin-top: 10px;
 }
@@ -279,6 +279,13 @@
 
 .sidebar-control > svg {
   flex: 0 0 auto;
+}
+
+.sidebar-control > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .collapse-control {

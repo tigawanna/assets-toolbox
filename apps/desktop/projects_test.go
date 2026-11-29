@@ -103,6 +103,350 @@ func listTestAssets(t *testing.T, handler http.Handler, projectID string) []Asse
 	return response.Assets
 }
 
+func writeTestJSON(t *testing.T, path string, value any) {
+	t.Helper()
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	data, err := json.Marshal(value)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, append(data, '\n'), 0o644); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func testProjectFolder(t *testing.T) string {
+	t.Helper()
+	root, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	return root
+}
+
+func TestProjectsFolderBackedLifecycle(t *testing.T) {
+	_, handler := newTestProjectsHandler(t)
+	root := testProjectFolder(t)
+	sentinel := filepath.Join(root, "README.md")
+	if err := os.WriteFile(sentinel, []byte("user source files are untouched\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	pathBody := fmt.Sprintf(`{"path":%q}`, root)
+
+	recorder := serveProjects(t, handler, http.MethodPost, "/api/projects/discover", pathBody)
+	requireProjectsStatus(t, recorder, http.StatusOK)
+	var discovery projectDiscovery
+	if err := json.Unmarshal(recorder.Body.Bytes(), &discovery); err != nil {
+		t.Fatal(err)
+	}
+	if discovery.Exists || discovery.Registered || discovery.Name != filepath.Base(root) {
+		t.Fatalf("discovery = %+v", discovery)
+	}
+
+	recorder = serveProjects(t, handler, http.MethodPost, "/api/projects/open-path", pathBody)
+	requireProjectsStatus(t, recorder, http.StatusNotFound)
+
+	recorder = serveProjects(t, handler, http.MethodPost, "/api/projects/open-path",
+		fmt.Sprintf(`{"path":%q,"create":true}`, root))
+	requireProjectsStatus(t, recorder, http.StatusOK)
+	var opened struct {
+		Project ProjectSummary `json:"project"`
+		Created bool           `json:"created"`
+	}
+	if err := json.Unmarshal(recorder.Body.Bytes(), &opened); err != nil {
+		t.Fatal(err)
+	}
+	if !testProjectIDPattern.MatchString(opened.Project.ID) || !opened.Created {
+		t.Fatalf("opened = %+v", opened)
+	}
+	if opened.Project.Path != root {
+		t.Fatalf("project path = %q, want %q", opened.Project.Path, root)
+	}
+	toolbox := filepath.Join(root, toolboxDirName)
+	for _, path := range []string{
+		filepath.Join(toolbox, "project.json"),
+		filepath.Join(toolbox, "documents"),
+		filepath.Join(toolbox, "assets", "index.json"),
+		filepath.Join(toolbox, "assets", "blobs"),
+	} {
+		if _, err := os.Stat(path); err != nil {
+			t.Fatalf("missing %s: %v", path, err)
+		}
+	}
+
+	projectID := opened.Project.ID
+	recorder = serveProjects(t, handler, http.MethodPut,
+		"/api/projects/"+projectID+"/documents/compose", `{"data":{"icon":"x"}}`)
+	requireProjectsStatus(t, recorder, http.StatusOK)
+	asset := addTestAsset(t, handler, projectID, "icon.png", []byte("fake png"), "")
+	if _, err := os.Stat(filepath.Join(toolbox, "documents", "compose.json")); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(toolbox, "assets", "blobs", asset.Hash[:2], asset.Hash)); err != nil {
+		t.Fatal(err)
+	}
+
+	recorder = serveProjects(t, handler, http.MethodGet, "/api/projects", "")
+	requireProjectsStatus(t, recorder, http.StatusOK)
+	var listed struct {
+		Projects []ProjectSummary `json:"projects"`
+	}
+	if err := json.Unmarshal(recorder.Body.Bytes(), &listed); err != nil {
+		t.Fatal(err)
+	}
+	if len(listed.Projects) != 1 || listed.Projects[0].Counts.Assets != 1 || listed.Projects[0].Counts.Tools != 1 {
+		t.Fatalf("listed = %+v", listed.Projects)
+	}
+
+	recorder = serveProjects(t, handler, http.MethodPost, "/api/projects/open-path",
+		fmt.Sprintf(`{"path":%q,"create":true}`, root))
+	requireProjectsStatus(t, recorder, http.StatusOK)
+	if err := json.Unmarshal(recorder.Body.Bytes(), &opened); err != nil {
+		t.Fatal(err)
+	}
+	if opened.Project.ID != projectID || opened.Created {
+		t.Fatalf("reopen = %+v", opened)
+	}
+
+	// Deleting forgets the project but leaves the user's folder untouched.
+	recorder = serveProjects(t, handler, http.MethodDelete, "/api/projects/"+projectID, "")
+	requireProjectsStatus(t, recorder, http.StatusOK)
+	if _, err := os.Stat(sentinel); err != nil {
+		t.Fatalf("user file was deleted: %v", err)
+	}
+	if _, err := os.Stat(toolbox); err != nil {
+		t.Fatalf("default delete removed the toolbox: %v", err)
+	}
+	recorder = serveProjects(t, handler, http.MethodPost, "/api/projects/open-path",
+		fmt.Sprintf(`{"path":%q}`, root))
+	requireProjectsStatus(t, recorder, http.StatusOK)
+	recorder = serveProjects(t, handler, http.MethodDelete,
+		"/api/projects/"+projectID+"?deleteData=true", "")
+	requireProjectsStatus(t, recorder, http.StatusOK)
+	if _, err := os.Stat(toolbox); !os.IsNotExist(err) {
+		t.Fatalf("explicit deleteData left the toolbox: %v", err)
+	}
+	if _, err := os.Stat(sentinel); err != nil {
+		t.Fatalf("explicit delete removed a user file: %v", err)
+	}
+}
+
+func TestProjectsFolderBackedAdoptAndClone(t *testing.T) {
+	_, handler := newTestProjectsHandler(t)
+	root := testProjectFolder(t)
+	manifestID := "p_0123456789ab"
+	hash := strings.Repeat("a", 64)
+	toolbox := filepath.Join(root, toolboxDirName)
+	writeTestJSON(t, filepath.Join(toolbox, "project.json"), ProjectManifest{
+		ID: manifestID, Name: "Cloned project", SchemaVersion: 1,
+		CreatedAt: "2026-01-01T00:00:00.000Z", UpdatedAt: "2026-01-01T00:00:00.000Z",
+	})
+	writeTestJSON(t, filepath.Join(toolbox, "documents", "compose.json"), ModuleRecord{
+		ProjectID: manifestID, Tool: "compose", Data: json.RawMessage(`{"icon":"x"}`),
+	})
+	writeTestJSON(t, filepath.Join(toolbox, "assets", "index.json"), AssetIndex{
+		Assets: []AssetRecord{{ID: "a_0123456789abcdef", ProjectID: manifestID, Name: "icon.png",
+			Mime: "image/png", Bytes: 3, Hash: hash, Kind: "source", Tags: []string{}, Refs: []ModuleRef{}}},
+		Links: []json.RawMessage{},
+	})
+	if err := os.MkdirAll(filepath.Join(toolbox, "assets", "blobs", hash[:2]), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(toolbox, "assets", "blobs", hash[:2], hash), []byte("abc"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	recorder := serveProjects(t, handler, http.MethodPost, "/api/projects/discover",
+		fmt.Sprintf(`{"path":%q}`, root))
+	requireProjectsStatus(t, recorder, http.StatusOK)
+	var discovery projectDiscovery
+	if err := json.Unmarshal(recorder.Body.Bytes(), &discovery); err != nil {
+		t.Fatal(err)
+	}
+	if !discovery.Exists || discovery.Registered || discovery.Name != "Cloned project" {
+		t.Fatalf("discovery = %+v", discovery)
+	}
+
+	recorder = serveProjects(t, handler, http.MethodPost, "/api/projects/open-path",
+		fmt.Sprintf(`{"path":%q}`, root))
+	requireProjectsStatus(t, recorder, http.StatusOK)
+	var opened struct {
+		Project ProjectSummary `json:"project"`
+		Created bool           `json:"created"`
+	}
+	if err := json.Unmarshal(recorder.Body.Bytes(), &opened); err != nil {
+		t.Fatal(err)
+	}
+	if opened.Created || opened.Project.ID != manifestID {
+		t.Fatalf("adopt = %+v", opened)
+	}
+	if opened.Project.Counts.Assets != 1 || opened.Project.Counts.Tools != 1 {
+		t.Fatalf("counts = %+v", opened.Project.Counts)
+	}
+	if opened.Project.Path != root {
+		t.Fatalf("path = %q, want %q", opened.Project.Path, root)
+	}
+
+	// A second checkout carrying the same manifest id gets its own local id.
+	original := createTestProject(t, handler, "Original")
+	cloneRoot := testProjectFolder(t)
+	cloneToolbox := filepath.Join(cloneRoot, toolboxDirName)
+	writeTestJSON(t, filepath.Join(cloneToolbox, "project.json"), ProjectManifest{
+		ID: original.ID, Name: "Clone", SchemaVersion: 1,
+	})
+	recorder = serveProjects(t, handler, http.MethodPost, "/api/projects/open-path",
+		fmt.Sprintf(`{"path":%q}`, cloneRoot))
+	requireProjectsStatus(t, recorder, http.StatusOK)
+	var cloned struct {
+		Project ProjectSummary `json:"project"`
+	}
+	if err := json.Unmarshal(recorder.Body.Bytes(), &cloned); err != nil {
+		t.Fatal(err)
+	}
+	if cloned.Project.ID == original.ID {
+		t.Fatal("clone reused the original project id")
+	}
+	data, err := os.ReadFile(filepath.Join(cloneToolbox, "project.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var rewritten ProjectManifest
+	if err := json.Unmarshal(data, &rewritten); err != nil {
+		t.Fatal(err)
+	}
+	if rewritten.ID != cloned.Project.ID {
+		t.Fatalf("rewritten manifest id = %q, want %q", rewritten.ID, cloned.Project.ID)
+	}
+}
+
+func TestProjectsFolderBackedRootOnlyDiscovery(t *testing.T) {
+	_, handler := newTestProjectsHandler(t)
+	root := testProjectFolder(t)
+	writeTestJSON(t, filepath.Join(root, "nested", toolboxDirName, "project.json"), ProjectManifest{
+		ID: "p_abcdef123456", Name: "Nested", SchemaVersion: 1,
+	})
+	recorder := serveProjects(t, handler, http.MethodPost, "/api/projects/discover",
+		fmt.Sprintf(`{"path":%q}`, root))
+	requireProjectsStatus(t, recorder, http.StatusOK)
+	var discovery projectDiscovery
+	if err := json.Unmarshal(recorder.Body.Bytes(), &discovery); err != nil {
+		t.Fatal(err)
+	}
+	if discovery.Exists {
+		t.Fatalf("nested toolbox was discovered from the root: %+v", discovery)
+	}
+}
+
+func TestProjectsFolderBackedMissingFolderCanRelink(t *testing.T) {
+	_, handler := newTestProjectsHandler(t)
+	root := testProjectFolder(t)
+	recorder := serveProjects(t, handler, http.MethodPost, "/api/projects/open-path",
+		fmt.Sprintf(`{"path":%q,"create":true}`, root))
+	requireProjectsStatus(t, recorder, http.StatusOK)
+	var opened struct {
+		Project ProjectSummary `json:"project"`
+	}
+	if err := json.Unmarshal(recorder.Body.Bytes(), &opened); err != nil {
+		t.Fatal(err)
+	}
+
+	moved := root + "-moved"
+	if err := os.Rename(root, moved); err != nil {
+		t.Fatal(err)
+	}
+	recorder = serveProjects(t, handler, http.MethodGet, "/api/projects", "")
+	requireProjectsStatus(t, recorder, http.StatusOK)
+	var listed struct {
+		Projects []ProjectSummary `json:"projects"`
+	}
+	if err := json.Unmarshal(recorder.Body.Bytes(), &listed); err != nil {
+		t.Fatal(err)
+	}
+	if len(listed.Projects) != 1 || !listed.Projects[0].Missing {
+		t.Fatalf("missing project = %+v", listed.Projects)
+	}
+
+	recorder = serveProjects(t, handler, http.MethodPost, "/api/projects/open-path",
+		fmt.Sprintf(`{"path":%q}`, moved))
+	requireProjectsStatus(t, recorder, http.StatusOK)
+	recorder = serveProjects(t, handler, http.MethodDelete, "/api/projects/"+opened.Project.ID, "")
+	requireProjectsStatus(t, recorder, http.StatusOK)
+	recorder = serveProjects(t, handler, http.MethodGet, "/api/projects", "")
+	requireProjectsStatus(t, recorder, http.StatusOK)
+	var relinked struct {
+		Projects []ProjectSummary `json:"projects"`
+	}
+	if err := json.Unmarshal(recorder.Body.Bytes(), &relinked); err != nil {
+		t.Fatal(err)
+	}
+	if len(relinked.Projects) != 1 || relinked.Projects[0].Missing || relinked.Projects[0].Path != moved {
+		t.Fatalf("relinked project = %+v", relinked.Projects)
+	}
+}
+
+func TestProjectsMoveLegacyToFolder(t *testing.T) {
+	store, handler := newTestProjectsHandler(t)
+	project := createTestProject(t, handler, "Legacy")
+	asset := addTestAsset(t, handler, project.ID, "icon.png", []byte("legacy png"), "")
+	recorder := serveProjects(t, handler, http.MethodPut,
+		"/api/projects/"+project.ID+"/documents/compose", `{"data":{"icon":"legacy"}}`)
+	requireProjectsStatus(t, recorder, http.StatusOK)
+
+	target := testProjectFolder(t)
+	sentinel := filepath.Join(target, "source.txt")
+	if err := os.WriteFile(sentinel, []byte("user file\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	recorder = serveProjects(t, handler, http.MethodPost,
+		"/api/projects/"+project.ID+"/move-to-folder", fmt.Sprintf(`{"path":%q}`, target))
+	requireProjectsStatus(t, recorder, http.StatusOK)
+	var moved struct {
+		Project ProjectSummary `json:"project"`
+	}
+	if err := json.Unmarshal(recorder.Body.Bytes(), &moved); err != nil {
+		t.Fatal(err)
+	}
+	if moved.Project.Path != target {
+		t.Fatalf("path = %q, want %q", moved.Project.Path, target)
+	}
+	toolbox := filepath.Join(target, toolboxDirName)
+	for _, path := range []string{
+		filepath.Join(toolbox, "project.json"),
+		filepath.Join(toolbox, "documents", "compose.json"),
+		filepath.Join(toolbox, "assets", "index.json"),
+		filepath.Join(toolbox, "assets", "blobs", asset.Hash[:2], asset.Hash),
+	} {
+		if _, err := os.Stat(path); err != nil {
+			t.Fatalf("missing migrated file %s: %v", path, err)
+		}
+	}
+	if _, err := os.Stat(sentinel); err != nil {
+		t.Fatalf("user file was deleted: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(store.root, "projects", project.ID)); !os.IsNotExist(err) {
+		t.Fatalf("legacy copy still exists: %v", err)
+	}
+
+	recorder = serveProjects(t, handler, http.MethodGet,
+		"/api/projects/"+project.ID+"/documents/compose", "")
+	requireProjectsStatus(t, recorder, http.StatusOK)
+	var document struct {
+		Document ModuleRecord `json:"document"`
+	}
+	if err := json.Unmarshal(recorder.Body.Bytes(), &document); err != nil {
+		t.Fatal(err)
+	}
+	if string(document.Document.Data) != `{"icon":"legacy"}` {
+		t.Fatalf("migrated document = %s", document.Document.Data)
+	}
+
+	recorder = serveProjects(t, handler, http.MethodPost,
+		"/api/projects/"+project.ID+"/move-to-folder", fmt.Sprintf(`{"path":%q}`, target))
+	requireProjectsStatus(t, recorder, http.StatusBadRequest)
+}
+
 func TestProjectsCreateListRenameDelete(t *testing.T) {
 	store, handler := newTestProjectsHandler(t)
 

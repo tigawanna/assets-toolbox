@@ -76,9 +76,11 @@ HTTP path:
 Brand Assets and Expo Assets still import browser-safe constants/types from
 their packages while the interactive UI remains desktop-owned. Cabra Sound uses
 the canonical Web Audio engine with a native React interface. Expo and Brand
-generation run through the Node sidecar; Go stages inputs, handles native file
-dialogs, validates artifacts, and saves previews or ZIP sets. Native open/save
-dialogs remember their last folders in `assets-toolbox/dialogs.json`. Brand Assets
+generation run through the Node sidecar; Go stages inputs, validates artifacts,
+and writes exports directly into the open project's folder. Every save or export
+(compose, Studio, Expo, brand) reports the resulting path in an in-app toast with
+an "Open folder" action; source images still use a native picker. Native open
+dialogs remember their last folder in `assets-toolbox/dialogs.json`. Brand Assets
 also includes a visual OG card editor for placing text, shapes, and images before exporting a PNG.
 
 ## Routes
@@ -124,7 +126,53 @@ dialog.
 
 ## Persistence
 
-SVG Compose stores its native draft under the desktop config directory and mirrors
-it to workspace-namespaced local storage. Screenshot Studio boards use IndexedDB.
-The Go close-time flush handshake waits for active editors to acknowledge durable
-writes before quitting.
+Settings, templates and tool documents are plain JSON; image payloads are
+SHA-256 content-addressed blobs; **Screenshot Studio uses an embedded SQLite
+event store**. Two scopes:
+
+**Global**, created on first launch at `<user config dir>/assets-toolbox/`
+(`$XDG_CONFIG_HOME` override via `ASSETS_TOOLBOX_DATA`):
+
+- `settings.json` — appearance and shell preferences (localStorage stays as the
+  pre-hydration mirror)
+- `templates/index.json` — global brand, Studio and asset templates, shared by
+  every project
+- `projects.json` — project registry, folder paths and the active project
+- `dialogs.json`, `mcp/calls.jsonl`, and the legacy `svg-compose/workspace.json`
+
+**Project-scoped**, inside the user's own project folder:
+`<project folder>/.assets-toolbox/` holds `project.json`,
+`documents/<tool>.json`, `assets/index.json` and
+`assets/blobs/<hash[:2]>/<sha256>`. Opening a project folder checks only that
+folder's own `.assets-toolbox`; a toolbox in a nested directory is ignored.
+Deleting a project forgets it without touching the user's files; the explicit
+"delete toolbox data" action removes only `.assets-toolbox`. Files use `0644`
+and contain no absolute paths, so commits and clones carry the assets. Older
+app-managed projects offer a "Move to folder" action that copies and verifies
+their data before removing the old copy.
+
+### Studio event store
+
+`<project folder>/.assets-toolbox/studio.sqlite` holds the Studio board, nodes,
+assets and an indexed `edit_log` using the **same table names as the npx
+Screenshot Studio store**, so the two can share one file. `project.json` lists it
+under `databases.studio`. To open the desktop board with the npx tool, point it at
+the same folder:
+
+```bash
+SCREENSHOT_STUDIO_DATA=/path/to/project/.assets-toolbox npx @tigawanna/screenshot-studio
+```
+
+The desktop app appends event rows instead of rewriting a whole document, keeps a
+materialized `studio_state` row for reads, writes a full keyframe every 200 events
+and strips snapshots older than the newest 50 events in the same transaction.
+Compaction never loads the event log into memory. Inline image data URLs are
+externalized to `assets/blobs/<aa>/<sha256>` and referenced by relative link; the
+editor and the npx-facing `assets` table still see data URLs.
+
+The app never writes a `.gitignore` for you. `studio.sqlite` and its WAL/SHM
+sidecars live alongside the other plain project files, so you decide what to
+commit or ignore yourself.
+
+The Go close-time flush handshake still waits for active editors to acknowledge
+durable writes before quitting. SVG Compose keeps its localStorage backup.

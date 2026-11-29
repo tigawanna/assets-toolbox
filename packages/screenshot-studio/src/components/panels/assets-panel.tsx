@@ -1,4 +1,4 @@
-import { Check, ChevronLeft, ChevronRight, Eye, Images, Plus, X } from "lucide-react";
+import { Check, ChevronLeft, ChevronRight, Eye, FolderOpen, Images, Plus, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { StudioPortal } from "@/ui/portal";
 
@@ -12,11 +12,13 @@ export function AssetsDrawer({
   assets,
   activeId,
   onImport,
+  onImportFromProject,
   onPick,
 }: {
   assets: AssetRow[];
   activeId?: string;
   onImport: (file: File) => void;
+  onImportFromProject?: () => void;
   onPick: (id: string) => void;
 }) {
   const [open, setOpen] = useState(false);
@@ -71,6 +73,17 @@ export function AssetsDrawer({
               for (const file of files) onImport(file);
             }}
           />
+          {onImportFromProject ? (
+            <Button
+              variant="outline"
+              size="sm"
+              className="w-full gap-1.5"
+              onClick={onImportFromProject}
+            >
+              <FolderOpen />
+              Import from folder
+            </Button>
+          ) : null}
           <div className="flex items-center justify-between">
             <p className="text-xs font-semibold tracking-widest text-muted-foreground uppercase">
               Library

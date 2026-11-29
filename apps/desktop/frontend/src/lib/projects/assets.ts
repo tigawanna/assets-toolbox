@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 
+import { onAssetsChanged } from "../desktop";
 import { getProjectClient } from "./client";
 import { useProject } from "./context";
 import type { AssetId, AssetRecord, ProjectId } from "./types";
@@ -31,6 +32,8 @@ export function useProjectAssets() {
   useEffect(() => {
     void reload();
   }, [reload]);
+
+  useEffect(() => onAssetsChanged(() => void reload()), [reload]);
 
   const add = useCallback(
     async (file: File) => {

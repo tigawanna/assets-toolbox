@@ -458,7 +458,7 @@ export const HELP_GUIDES: HelpGuide[] = [
           {
             title: "Save the design",
             detail:
-              "In the visual editor, choose Save as template and give it a name. The design is stored globally, not just in this project.",
+              "In the visual editor, choose Save as template and give it a name. It is saved in the app's global template file, shared by every project and visible to AI agents.",
           },
           {
             title: "Switch projects",
@@ -769,7 +769,7 @@ export const HELP_GUIDES: HelpGuide[] = [
           {
             title: "Save the board you like",
             detail:
-              "Use Save board as template in the header and name it. The whole layout is stored globally.",
+              "Use Save board as template in the header and name it. The whole layout is stored in the app's global template file, ready in any project.",
           },
           {
             title: "Create a second board",

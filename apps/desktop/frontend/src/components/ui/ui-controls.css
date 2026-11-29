@@ -1,4 +1,4 @@
-/* shadcn-style native controls for the desktop shell. */
+/* shadcn-style Radix controls for the desktop shell. */
 .ui-select {
   position: relative;
   display: inline-flex;
@@ -6,12 +6,15 @@
   align-items: center;
 }
 
-.ui-select-native {
+.ui-select-trigger {
+  display: inline-flex;
   height: 30px;
   width: 100%;
   min-width: 0;
-  appearance: none;
-  padding: 0 26px 0 9px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 0 8px;
   border: 1px solid var(--line);
   border-radius: 7px;
   background: var(--surface);
@@ -21,25 +24,121 @@
   font-size: calc(11px * var(--text-scale, 1));
   transition:
     border-color 150ms var(--ease),
+    background-color 150ms var(--ease),
     color 150ms var(--ease);
 }
 
-.ui-select-native:hover {
+.ui-select-trigger:hover,
+.ui-select-trigger[data-state="open"] {
   border-color: var(--line-strong);
   color: var(--text);
 }
 
-.ui-select-native:focus-visible {
+.ui-select-trigger[data-state="open"] {
+  border-color: var(--accent);
+}
+
+.ui-select-trigger:focus-visible {
   border-color: var(--accent);
   outline: 3px solid var(--focus);
   outline-offset: 1px;
 }
 
+.ui-select-trigger:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+
+/* Radix's Select.Value does not forward className; style its span through the trigger. */
+.ui-select-trigger > span:first-child {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ui-select-trigger[data-placeholder] > span:first-child {
+  color: var(--text-subtle);
+}
+
 .ui-select-chevron {
-  position: absolute;
-  right: 8px;
+  flex: 0 0 auto;
   color: var(--text-subtle);
   pointer-events: none;
+}
+
+.ui-select-content {
+  z-index: 110;
+  max-height: var(--radix-select-content-available-height);
+  min-width: var(--radix-select-trigger-width);
+  overflow: hidden;
+  padding: 4px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  box-shadow: 0 16px 40px rgb(0 0 0 / 28%);
+  color: var(--text);
+  animation: ui-select-in 140ms var(--ease);
+}
+
+.ui-select-viewport {
+  max-height: calc(var(--radix-select-content-available-height) - 8px);
+  overflow-y: auto;
+}
+
+.ui-select-item {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px 6px 24px;
+  border-radius: 5px;
+  cursor: default;
+  font-size: calc(11px * var(--text-scale, 1));
+  outline: none;
+  user-select: none;
+}
+
+.ui-select-item[data-highlighted] {
+  background: var(--surface-hover);
+  color: var(--text);
+}
+
+.ui-select-item[data-state="checked"] {
+  color: var(--accent);
+}
+
+.ui-select-item[data-disabled] {
+  cursor: not-allowed;
+  opacity: 0.45;
+}
+
+.ui-select-indicator {
+  position: absolute;
+  left: 6px;
+  display: flex;
+  color: var(--accent);
+}
+
+.ui-select-scroll-button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 2px 0;
+  color: var(--text-subtle);
+  cursor: default;
+}
+
+@keyframes ui-select-in {
+  from {
+    opacity: 0;
+    transform: translateY(-2px) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
 }
 
 .ui-checkbox {
@@ -79,9 +178,9 @@
 }
 
 .ui-checkbox-input:checked + .ui-checkbox-box {
-  border-color: var(--accent);
-  background: var(--accent);
-  color: var(--on-ink);
+  border-color: var(--primary-bg);
+  background: var(--primary-bg);
+  color: var(--on-primary-bg);
 }
 
 .ui-checkbox-input:focus-visible + .ui-checkbox-box {

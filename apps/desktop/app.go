@@ -9,6 +9,8 @@ import (
 	"io/fs"
 	"math"
 	"net/http"
+	"os"
+	"os/exec"
 	"path"
 	"path/filepath"
 	"runtime"
@@ -43,6 +45,8 @@ type App struct {
 	ctx               context.Context
 	workspace         *workspaceStore
 	projects          *projectsStore
+	templates         *templatesStore
+	settings          *settingsStore
 	closeMu           sync.Mutex
 	activeModules     map[string]bool
 	closing           bool
@@ -80,6 +84,8 @@ func NewApp() *App {
 	return &App{
 		workspace:         newWorkspaceStore(defaultWorkspacePath()),
 		projects:          newProjectsStore(defaultProjectsRoot()),
+		templates:         newTemplatesStore(defaultTemplatesPath()),
+		settings:          newSettingsStore(defaultSettingsPath()),
 		activeModules:     make(map[string]bool),
 		flushRequests:     make(map[string]flushRequest),
 		quit:              wailsruntime.Quit,
@@ -95,6 +101,14 @@ func NewApp() *App {
 
 func (a *App) startup(ctx context.Context) {
 	a.ctx = ctx
+	// The global data folder exists as soon as the app launches, not on the
+	// first write. See docs/plans/folder-scoped-project-storage-plan.md.
+	if a.templates != nil {
+		_ = a.templates.ensure()
+	}
+	if a.settings != nil {
+		_ = a.settings.ensure()
+	}
 	for _, module := range []string{"workspace", "studio", "projects", "mcp"} {
 		module := module
 		a.eventCleanup = append(a.eventCleanup,
@@ -144,8 +158,9 @@ func (a *App) startup(ctx context.Context) {
 	)
 }
 
-// mcpBridge asks the frontend to run a tool whose state lives in the WebView
-// (Studio boards, global templates) and waits for the response event.
+// mcpBridge asks the frontend to run a tool whose state still lives in the
+// WebView (Studio boards) and waits for the response event. Global templates
+// are Go-backed now and no longer use this bridge.
 func (a *App) mcpBridge(tool string, args map[string]any) (any, error) {
 	if a.emit == nil {
 		return nil, fmt.Errorf("frontend bridge is unavailable")
@@ -325,6 +340,53 @@ func (a *App) GetSystemInfo() SystemInfo {
 		GoVersion: runtime.Version(),
 		Desktop:   true,
 	}
+}
+
+const assetDialogKeyProject = "project"
+
+// OpenProjectFolder reveals a project's directory in the user's default file
+// manager: xdg-open on Linux, open on macOS and Explorer on Windows. The path
+// must already be a registered, canonical project directory.
+func (a *App) OpenProjectFolder(path string) error {
+	parent, err := canonicalProjectsPath(path)
+	if err != nil {
+		return err
+	}
+	var command *exec.Cmd
+	switch runtime.GOOS {
+	case "windows":
+		command = exec.Command("explorer.exe", parent)
+	case "darwin":
+		command = exec.Command("open", parent)
+	default:
+		command = exec.Command("xdg-open", parent)
+	}
+	return command.Start()
+}
+
+// ChooseProjectDirectory opens a native folder picker for project-scoped
+// storage. The WebView only receives the chosen path; Go does all discovery
+// and writes, and never chooses a path on the WebView's behalf.
+func (a *App) ChooseProjectDirectory() (string, error) {
+	selected, err := wailsruntime.OpenDirectoryDialog(a.ctx, wailsruntime.OpenDialogOptions{
+		Title:            "Open a project folder",
+		DefaultDirectory: existingDirectory(a.directories.get(assetDialogKeyProject)),
+	})
+	if err != nil {
+		return "", err
+	}
+	if selected == "" {
+		return "", nil // cancelled
+	}
+	info, err := os.Stat(selected)
+	if err != nil {
+		return "", err
+	}
+	if !info.IsDir() {
+		return "", fmt.Errorf("choose a directory")
+	}
+	a.rememberAssetDialogDirectory(assetDialogKeyProject, selected)
+	return selected, nil
 }
 
 // WorkspaceID identifies the native data directory for browser fallback keys.

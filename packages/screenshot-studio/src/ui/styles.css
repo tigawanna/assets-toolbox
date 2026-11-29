@@ -141,8 +141,8 @@
 :is(.screenshot-studio-root, .screenshot-studio-portal)[data-studio-theme="host"] {
   --studio-background: var(--canvas);
   --studio-foreground: var(--text);
-  --studio-primary: var(--accent);
-  --studio-primary-foreground: var(--on-ink);
+  --studio-primary: var(--primary-bg, var(--accent));
+  --studio-primary-foreground: var(--on-primary-bg, var(--on-ink));
   --studio-secondary: var(--surface-muted);
   --studio-secondary-foreground: var(--text);
   --studio-muted: var(--surface-muted);
@@ -157,8 +157,8 @@
   --studio-popover-foreground: var(--text);
   --studio-sidebar: var(--sidebar);
   --studio-sidebar-foreground: var(--text);
-  --studio-sidebar-primary: var(--accent);
-  --studio-sidebar-primary-foreground: var(--on-ink);
+  --studio-sidebar-primary: var(--primary-bg, var(--accent));
+  --studio-sidebar-primary-foreground: var(--on-primary-bg, var(--on-ink));
   --studio-sidebar-accent: var(--sidebar-active);
   --studio-sidebar-accent-foreground: var(--text);
   --studio-sidebar-border: var(--line);

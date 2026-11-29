@@ -1,8 +1,18 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "@tanstack/react-router";
-import { ChevronDown, Copy, Ellipsis, ImagePlus, Trash2 } from "lucide-react";
+import {
+  BookmarkPlus,
+  ChevronDown,
+  Copy,
+  Ellipsis,
+  FolderOpen,
+  ImagePlus,
+  Trash2,
+} from "lucide-react";
 
+import { pickProjectFiles } from "../lib/project-files";
 import { useProjectAssets } from "../lib/projects/assets";
+import { saveTemplate } from "../lib/templates/client";
 import { getProjectClient } from "../lib/projects/client";
 import { useProject } from "../lib/projects/context";
 import type { AssetId, AssetRecord, ToolId } from "../lib/projects/types";
@@ -186,6 +196,28 @@ export function AssetLibrary() {
     }
   };
 
+  const saveAsTemplate = async (ids: AssetId[]) => {
+    if (ids.length !== 1) {
+      setError("Select one asset to save as a global template.");
+      return;
+    }
+    const asset = assets.find((item) => item.id === ids[0]);
+    if (!asset) return;
+    try {
+      const base64 = await getProjectClient().getAssetBlob(projectId, asset.id);
+      await saveTemplate({
+        tool: "asset",
+        name: asset.name,
+        description: `${asset.mime} · ${asset.bytes} bytes`,
+        data: { asset, base64 },
+      });
+      setError("");
+      closeActions();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Could not save that asset as a template.");
+    }
+  };
+
   const runDelete = async () => {
     if (selected.length === 0) return;
     try {
@@ -251,6 +283,14 @@ export function AssetLibrary() {
                     <button
                       type="button"
                       role="menuitem"
+                      onClick={() => void saveAsTemplate(selected)}
+                    >
+                      <BookmarkPlus size={12} aria-hidden="true" />
+                      Save as global template
+                    </button>
+                    <button
+                      type="button"
+                      role="menuitem"
                       className="project-assets-actions-danger"
                       onClick={() => setConfirmDelete(true)}
                     >
@@ -262,6 +302,18 @@ export function AssetLibrary() {
               </div>
             ) : null}
           </div>
+          <ToolHeaderButton
+            onClick={() => {
+              void pickProjectFiles({ title: "Add assets from a folder", multiple: true })
+                .then(async (files) => {
+                  for (const file of files ?? []) await add(file);
+                })
+                .catch((cause: unknown) => setError(String(cause)));
+            }}
+          >
+            <FolderOpen size={13} />
+            From folder
+          </ToolHeaderButton>
           <ToolHeaderButton variant="primary" onClick={() => fileRef.current?.click()}>
             <ImagePlus size={13} />
             Add asset

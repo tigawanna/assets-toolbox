@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from "react";
 
+import { scheduleSettingsSync } from "./settings";
 import { normalizeColor, type CustomTheme } from "./theme";
 
 export { applyCustomTheme } from "./theme";
@@ -9,7 +10,22 @@ const CHANGE_EVENT = "assets-toolbox-customthemeschange";
 const EMPTY: readonly CustomTheme[] = [];
 
 /** The editable fields of a custom theme; its id is assigned on save. */
-export type CustomThemeInput = Pick<CustomTheme, "name" | "background" | "accent" | "text">;
+export type CustomThemeInput = Pick<
+  CustomTheme,
+  "name" | "background" | "accent" | "primary" | "text"
+>;
+
+export type ThemeColors = Pick<CustomTheme, "accent" | "primary" | "background" | "text">;
+
+/** True when any of the four editable colours differs from the saved preset. */
+export function themeHasUnsavedChanges(current: ThemeColors, saved: ThemeColors): boolean {
+  return (
+    current.accent.toLowerCase() !== saved.accent.toLowerCase() ||
+    current.primary.toLowerCase() !== saved.primary.toLowerCase() ||
+    current.background.toLowerCase() !== saved.background.toLowerCase() ||
+    current.text.toLowerCase() !== saved.text.toLowerCase()
+  );
+}
 
 function readStorage(): string | null {
   try {
@@ -32,17 +48,20 @@ function parseThemes(raw: string | null): CustomTheme[] {
   try {
     const parsed: unknown = JSON.parse(raw);
     if (!Array.isArray(parsed)) return [];
-    return parsed.filter((entry): entry is CustomTheme => {
-      if (typeof entry !== "object" || entry === null) return false;
+    return parsed.flatMap((entry): CustomTheme[] => {
+      if (typeof entry !== "object" || entry === null) return [];
       const candidate = entry as Record<string, unknown>;
-      return (
-        typeof candidate.id === "string" &&
-        typeof candidate.name === "string" &&
-        normalizeColor(typeof candidate.background === "string" ? candidate.background : null) !==
-          null &&
-        normalizeColor(typeof candidate.accent === "string" ? candidate.accent : null) !== null &&
-        normalizeColor(typeof candidate.text === "string" ? candidate.text : null) !== null
+      if (typeof candidate.id !== "string" || typeof candidate.name !== "string") return [];
+      const background = normalizeColor(
+        typeof candidate.background === "string" ? candidate.background : null,
       );
+      const accent = normalizeColor(typeof candidate.accent === "string" ? candidate.accent : null);
+      const text = normalizeColor(typeof candidate.text === "string" ? candidate.text : null);
+      if (background === null || accent === null || text === null) return [];
+      // Themes saved before the primary button token existed inherit the accent.
+      const primary =
+        normalizeColor(typeof candidate.primary === "string" ? candidate.primary : null) ?? accent;
+      return [{ id: candidate.id, name: candidate.name, background, accent, primary, text }];
     });
   } catch {
     return [];
@@ -55,7 +74,8 @@ function sanitize(input: CustomThemeInput): CustomThemeInput | null {
   const accent = normalizeColor(input.accent);
   const text = normalizeColor(input.text);
   if (!name || background === null || accent === null || text === null) return null;
-  return { name, background, accent, text };
+  const primary = normalizeColor(input.primary) ?? accent;
+  return { name, background, accent, primary, text };
 }
 
 function makeId(): string {
@@ -70,6 +90,7 @@ const listeners = new Set<() => void>();
 
 function persist(): void {
   writeStorage(JSON.stringify(themes));
+  scheduleSettingsSync();
 }
 
 function publish(next: CustomTheme[]): void {
@@ -109,6 +130,12 @@ export function getCustomTheme(id: string | null): CustomTheme | undefined {
 
 export function listCustomThemes(): readonly CustomTheme[] {
   return themes;
+}
+
+/** Re-reads the localStorage mirror after global settings were loaded. */
+export function reloadCustomThemesFromStorage(): void {
+  themes = parseThemes(readStorage());
+  for (const listener of listeners) listener();
 }
 
 /** Applies a preference list arriving from another window/tab. */

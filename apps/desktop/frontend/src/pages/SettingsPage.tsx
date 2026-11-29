@@ -1,5 +1,14 @@
-import { useState, type ComponentType, type CSSProperties, type FormEvent } from "react";
 import {
+  useRef,
+  useState,
+  type ComponentType,
+  type CSSProperties,
+  type FormEvent,
+  type ReactNode,
+} from "react";
+import { useNavigate, useParams } from "@tanstack/react-router";
+import {
+  ArrowLeft,
   ArrowRight,
   Check,
   Eclipse,
@@ -7,12 +16,14 @@ import {
   Monitor,
   Moon,
   Palette,
+  Pencil,
   Plus,
   RotateCcw,
   SlidersHorizontal,
   Sun,
   Trash2,
   Type,
+  X,
 } from "lucide-react";
 
 import {
@@ -20,14 +31,18 @@ import {
   deleteCustomTheme,
   getCustomTheme,
   saveCustomTheme,
+  themeHasUnsavedChanges,
   updateCustomTheme,
   useCustomThemes,
 } from "../lib/custom-themes";
 
+import { ProjectIdChip } from "../components/ProjectIdChip";
 import { ToolHeader, ToolHeaderButton } from "../components/ToolHeader";
+import { isProjectId } from "../lib/projects/types";
 import {
   DEFAULT_ACCENTS,
   DEFAULT_BACKGROUNDS,
+  DEFAULT_PRIMARIES,
   DEFAULT_TEXTS,
   DEFAULT_TEXT_SCALE,
   DEFAULT_UI_SCALE,
@@ -41,11 +56,13 @@ import {
   resolveTheme,
   setAccent,
   setBackground,
+  setPrimary,
   setTextColor,
   setTextScale,
   setThemeMode,
   setUiScale,
   useAppearance,
+  type CustomTheme,
   type ThemeMode,
 } from "../lib/theme";
 import "./settings.css";
@@ -161,22 +178,32 @@ function ScaleControl({
   );
 }
 
-export function SettingsPage() {
+/** The shared appearance UI, mounted by both the global and project routes. */
+function SettingsView({ back, projectId }: { back: ReactNode; projectId?: string }) {
   const appearance = useAppearance();
   const savedThemes = useCustomThemes();
   const [themeName, setThemeName] = useState("");
   const [creatingTheme, setCreatingTheme] = useState(false);
+  const [renamingId, setRenamingId] = useState<string | null>(null);
+  const [renameDraft, setRenameDraft] = useState("");
+  const cancelRenameRef = useRef(false);
   const atDefaults = isSystemDefault(appearance);
   const resolved = resolveTheme(appearance);
   const currentAccent = appearance.accent ?? DEFAULT_ACCENTS[resolved];
+  const currentPrimary = appearance.primary ?? DEFAULT_PRIMARIES[resolved];
   const currentBackground = appearance.background ?? DEFAULT_BACKGROUNDS[resolved];
   const currentText = appearance.text ?? DEFAULT_TEXTS[resolved];
   const activeTheme = getCustomTheme(appearance.activeThemeId);
   const currentColors = {
     accent: currentAccent,
+    primary: currentPrimary,
     background: currentBackground,
     text: currentText,
   };
+  // Tweaks to a saved theme are only applied to the live preview. Compare the
+  // four editable colours with the stored preset so unsaved edits are obvious.
+  const activeThemeDirty =
+    activeTheme !== undefined && themeHasUnsavedChanges(currentColors, activeTheme);
   let modeHint = `Using ${THEME_LABELS[resolved]} theme.`;
   if (appearance.mode === "custom") {
     modeHint = `Using your ${activeTheme?.name ?? "custom"} theme.`;
@@ -199,6 +226,28 @@ export function SettingsPage() {
     if (appearance.activeThemeId === id) setThemeMode("system");
   }
 
+  function startRename(theme: CustomTheme): void {
+    setRenamingId(theme.id);
+    setRenameDraft(theme.name);
+  }
+
+  function finishRename(theme: CustomTheme): void {
+    if (cancelRenameRef.current) {
+      cancelRenameRef.current = false;
+      cancelRename();
+      return;
+    }
+    const name = renameDraft.trim();
+    if (name && name !== theme.name) updateCustomTheme(theme.id, { ...theme, name });
+    setRenamingId(null);
+    setRenameDraft("");
+  }
+
+  function cancelRename(): void {
+    setRenamingId(null);
+    setRenameDraft("");
+  }
+
   function openCustomThemes(): void {
     setCreatingTheme(true);
     document
@@ -213,10 +262,16 @@ export function SettingsPage() {
         title="Settings"
         description="appearance · make the workspace yours"
         actions={
-          <ToolHeaderButton onClick={resetAppearance} disabled={atDefaults}>
-            <RotateCcw size={14} aria-hidden="true" />
-            Reset to system defaults
-          </ToolHeaderButton>
+          <>
+            {back}
+            {projectId !== undefined && isProjectId(projectId) ? (
+              <ProjectIdChip projectId={projectId} compact />
+            ) : null}
+            <ToolHeaderButton onClick={resetAppearance} disabled={atDefaults}>
+              <RotateCcw size={14} aria-hidden="true" />
+              Reset to system defaults
+            </ToolHeaderButton>
+          </>
         }
       />
 
@@ -299,8 +354,9 @@ export function SettingsPage() {
             <p className="settings-eyebrow">Identity</p>
             <h2>Colors</h2>
             <p>
-              Pick a primary color and it flows through the shell and every tool — buttons, focus
-              rings, badges and highlights. Background and text colors reshape the whole palette.
+              Accent colours text, badges and focus rings. Primary sets the fill of action buttons
+              and picks readable text for it automatically. Change either one without touching the
+              other. Background and text reshape the rest of the palette.
             </p>
           </div>
 
@@ -359,6 +415,27 @@ export function SettingsPage() {
 
               <div className="settings-color-row">
                 <label className="settings-color-field">
+                  <span>Primary</span>
+                  <input
+                    type="color"
+                    value={currentPrimary}
+                    aria-label="Custom primary button color"
+                    onChange={(event) => setPrimary(event.target.value)}
+                  />
+                  <code>{currentPrimary.toUpperCase()}</code>
+                </label>
+                <button
+                  type="button"
+                  className="settings-color-reset"
+                  disabled={appearance.primary === null}
+                  onClick={() => setPrimary(null)}
+                >
+                  Theme default
+                </button>
+              </div>
+
+              <div className="settings-color-row">
+                <label className="settings-color-field">
                   <span>Background</span>
                   <input
                     type="color"
@@ -400,6 +477,26 @@ export function SettingsPage() {
               </div>
             </div>
             <div className="settings-custom-actions">
+              {activeTheme ? (
+                <button
+                  type="button"
+                  className="settings-update-button"
+                  disabled={!activeThemeDirty}
+                  title={
+                    activeThemeDirty
+                      ? `Save your changes to ${activeTheme.name}`
+                      : `${activeTheme.name} is already saved`
+                  }
+                  onClick={() =>
+                    updateCustomTheme(activeTheme.id, { ...currentColors, name: activeTheme.name })
+                  }
+                >
+                  {activeThemeDirty ? <Check size={14} aria-hidden="true" /> : null}
+                  {activeThemeDirty
+                    ? `Save changes to “${activeTheme.name}”`
+                    : `“${activeTheme.name}” saved`}
+                </button>
+              ) : null}
               <button
                 type="button"
                 className="settings-new-theme"
@@ -411,18 +508,11 @@ export function SettingsPage() {
                 <Plus size={14} aria-hidden="true" />
                 Save as a new theme
               </button>
-              {activeTheme && (
-                <button
-                  type="button"
-                  className="settings-update-button"
-                  title={`Overwrite ${activeTheme.name} with the current colours`}
-                  onClick={() =>
-                    updateCustomTheme(activeTheme.id, { ...currentColors, name: activeTheme.name })
-                  }
-                >
-                  Update “{activeTheme.name}”
-                </button>
-              )}
+              {activeThemeDirty && activeTheme ? (
+                <p className="settings-dirty-hint" role="status">
+                  Unsaved changes to “{activeTheme.name}”. Switching themes discards them.
+                </p>
+              ) : null}
             </div>
 
             {creatingTheme && (
@@ -477,30 +567,73 @@ export function SettingsPage() {
                   const active = theme.id === appearance.activeThemeId;
                   return (
                     <div key={theme.id} className="settings-saved-item" data-active={active}>
+                      {renamingId === theme.id ? (
+                        <input
+                          autoFocus
+                          className="settings-rename-input"
+                          aria-label={`Rename ${theme.name}`}
+                          maxLength={40}
+                          value={renameDraft}
+                          onChange={(event) => setRenameDraft(event.currentTarget.value)}
+                          onKeyDown={(event) => {
+                            if (event.key === "Enter") {
+                              event.preventDefault();
+                              event.currentTarget.blur();
+                            } else if (event.key === "Escape") {
+                              event.preventDefault();
+                              cancelRenameRef.current = true;
+                              event.currentTarget.blur();
+                            }
+                          }}
+                          onBlur={() => finishRename(theme)}
+                        />
+                      ) : (
+                        <button
+                          type="button"
+                          className="settings-saved-apply"
+                          aria-pressed={active}
+                          title={`Switch to ${theme.name}`}
+                          onClick={() => applyCustomTheme(theme)}
+                        >
+                          <span
+                            className="settings-saved-swatch"
+                            style={
+                              {
+                                "--swatch-bg": theme.background,
+                                "--swatch-accent": theme.accent,
+                              } as CSSProperties
+                            }
+                            aria-hidden="true"
+                          />
+                          <span className="settings-saved-copy">
+                            <strong>{theme.name}</strong>
+                            <small>
+                              {theme.background.toUpperCase()} · {theme.accent.toUpperCase()}
+                            </small>
+                          </span>
+                          {active && <Check size={14} aria-hidden="true" />}
+                        </button>
+                      )}
                       <button
                         type="button"
-                        className="settings-saved-apply"
-                        aria-pressed={active}
-                        title={`Switch to ${theme.name}`}
-                        onClick={() => applyCustomTheme(theme)}
+                        className="settings-saved-rename-button"
+                        title={renamingId === theme.id ? "Cancel rename" : `Rename ${theme.name}`}
+                        aria-label={
+                          renamingId === theme.id ? "Cancel rename" : `Rename ${theme.name}`
+                        }
+                        onMouseDown={(event) => {
+                          // Keep the input focused so blur doesn't commit first.
+                          event.preventDefault();
+                        }}
+                        onClick={() =>
+                          renamingId === theme.id ? cancelRename() : startRename(theme)
+                        }
                       >
-                        <span
-                          className="settings-saved-swatch"
-                          style={
-                            {
-                              "--swatch-bg": theme.background,
-                              "--swatch-accent": theme.accent,
-                            } as CSSProperties
-                          }
-                          aria-hidden="true"
-                        />
-                        <span className="settings-saved-copy">
-                          <strong>{theme.name}</strong>
-                          <small>
-                            {theme.background.toUpperCase()} · {theme.accent.toUpperCase()}
-                          </small>
-                        </span>
-                        {active && <Check size={14} aria-hidden="true" />}
+                        {renamingId === theme.id ? (
+                          <X size={14} aria-hidden="true" />
+                        ) : (
+                          <Pencil size={14} aria-hidden="true" />
+                        )}
                       </button>
                       <button
                         type="button"
@@ -522,7 +655,58 @@ export function SettingsPage() {
             )}
           </div>
         </section>
+
+        <section className="settings-card">
+          <div className="settings-card-head">
+            <p className="settings-eyebrow">Storage</p>
+            <h2>Where things are saved</h2>
+            <p>
+              Preferences and global templates live in a JSON folder next to the app's other
+              settings. Each project's assets live in its own <code>.assets-toolbox</code> folder
+              inside that project's directory — plain JSON and image files, so you can commit them
+              to git or copy the folder to your own backup. The app never uploads anything.
+            </p>
+          </div>
+        </section>
       </div>
     </section>
+  );
+}
+
+/** Global appearance page, reached from the root project picker or the sidebar. */
+export function SettingsPage() {
+  const navigate = useNavigate();
+  return (
+    <SettingsView
+      back={
+        <ToolHeaderButton onClick={() => void navigate({ to: "/" })}>
+          <ArrowLeft size={13} aria-hidden="true" />
+          Projects
+        </ToolHeaderButton>
+      }
+    />
+  );
+}
+
+/** Same settings, kept inside a project so the tool links stay in the layout. */
+export function ProjectSettingsPage() {
+  const { projectId } = useParams({ from: "/projects/$projectId/settings" });
+  const navigate = useNavigate();
+  const valid = isProjectId(projectId);
+  return (
+    <SettingsView
+      projectId={valid ? projectId : undefined}
+      back={
+        <ToolHeaderButton
+          onClick={() => {
+            if (valid) void navigate({ to: "/projects/$projectId", params: { projectId } });
+            else void navigate({ to: "/" });
+          }}
+        >
+          <ArrowLeft size={13} aria-hidden="true" />
+          {valid ? "Project" : "Projects"}
+        </ToolHeaderButton>
+      }
+    />
   );
 }

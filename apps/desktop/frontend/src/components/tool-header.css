@@ -101,16 +101,16 @@
 }
 
 [data-slot="tool-header-button"][data-variant="primary"] {
-  border-color: var(--accent);
-  background: var(--accent);
-  color: var(--on-ink);
+  border-color: var(--primary-bg);
+  background: var(--primary-bg);
+  color: var(--on-primary-bg);
   font-weight: 600;
 }
 
 [data-slot="tool-header-button"][data-variant="primary"]:hover:not(:disabled) {
-  border-color: var(--ink-hover);
-  background: var(--ink-hover);
-  color: var(--on-ink);
+  border-color: var(--primary-bg);
+  filter: brightness(var(--primary-bg-hover-brightness));
+  color: var(--on-primary-bg);
 }
 
 [data-slot="tool-header-button"][data-variant="ghost"] {

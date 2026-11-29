@@ -29,6 +29,7 @@ import {
   ExportIcon,
   FitIcon,
   FocusIcon,
+  FolderIcon,
   HelpIcon,
   ImageIcon,
   ImportIcon,
@@ -45,6 +46,7 @@ import {
   UngroupIcon,
   UpIcon,
 } from "./components/icons";
+import { textDataUrl } from "./doc/export";
 import { createSaveQueue } from "./lib/save-queue";
 import { toolById } from "./tools/shapes";
 
@@ -391,19 +393,57 @@ export default function App({
     [notify],
   );
 
+  const importFromProject = useCallback(async () => {
+    const picked = await capabilitiesRef.current.files?.pickSvgFiles?.();
+    if (picked?.length) await importFiles(picked);
+  }, [importFiles]);
+
+  /** Let a host save the file; otherwise fall back to a browser download. */
+  const saveExport = useCallback(
+    async (name: string, dataURL: string, label: string, download: () => void) => {
+      const host = capabilitiesRef.current;
+      if (host.export?.save) {
+        try {
+          const path = await host.export.save(name, dataURL, projectId);
+          if (path) {
+            notify(`Saved ${name}`);
+            return;
+          }
+        } catch (cause) {
+          setError(cause instanceof Error ? cause.message : "Could not save the file");
+          return;
+        }
+      }
+      download();
+      notify(label);
+    },
+    [notify, projectId],
+  );
+
+  const exportSvg = useCallback(() => {
+    const svg = stageRef.current?.exportSvg(8);
+    if (!svg) {
+      setError("SVG export needs a document with content");
+      return;
+    }
+    void saveExport("compose.svg", textDataUrl("image/svg+xml", svg), "Exported SVG", () => {
+      stageRef.current?.downloadSvg("compose");
+    });
+  }, [saveExport]);
+
   const exportPng = useCallback(() => {
-    const stage = stageRef.current;
-    const data = stage?.exportPng(2);
+    const data = stageRef.current?.exportPng(2);
     if (!data) {
       setError("PNG export needs a document with content");
       return;
     }
-    const link = document.createElement("a");
-    link.href = data;
-    link.download = "compose.png";
-    link.click();
-    notify("Exported PNG");
-  }, [notify]);
+    void saveExport("compose.png", data, "Exported PNG", () => {
+      const link = document.createElement("a");
+      link.href = data;
+      link.download = "compose.png";
+      link.click();
+    });
+  }, [saveExport]);
 
   // Paste SVG markup straight from the clipboard.
   useEffect(() => {
@@ -645,6 +685,18 @@ export default function App({
                 }}
               />
             </label>
+            {capabilities.files?.pickSvgFiles ? (
+              <button
+                type="button"
+                className="button"
+                data-svg-icon-button
+                aria-label="Import SVG from a folder"
+                title="Import SVG from project folder"
+                onClick={() => void importFromProject()}
+              >
+                <FolderIcon />
+              </button>
+            ) : null}
             <button
               type="button"
               className="button"
@@ -657,15 +709,7 @@ export default function App({
               <CopyIcon />
               <span>Copy</span>
             </button>
-            <button
-              type="button"
-              className="button"
-              data-svg-primary
-              onClick={() => {
-                stageRef.current?.downloadSvg("compose");
-                notify("Exported SVG");
-              }}
-            >
+            <button type="button" className="button" data-svg-primary onClick={exportSvg}>
               <ExportIcon />
               <span>Download</span>
             </button>
@@ -713,6 +757,9 @@ export default function App({
           canUndo={canUndo}
           canRedo={canRedo}
           onImportFiles={(files) => void importFiles(files)}
+          onImportFromProject={
+            capabilities.files?.pickSvgFiles ? () => void importFromProject() : undefined
+          }
           onUndo={() => {
             stageRef.current?.undo();
             notify("Undo", "⌘Z");
@@ -729,10 +776,7 @@ export default function App({
             stageRef.current?.recenter();
             notify("Recenter view", "C");
           }}
-          onExportSvg={() => {
-            stageRef.current?.downloadSvg("compose");
-            notify("Exported SVG");
-          }}
+          onExportSvg={exportSvg}
           onExportPng={exportPng}
           onShortcuts={() => setShowShortcuts(true)}
           focusMode={focusMode}
@@ -796,6 +840,8 @@ export default function App({
               onSelect={(id, additive) => stageRef.current?.select(id, { additive })}
               onEnter={(id) => stageRef.current?.enterGroup(id)}
               onToggleHidden={(id) => stageRef.current?.toggleVisibility(id)}
+              onMoveUp={(id) => stageRef.current?.moveLayerInPanel(id, "up")}
+              onMoveDown={(id) => stageRef.current?.moveLayerInPanel(id, "down")}
               onDelete={(id) => {
                 stageRef.current?.deleteById(id);
                 notify("Deleted layer");

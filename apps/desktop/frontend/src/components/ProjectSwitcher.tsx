@@ -60,10 +60,17 @@ export function ProjectSwitcher({ collapsed = false }: { collapsed?: boolean }) 
       <span className="project-switcher-label">Project</span>
       <Select
         aria-label="Active project"
-        title={active ? `Active project: ${active}` : "Select a project"}
+        title={
+          active
+            ? `Active project: ${projects.find((project) => project.id === active)?.path ?? active}`
+            : "Select a project"
+        }
         value={active ?? ""}
         placeholder="Select project"
-        options={projects.map((project) => ({ value: project.id, label: project.name }))}
+        options={projects.map((project) => ({
+          value: project.id,
+          label: project.path ? `${project.name} — ${project.path}` : project.name,
+        }))}
         onChange={(event) => change(event.currentTarget.value as ProjectId)}
       />
     </label>

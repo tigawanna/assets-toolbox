@@ -3,6 +3,7 @@ import {
   Braces,
   CircleHelp,
   Eclipse,
+  FolderOpen,
   LayoutGrid,
   List,
   Moon,
@@ -14,7 +15,8 @@ import { Link, useBlocker, useLocation } from "@tanstack/react-router";
 
 import { findPackage, toolPackages } from "../lib/catalog";
 import { useDesktopFlush, useFlushRegistry } from "../lib/flush";
-import { getActiveProjectId } from "../lib/projects/client";
+import { getActiveProjectId, getProjectClient } from "../lib/projects/client";
+import { scheduleSettingsSync, SETTINGS_APPLIED_EVENT } from "../lib/settings";
 import { hasSeenTour } from "../lib/tour";
 import { registerMcpBridge } from "../lib/mcp";
 import { bridgeDesktopFlush, setDesktopModuleActive } from "../lib/desktop";
@@ -77,10 +79,10 @@ export function AppShell({ children }: { children: ReactNode }) {
     inspect: "social-inspect",
   };
   const currentPackage = findPackage(toolPackagesBySlug[currentSlug] ?? currentSlug);
-  const currentLabel =
-    pathParts[0] === "settings"
-      ? "Settings"
-      : (currentPackage?.name ?? (pathParts[0] === "projects" ? "Project" : "Projects"));
+  const onSettings = location.pathname === "/settings" || location.pathname.endsWith("/settings");
+  const currentLabel = onSettings
+    ? "Settings"
+    : (currentPackage?.name ?? (pathParts[0] === "projects" ? "Project" : "Projects"));
   // Only real tool workspaces use the edge-to-edge editor layout. A help guide
   // such as /help/compose shares the slug but must keep normal page padding and
   // scrolling.
@@ -89,7 +91,30 @@ export function AppShell({ children }: { children: ReactNode }) {
     location.pathname.startsWith("/packages/svg-compose") ||
     location.pathname.startsWith("/packages/screenshot-studio");
   const projectId = getActiveProjectId();
-  const inProject = pathParts[0] === "projects" && Boolean(pathParts[1]);
+  const [projectPath, setProjectPath] = useState<string | undefined>(undefined);
+
+  useEffect(() => {
+    let current = true;
+    if (!projectId) {
+      setProjectPath(undefined);
+      return () => {
+        current = false;
+      };
+    }
+    void getProjectClient()
+      .listProjects()
+      .then((list) => {
+        if (current) setProjectPath(list.find((project) => project.id === projectId)?.path);
+      })
+      .catch(() => {
+        // The chip still works with the id alone when the list is unavailable.
+      });
+    return () => {
+      current = false;
+    };
+  }, [projectId]);
+  // Keep the project's tool links reachable when jumping out to settings.
+  const inProject = projectId !== null && (pathParts[0] === "projects" || onSettings);
   const platform = systemInfo ? formatPlatform(systemInfo) : "Connecting";
   let backendLabel = "Connecting to Go";
   if (systemInfo) backendLabel = systemInfo.desktop ? "Go backend connected" : "Browser preview";
@@ -175,8 +200,15 @@ export function AppShell({ children }: { children: ReactNode }) {
       } catch {
         // The in-memory preference still works when storage is unavailable.
       }
+      scheduleSettingsSync();
       return next;
     });
+  }, []);
+
+  useEffect(() => {
+    const reload = () => setSidebarCollapsed(readSidebarPreference());
+    window.addEventListener(SETTINGS_APPLIED_EVENT, reload);
+    return () => window.removeEventListener(SETTINGS_APPLIED_EVENT, reload);
   }, []);
 
   useEffect(() => {
@@ -263,6 +295,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           <ProjectIdChip
             projectId={projectId}
             tool={toolPackagesBySlug[currentSlug] ? currentSlug : undefined}
+            projectPath={projectPath}
             compact={sidebarCollapsed}
           />
         ) : null}
@@ -281,6 +314,19 @@ export function AppShell({ children }: { children: ReactNode }) {
               <span>Projects</span>
               <span className="nav-count">{toolPackages.length}</span>
             </ShellLink>
+            {inProject && projectId ? (
+              <Link
+                to="/projects/$projectId"
+                params={{ projectId }}
+                className="nav-link"
+                aria-label="Project overview"
+                title="Project overview — tools and assets"
+                aria-current={location.pathname === `/projects/${projectId}` ? "page" : undefined}
+              >
+                <FolderOpen size={17} strokeWidth={1.8} aria-hidden="true" />
+                <span>Project overview</span>
+              </Link>
+            ) : null}
           </div>
 
           {inProject ? (
@@ -339,16 +385,30 @@ export function AppShell({ children }: { children: ReactNode }) {
               <CircleHelp size={17} strokeWidth={1.8} aria-hidden="true" />
               <span>Help</span>
             </ShellLink>
-            <ShellLink
-              to="/settings"
-              className="nav-link"
-              aria-label="Settings"
-              title="Settings"
-              aria-current={location.pathname === "/settings" ? "page" : undefined}
-            >
-              <SlidersHorizontal size={17} strokeWidth={1.8} aria-hidden="true" />
-              <span>Settings</span>
-            </ShellLink>
+            {inProject && projectId ? (
+              <Link
+                to="/projects/$projectId/settings"
+                params={{ projectId }}
+                className="nav-link"
+                aria-label="Settings"
+                title="Settings"
+                aria-current={onSettings ? "page" : undefined}
+              >
+                <SlidersHorizontal size={17} strokeWidth={1.8} aria-hidden="true" />
+                <span>Settings</span>
+              </Link>
+            ) : (
+              <ShellLink
+                to="/settings"
+                className="nav-link"
+                aria-label="Settings"
+                title="Settings"
+                aria-current={onSettings ? "page" : undefined}
+              >
+                <SlidersHorizontal size={17} strokeWidth={1.8} aria-hidden="true" />
+                <span>Settings</span>
+              </ShellLink>
+            )}
           </div>
         </nav>
 

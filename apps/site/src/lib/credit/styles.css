@@ -1,0 +1,116 @@
+@layer priority1, priority2, priority3, priority4;
+@layer priority1{
+.twc10a8y8t{inset:0}
+.twc1ghz6dp{margin:0}
+.twc1717udv{padding:0}
+.twcomzojh{padding:1.25rem}
+}
+@layer priority2{
+.twc1uuysw0{border-color:var(--border,var(--color-border,light-dark(#e5e5e5,#44403c)))}
+.twc10hpsqq{border-radius:9999px}
+.twc1pe5bu1{border-radius:var(--radius,var(--radius-lg,.75rem))}
+.twc17vr7n5{border-radius:var(--radius,var(--radius-md,.5rem))}
+.twc1y0btm7{border-style:solid}
+.twcc342km{border-width:0}
+.twcmkeg23{border-width:1px}
+.twc12lumcd{flex:1 1 auto}
+.twc1i0ffca{gap:.15rem}
+.twc1neeqzj{gap:.4rem}
+.twc13z6uf9{gap:.5rem}
+.twc8233eu{gap:.75rem}
+.twc18g2hj5{padding-block:.5rem}
+.twc8fiyw4{padding-block:.65rem}
+.twc1ryrjj2{padding-inline:.75rem}
+.twcnxx81d{padding-inline:1rem}
+.twc1hl2dhg{text-decoration:none}
+}
+@layer priority3{
+.twc6s0dn4{align-items:center}
+.twc1cy8zhl{align-items:flex-start}
+.twc1dmgsgi{backdrop-filter:blur(8px)}
+.twc1ko9emx{background-color:rgb(0 0 0 / 45%)}
+.twcjbqb8w{background-color:transparent}
+.twc1x2jxr1{background-color:var(--card,var(--color-card,light-dark(#ffffff,#1c1917)))}
+.twcyrz0w3{background-color:var(--muted,var(--color-muted,light-dark(#f5f5f5,#292524)))}
+.twc1y4y8s6{background-color:var(--primary,var(--color-primary,light-dark(#171717,#fafaf9)))}
+.twcw2w27z{box-shadow:0 16px 48px rgb(0 0 0 / 18%)}
+.twc1n2v1ns{box-shadow:0 1px 2px rgb(0 0 0 / 6%),0 4px 12px rgb(0 0 0 / 8%)}
+.twc9f619{box-sizing:border-box}
+.twc14xwphu{color-scheme:inherit}
+.twc1heor9g{color:inherit}
+.twc2ygiiw{color:var(--card-foreground,var(--color-card-foreground,light-dark(#0a0a0a,#fafaf9)))}
+.twc11fpmx1{color:var(--foreground,var(--color-foreground,light-dark(#0a0a0a,#fafaf9)))}
+.twcbl62dw{color:var(--muted-foreground,var(--color-muted-foreground,light-dark(#737373,#a8a29e)))}
+.twchspzdo{color:var(--primary-foreground,var(--color-primary-foreground,light-dark(#fafafa,#171717)))}
+.twc10ggkrx{color:var(--primary,var(--color-primary,light-dark(#171717,#fafaf9)))}
+.twc1ypdohk{cursor:pointer}
+.twc1lliihq{display:block}
+.twc78zum5{display:flex}
+.twc3nfvp2{display:inline-flex}
+.twcdt5ytf{flex-direction:column}
+.twc2lah0s{flex-shrink:0}
+.twc1a02dak{flex-wrap:wrap}
+.twc1pdkpmf{font-family:ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif}
+.twcboafo0{font-size:.75rem}
+.twc1dcheo9{font-size:.8125rem}
+.twckpwil5{font-size:.875rem}
+.twc6u19be{font-size:.9375rem}
+.twc1c3i2sq{font-size:1.125rem}
+.twc1603h9y{font-size:1.25rem}
+.twck50ysn{font-weight:500}
+.twc1s688f{font-weight:600}
+.twcl56j7k{justify-content:center}
+.twc1qughib{justify-content:space-between}
+.twc1vyo3qp{letter-spacing:.04em}
+.twc132q4wb{line-height:1.25}
+.twcwn7fz2{line-height:1.3}
+.twc1evy7pa{line-height:1.5}
+.twco5v014{line-height:1}
+.twcl1xv1r{object-fit:cover}
+.twcixxii4{position:fixed}
+.twc1uhb9sk{position:static}
+.twctvhhri{text-transform:uppercase}
+.twc11lhmoz{transform:translate(-50%,-50%)}
+.twc1a733ie{z-index:2147483000}
+.twc3jj7dd{z-index:2147483001}
+.twc16oht73{z-index:2147483002}
+.twc1swf91x{z-index:auto}
+.twc5txgri:hover{background-color:var(--muted,var(--color-muted,light-dark(#f5f5f5,#292524)))}
+}
+@layer priority4{
+.twcfrllxf{border-bottom-left-radius:0}
+.twcjppbhk{border-bottom-right-radius:0}
+.twc1btnbaj{border-top-left-radius:var(--radius,var(--radius-lg,.75rem))}
+.twc1hxwpk9{border-top-right-radius:var(--radius,var(--radius-lg,.75rem))}
+.twc1ey2m1c{bottom:0}
+.twc24nu2v{bottom:1.25rem}
+.twck8t5le{height:2.25rem}
+.twc12hms15{height:2.75rem}
+.twcettwda{height:2rem}
+.twcu96u03{left:0}
+.twccetk10{left:1.25rem}
+.twc1nrll8i{left:50%}
+.twc1tbvfm1{margin-top:.25rem}
+.twc1h1l1l9{max-height:min(32rem,calc(100vh - 2rem))}
+.twc1tpfkbi{max-height:min(70vh,32rem)}
+.twceuugli{min-width:0}
+.twc1odjw0f{overflow-y:auto}
+.twcss34iq{padding-bottom:max(1.25rem,env(safe-area-inset-bottom))}
+.twc3m8u43{right:0}
+.twc1sbfeta{right:1.25rem}
+.twc12o47qk{top:1.25rem}
+.twcwa60dl{top:50%}
+.twch8yej3{width:100%}
+.twc1s4ejo4{width:2.25rem}
+.twcb1qrhf{width:2.75rem}
+.twcs5h3dt{width:2rem}
+.twc5gnn2w{width:min(24rem,calc(100vw - 2rem))}
+}
+
+/* Class-based dark mode → color-scheme so light-dark() fallbacks resolve */
+:is(.dark, [data-theme="dark"], [data-mode="dark"]) [data-tigawanna-credit] {
+  color-scheme: dark;
+}
+:is(.light, [data-theme="light"], [data-mode="light"]) [data-tigawanna-credit] {
+  color-scheme: light;
+}

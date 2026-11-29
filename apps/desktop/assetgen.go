@@ -436,9 +436,19 @@ func (a *App) SaveAssetSet(jobID, suggestedName string) (string, error) {
 		return "", nil
 	}
 
+	if err := writeAssetSetZip(root, destination); err != nil {
+		return "", err
+	}
+	a.rememberAssetDialogDirectory(assetDialogKeySave, destination)
+	return destination, nil
+}
+
+// writeAssetSetZip packs all generated files of a job, excluding the staged
+// inputs, into one archive at destination.
+func writeAssetSetZip(root, destination string) error {
 	file, err := os.Create(destination)
 	if err != nil {
-		return "", err
+		return err
 	}
 	archive := zip.NewWriter(file)
 	err = filepath.WalkDir(root, func(itemPath string, entry os.DirEntry, walkErr error) error {
@@ -472,10 +482,66 @@ func (a *App) SaveAssetSet(jobID, suggestedName string) (string, error) {
 	if closeErr := file.Close(); err == nil {
 		err = closeErr
 	}
+	return err
+}
+
+// SaveAssetArtifactToProject writes one generated file into the current
+// project's folder instead of opening a native save dialog.
+func (a *App) SaveAssetArtifactToProject(jobID, projectID, tool, name string) (string, error) {
+	filePath, err := a.assetManager.ArtifactPath(jobID, name)
 	if err != nil {
 		return "", err
 	}
-	a.rememberAssetDialogDirectory(assetDialogKeySave, destination)
+	filename, err := safeExportName(name)
+	if err != nil {
+		return "", err
+	}
+	contents, err := os.ReadFile(filePath)
+	if err != nil {
+		return "", err
+	}
+	directory, err := a.projectExportDir(projectID)
+	if err != nil {
+		return "", err
+	}
+	destination, err := writeProjectExport(directory, filename, contents)
+	if err != nil {
+		return "", err
+	}
+	a.registerProjectExport(projectID, filename, tool, "generated", contents)
+	return destination, nil
+}
+
+// SaveAssetSetToProject writes the generated set as a ZIP into the current
+// project's folder instead of opening a native save dialog.
+func (a *App) SaveAssetSetToProject(jobID, projectID, tool, suggestedName string) (string, error) {
+	root, err := a.assetManager.JobRoot(jobID)
+	if err != nil {
+		return "", err
+	}
+	filename, err := safeExportName(suggestedName)
+	if err != nil {
+		return "", err
+	}
+	if !strings.HasSuffix(strings.ToLower(filename), ".zip") {
+		filename += ".zip"
+	}
+	directory, err := a.projectExportDir(projectID)
+	if err != nil {
+		return "", err
+	}
+	if err := os.MkdirAll(directory, 0o755); err != nil {
+		return "", err
+	}
+	destination := filepath.Join(directory, filename)
+	if err := writeAssetSetZip(root, destination); err != nil {
+		return "", err
+	}
+	contents, err := os.ReadFile(destination)
+	if err != nil {
+		return "", err
+	}
+	a.registerProjectExport(projectID, filename, tool, "export", contents)
 	return destination, nil
 }
 

@@ -1,6 +1,8 @@
 import type { StudioFlush, StudioHostApi } from "@tigawanna/screenshot-studio/ui";
 
 import { completeDesktopFlush, onDesktopFlush, setDesktopModuleActive } from "../desktop";
+import { saveProjectExport } from "../exports";
+import { pickProjectFiles } from "../project-files";
 import * as browser from "./browser-fns";
 
 /** Desktop host port. IndexedDB and Wails lifecycle stay out of the UI package. */
@@ -45,6 +47,17 @@ export function createDesktopStudioApi(): StudioHostApi {
       restoreHistory: (input) => browser.restoreHistory({ data: input }),
     },
     subscribe: () => () => {},
+    export: {
+      saveZip: (name, dataURL, projectId) => saveProjectExport(projectId, "studio", name, dataURL),
+    },
+    files: {
+      pickImageFiles: () =>
+        pickProjectFiles({
+          title: "Import images from a folder",
+          accept: "images",
+          multiple: true,
+        }),
+    },
     lifecycle: {
       register(flush: StudioFlush) {
         setDesktopModuleActive("studio", true);

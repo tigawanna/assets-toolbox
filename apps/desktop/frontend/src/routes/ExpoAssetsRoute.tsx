@@ -15,7 +15,8 @@ import { ColorField } from "../components/ColorField";
 import { PackageIcon } from "../components/PackageIcon";
 import { ToolHeader, ToolHeaderButton } from "../components/ToolHeader";
 import { Checkbox } from "../components/ui/checkbox";
-import { selectWebImage } from "../lib/asset-input";
+import { selectProjectImage, selectWebImage } from "../lib/asset-input";
+import { getExportApp } from "../lib/exports";
 import { getProjectClient } from "../lib/projects/client";
 import { mergeDocumentDefaults, useProject, useProjectDocument } from "../lib/projects/context";
 import type { AssetId } from "../lib/projects/types";
@@ -26,6 +27,7 @@ import {
   type AssetJobResult,
   type ExpoGenerateRequest,
 } from "../lib/asset-generation";
+import { notifySaved } from "../lib/toast";
 import "./../modules/expo-assets/expo-assets.css";
 
 type SourceRole = "icon" | "darkIcon" | "tintedIcon";
@@ -287,6 +289,22 @@ export function ExpoAssetsRoute() {
     [projectId],
   );
 
+  const pickFromFolder = useCallback(
+    async (role: SourceRole) => {
+      setError("");
+      try {
+        const selection = await selectProjectImage(projectId, role);
+        if (!selection) return;
+        setSources((current) => ({ ...current, [role]: selection.input }));
+        setSourcePreviews((current) => ({ ...current, [role]: selection.preview }));
+        setSourceAssetIds((current) => ({ ...current, [role]: selection.assetId }));
+      } catch (cause) {
+        setError(cause instanceof Error ? cause.message : "Could not import that image.");
+      }
+    },
+    [projectId],
+  );
+
   const generate = useCallback(async () => {
     const app = getAssetApp();
     if (!app || !sources.icon) return;
@@ -350,12 +368,23 @@ export function ExpoAssetsRoute() {
     async (name: string) => {
       if (!result) return;
       try {
+        const exporter = getExportApp();
+        if (exporter?.SaveAssetArtifactToProject) {
+          const path = await exporter.SaveAssetArtifactToProject(
+            result.jobId,
+            projectId,
+            "expo",
+            name,
+          );
+          notifySaved(path, "Asset saved");
+          return;
+        }
         await getAssetApp()?.SaveAssetArtifact(result.jobId, name);
       } catch (cause) {
         setError(cause instanceof Error ? cause.message : "Could not save the asset.");
       }
     },
-    [result],
+    [projectId, result],
   );
 
   const copyConfig = useCallback(async () => {
@@ -466,6 +495,15 @@ export function ExpoAssetsRoute() {
                     >
                       {selected ? <Check size={14} /> : <FolderOpen size={14} />}
                       {sourceActionLabel(Boolean(selected), source.optional)}
+                    </button>
+                    <button
+                      type="button"
+                      title="Choose from project folder"
+                      aria-label={`Choose ${source.label} from a folder`}
+                      onClick={() => void pickFromFolder(source.role)}
+                    >
+                      <FolderOpen size={14} />
+                      Folder
                     </button>
                   </div>
                 );
@@ -702,6 +740,17 @@ export function ExpoAssetsRoute() {
   async function saveAll() {
     if (!result) return;
     try {
+      const exporter = getExportApp();
+      if (exporter?.SaveAssetSetToProject) {
+        const path = await exporter.SaveAssetSetToProject(
+          result.jobId,
+          projectId,
+          "expo",
+          "expo-assets.zip",
+        );
+        notifySaved(path, "Expo assets saved");
+        return;
+      }
       await getAssetApp()?.SaveAssetSet(result.jobId, "expo-assets.zip");
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Could not save the asset set.");

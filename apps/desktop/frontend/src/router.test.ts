@@ -7,6 +7,8 @@ describe("TanStack desktop routes", () => {
 
   it.each([
     ["/", "/"],
+    ["/settings", "/settings"],
+    ["/projects/demo/settings", "/projects/$projectId/settings"],
     ["/packages/svg-compose", "/packages/svg-compose"],
     ["/packages/screenshot-studio", "/packages/screenshot-studio"],
     ["/packages/screenshot-studio/board/launch", "/packages/screenshot-studio/board/$projectId"],

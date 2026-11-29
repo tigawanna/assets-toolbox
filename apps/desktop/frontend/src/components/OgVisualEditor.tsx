@@ -16,6 +16,7 @@ import {
   ArrowDown,
   ArrowUp,
   Circle,
+  Copy,
   Download,
   ImagePlus,
   BookmarkPlus,
@@ -29,6 +30,7 @@ import {
   X,
 } from "lucide-react";
 
+import { copyText } from "../lib/dev-error-report";
 import { deleteTemplate, listTemplates, saveTemplate } from "../lib/templates/client";
 import type { TemplateRecord } from "../lib/templates/types";
 import { Checkbox } from "./ui/checkbox";
@@ -951,6 +953,35 @@ export async function renderOgLayers(
   return canvas.toDataURL("image/png");
 }
 
+/** A plain-text handoff so an agent can reproduce the current card. */
+function describeOgDesign(layers: Layer[], width: number, height: number): string {
+  const lines = [
+    "Hi agent — here is an Open Graph card design from Assets Toolbox. Recreate it with the same layers, positions, sizes and colours.",
+    `Canvas: ${width} × ${height}px. Layers are listed back to front; coordinates and sizes are in canvas pixels.`,
+    "",
+  ];
+  layers.forEach((layer, index) => {
+    const base = `${index + 1}. ${layer.name} — ${layer.kind}, x ${layer.x}, y ${layer.y}, ${layer.width}×${layer.height}`;
+    if (layer.kind === "text") {
+      lines.push(
+        `${base}, text "${layer.text}", font ${layer.fontSize}px weight ${layer.fontWeight}, line height ${layer.lineHeight}, align ${layer.align}, colour ${layer.color}.`,
+      );
+    } else if (layer.kind === "image") {
+      const source = layer.src.startsWith("data:") ? "embedded image" : layer.src;
+      lines.push(`${base}, source ${source}.`);
+    } else {
+      let fill = `fill ${layer.fill}`;
+      if (layer.fillImage) fill = `${fill} with image`;
+      if (layer.fillGradient) {
+        fill = `gradient ${layer.fillGradient.start} to ${layer.fillGradient.end} at ${layer.fillGradient.angle}°`;
+      }
+      lines.push(`${base}, ${fill}, radius ${layer.radius}.`);
+    }
+  });
+  lines.push("", `Export the finished card as a ${width} × ${height} PNG named og-image.png.`);
+  return lines.join("\n");
+}
+
 function layerVars(layer: Layer, scale: number): StyleVars {
   const base: StyleVars = {
     "--og-x": `${layer.x * scale}px`,
@@ -1110,6 +1141,7 @@ export function OgVisualEditor(props: OgVisualEditorProps): JSX.Element {
   const [scale, setScale] = useState(1);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [copiedBrief, setCopiedBrief] = useState(false);
   const [showTemplates, setShowTemplates] = useState(
     !props.initialDraft || props.initialDraft.layers.length === 0,
   );
@@ -1645,6 +1677,16 @@ export function OgVisualEditor(props: OgVisualEditorProps): JSX.Element {
     setSelectedId(null);
   }, [pushHistory, selectedId]);
 
+  const copyAgentBrief = useCallback(async () => {
+    const brief = describeOgDesign(layers, designWidth, designHeight);
+    if (!(await copyText(brief))) {
+      setError("Clipboard access was blocked.");
+      return;
+    }
+    setCopiedBrief(true);
+    window.setTimeout(() => setCopiedBrief(false), 2000);
+  }, [designHeight, designWidth, layers]);
+
   useEffect(() => {
     function handleKeyDown(event: KeyboardEvent) {
       const target = event.target;
@@ -1716,6 +1758,15 @@ export function OgVisualEditor(props: OgVisualEditorProps): JSX.Element {
             <button
               type="button"
               className="og-editor-button"
+              onClick={() => void copyAgentBrief()}
+              title="Copy a text brief of this design for an agent"
+            >
+              <Copy size={13} aria-hidden="true" />
+              {copiedBrief ? "Copied for agent" : "Copy for agent"}
+            </button>
+            <button
+              type="button"
+              className="og-editor-button"
               onClick={clearDesign}
               aria-label="Reset OG design"
             >
@@ -1759,14 +1810,6 @@ export function OgVisualEditor(props: OgVisualEditorProps): JSX.Element {
               onClick={() => addTextLayer("subtext")}
             >
               <AlignLeft size={13} aria-hidden="true" /> Subtext
-            </button>
-            <button
-              type="button"
-              className="og-editor-button"
-              onClick={applyFormText}
-              aria-label="Apply form text to layers"
-            >
-              <Type size={13} aria-hidden="true" /> Apply form text
             </button>
             <button
               type="button"
@@ -1981,7 +2024,7 @@ export function OgVisualEditor(props: OgVisualEditorProps): JSX.Element {
                 >
                   {layer.kind === "text" ? layer.text : null}
                   {layer.kind === "image" ? <img src={layer.src} alt="" draggable={false} /> : null}
-                  {selectedId === layer.id && layer.kind !== "text"
+                  {selectedId === layer.id
                     ? (["nw", "ne", "sw", "se"] as const).map((corner) => (
                         <button
                           key={corner}
@@ -2374,6 +2417,22 @@ export function OgVisualEditor(props: OgVisualEditorProps): JSX.Element {
                   </button>
                 ))}
               </div>
+            </section>
+
+            <section className="og-editor-panel og-editor-reset-panel">
+              <h3 className="og-editor-panel-title">Sync with form</h3>
+              <p className="og-editor-reset-copy">
+                Overwrites the site label, headline and description on the canvas with the text from
+                the form. Other text layers are left alone. Undo brings back the old text.
+              </p>
+              <button
+                type="button"
+                className="og-editor-button danger"
+                onClick={applyFormText}
+                title="Overwrite canvas text with the text currently in the form"
+              >
+                <RotateCcw size={13} aria-hidden="true" /> Reset text to form values
+              </button>
             </section>
           </aside>
         </div>

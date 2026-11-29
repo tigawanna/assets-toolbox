@@ -4,6 +4,7 @@ import type {
   AssetMoveRequest,
   AssetRecord,
   ModuleRecord,
+  ProjectDiscovery,
   ProjectId,
   ProjectManifest,
   ProjectSummary,
@@ -41,6 +42,26 @@ export function createNativeProjectClient(): ProjectClient {
     },
     async openProject(id) {
       await request(`/api/projects/${encodeURIComponent(id)}/open`, { method: "POST" });
+    },
+    async discoverProject(path) {
+      return request<ProjectDiscovery>("/api/projects/discover", {
+        method: "POST",
+        body: JSON.stringify({ path }),
+      });
+    },
+    async openProjectPath(path, create) {
+      const { project } = await request<{ project: ProjectSummary }>("/api/projects/open-path", {
+        method: "POST",
+        body: JSON.stringify({ path, create }),
+      });
+      return project;
+    },
+    async moveProjectToFolder(id, path) {
+      const { project } = await request<{ project: ProjectSummary }>(
+        `/api/projects/${encodeURIComponent(id)}/move-to-folder`,
+        { method: "POST", body: JSON.stringify({ path }) },
+      );
+      return project;
     },
     async createProject(name) {
       const { project } = await request<{ project: ProjectSummary }>("/api/projects", {

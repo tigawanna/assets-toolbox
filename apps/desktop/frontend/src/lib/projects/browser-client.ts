@@ -164,6 +164,15 @@ export function createBrowserProjectClient(): ProjectClient {
       await done(transaction);
       db.close();
     },
+    async discoverProject() {
+      throw new Error("Opening a project folder requires the desktop app.");
+    },
+    async openProjectPath() {
+      throw new Error("Opening a project folder requires the desktop app.");
+    },
+    async moveProjectToFolder() {
+      throw new Error("Moving a project to a folder requires the desktop app.");
+    },
     async createProject(name) {
       const now = new Date().toISOString();
       const project: StoredProject = {

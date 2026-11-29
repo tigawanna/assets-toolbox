@@ -1,5 +1,7 @@
 import { useSyncExternalStore } from "react";
 
+import { scheduleSettingsSync } from "./settings";
+
 /** The theme actually painted on screen, after resolving "system"/"custom". */
 export type Theme = "light" | "dark" | "black";
 /** A user-facing theme choice. "system" follows the OS preference live;
@@ -11,7 +13,10 @@ export interface CustomTheme {
   id: string;
   name: string;
   background: string;
+  /** Accent colour for text, highlights and focus rings. */
   accent: string;
+  /** Independent fill colour for primary action buttons. */
+  primary: string;
   text: string;
 }
 
@@ -38,6 +43,12 @@ export const DEFAULT_TEXTS: Record<Theme, string> = {
   dark: "#ecece4",
   black: "#fafafa",
 };
+/** Button fill defaults. Separate from the accent so either can be tuned alone. */
+export const DEFAULT_PRIMARIES: Record<Theme, string> = {
+  light: "#b65e37",
+  dark: "#dd8558",
+  black: "#dd8558",
+};
 
 export const SCALE_MIN = 0.8;
 export const SCALE_MAX = 1.5;
@@ -50,6 +61,7 @@ const ACTIVE_THEME_KEY = "assets-toolbox-active-theme";
 const UI_SCALE_KEY = "assets-toolbox-ui-scale";
 const TEXT_SCALE_KEY = "assets-toolbox-text-scale";
 const ACCENT_KEY = "assets-toolbox-accent";
+const PRIMARY_KEY = "assets-toolbox-primary";
 const BACKGROUND_KEY = "assets-toolbox-background";
 const TEXT_KEY = "assets-toolbox-text";
 const CHANGE_EVENT = "assets-toolbox-appearancechange";
@@ -64,8 +76,10 @@ export interface AppearanceState {
   uiScale: number;
   /** Scales font sizes only. Written to `--text-scale`. */
   textScale: number;
-  /** Custom primary color, or null for the theme's built-in accent. */
+  /** Custom accent colour for text and highlights, or null for the theme default. */
   accent: string | null;
+  /** Custom primary button fill, or null for the theme default. */
+  primary: string | null;
   /** Custom canvas color, or null for the theme's built-in background. */
   background: string | null;
   /** Custom body text color, or null for the theme's built-in text. */
@@ -86,6 +100,7 @@ function writeStorage(key: string, value: string): void {
   } catch {
     // In-memory preferences still work when WebKit storage is unavailable.
   }
+  scheduleSettingsSync();
 }
 
 function removeStorage(key: string): void {
@@ -94,6 +109,7 @@ function removeStorage(key: string): void {
   } catch {
     // Ignore storage failures.
   }
+  scheduleSettingsSync();
 }
 
 export function clampScale(value: number): number {
@@ -133,6 +149,23 @@ export function customThemeBase(background: string | null): Theme {
   return background !== null && luminance(background) < 0.5 ? "dark" : "light";
 }
 
+/** WCAG relative luminance, used to pick readable text for a button fill. */
+function relativeLuminance(hex: string): number {
+  const full = hex.length === 4 ? `#${hex[1]}${hex[1]}${hex[2]}${hex[2]}${hex[3]}${hex[3]}` : hex;
+  const channel = (offset: number) => {
+    const value = parseInt(full.slice(offset, offset + 2), 16) / 255;
+    return value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;
+  };
+  return 0.2126 * channel(1) + 0.7152 * channel(3) + 0.0722 * channel(5);
+}
+
+/** Text colour and hover shift for a primary fill, independent of --accent. */
+export function primaryContrast(hex: string): { text: string; hoverBrightness: string } {
+  return relativeLuminance(hex) > 0.179
+    ? { text: "#000000", hoverBrightness: "0.92" }
+    : { text: "#ffffff", hoverBrightness: "1.12" };
+}
+
 function prefersDark(): boolean {
   if (typeof window === "undefined" || !window.matchMedia) return false;
   return window.matchMedia("(prefers-color-scheme: dark)").matches;
@@ -146,6 +179,7 @@ function readState(): AppearanceState {
     uiScale: parseScale(readStorage(UI_SCALE_KEY)),
     textScale: parseScale(readStorage(TEXT_SCALE_KEY)),
     accent: parseAccent(readStorage(ACCENT_KEY)),
+    primary: parseAccent(readStorage(PRIMARY_KEY)),
     background: parseAccent(readStorage(BACKGROUND_KEY)),
     text: parseAccent(readStorage(TEXT_KEY)),
   };
@@ -158,6 +192,7 @@ const DEFAULT_STATE: AppearanceState = {
   uiScale: DEFAULT_UI_SCALE,
   textScale: DEFAULT_TEXT_SCALE,
   accent: null,
+  primary: null,
   background: null,
   text: null,
 };
@@ -185,6 +220,7 @@ export function isSystemDefault(value: AppearanceState = state): boolean {
     value.uiScale === DEFAULT_UI_SCALE &&
     value.textScale === DEFAULT_TEXT_SCALE &&
     value.accent === null &&
+    value.primary === null &&
     value.background === null &&
     value.text === null
   );
@@ -203,6 +239,17 @@ function apply(value: AppearanceState): void {
   root.style.setProperty("--text-scale", String(value.textScale));
   if (value.accent === null) root.style.removeProperty("--accent");
   else root.style.setProperty("--accent", value.accent);
+
+  // The button fill and its text are derived from an independent token, so
+  // tuning accent text never changes button colour (and vice versa).
+  const primary = value.primary ?? DEFAULT_PRIMARIES[theme];
+  const contrast = primaryContrast(primary);
+  root.style.setProperty("--primary-bg", primary);
+  root.style.setProperty("--on-primary-bg", contrast.text);
+  root.style.setProperty("--primary-bg-hover-brightness", contrast.hoverBrightness);
+  if (value.primary === null) root.removeAttribute("data-custom-primary");
+  else root.setAttribute("data-custom-primary", "");
+
   if (value.background === null) {
     root.style.removeProperty("--canvas");
     root.removeAttribute("data-custom-bg");
@@ -235,12 +282,13 @@ function publish(next: AppearanceState): void {
  *  selected theme is painted in full. The saved themes themselves are kept. */
 const CLEARED_CUSTOM_STATE: Pick<
   AppearanceState,
-  "activeThemeId" | "accent" | "background" | "text"
-> = { activeThemeId: null, accent: null, background: null, text: null };
+  "activeThemeId" | "accent" | "primary" | "background" | "text"
+> = { activeThemeId: null, accent: null, primary: null, background: null, text: null };
 
 function clearActiveCustomColors(): Partial<AppearanceState> {
   removeStorage(ACTIVE_THEME_KEY);
   removeStorage(ACCENT_KEY);
+  removeStorage(PRIMARY_KEY);
   removeStorage(BACKGROUND_KEY);
   removeStorage(TEXT_KEY);
   return CLEARED_CUSTOM_STATE;
@@ -256,12 +304,15 @@ export function setThemeMode(mode: ThemeMode): void {
 /** Switches to a saved custom theme, restoring all of its colours at once. */
 export function applyCustomTheme(theme: CustomTheme): void {
   const accent = normalizeColor(theme.accent);
+  const primary = normalizeColor(theme.primary);
   const background = normalizeColor(theme.background);
   const text = normalizeColor(theme.text);
   writeStorage(THEME_KEY, "custom");
   writeStorage(ACTIVE_THEME_KEY, theme.id);
   if (accent === null) removeStorage(ACCENT_KEY);
   else writeStorage(ACCENT_KEY, accent);
+  if (primary === null) removeStorage(PRIMARY_KEY);
+  else writeStorage(PRIMARY_KEY, primary);
   if (background === null) removeStorage(BACKGROUND_KEY);
   else writeStorage(BACKGROUND_KEY, background);
   if (text === null) removeStorage(TEXT_KEY);
@@ -271,6 +322,7 @@ export function applyCustomTheme(theme: CustomTheme): void {
     mode: "custom",
     activeThemeId: theme.id,
     accent,
+    primary,
     background,
     text,
   });
@@ -304,6 +356,13 @@ export function setAccent(color: string | null): void {
   publish({ ...state, accent });
 }
 
+export function setPrimary(color: string | null): void {
+  const primary = parseAccent(color);
+  if (primary === null) removeStorage(PRIMARY_KEY);
+  else writeStorage(PRIMARY_KEY, primary);
+  publish({ ...state, primary });
+}
+
 export function setBackground(color: string | null): void {
   const background = parseAccent(color);
   if (background === null) removeStorage(BACKGROUND_KEY);
@@ -324,9 +383,15 @@ export function resetAppearance(): void {
   removeStorage(UI_SCALE_KEY);
   removeStorage(TEXT_SCALE_KEY);
   removeStorage(ACCENT_KEY);
+  removeStorage(PRIMARY_KEY);
   removeStorage(BACKGROUND_KEY);
   removeStorage(TEXT_KEY);
   publish({ ...DEFAULT_STATE, systemDark: prefersDark() });
+}
+
+/** Re-reads the localStorage mirror after global settings were loaded. */
+export function reloadAppearanceFromStorage(): void {
+  publish({ ...readState(), systemDark: prefersDark() });
 }
 
 /** Applies a persisted preference arriving from another window/tab. */
@@ -352,6 +417,9 @@ export function applyThemeStorageEvent(event: StorageEvent): boolean {
       return true;
     case ACCENT_KEY:
       publish({ ...state, accent: parseAccent(event.newValue) });
+      return true;
+    case PRIMARY_KEY:
+      publish({ ...state, primary: parseAccent(event.newValue) });
       return true;
     case BACKGROUND_KEY:
       publish({ ...state, background: parseAccent(event.newValue) });

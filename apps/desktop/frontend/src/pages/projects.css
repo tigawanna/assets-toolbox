@@ -596,15 +596,15 @@
 }
 
 .launch-action-primary {
-  border-color: var(--accent);
-  background: var(--accent);
-  color: var(--on-ink);
+  border-color: var(--primary-bg);
+  background: var(--primary-bg);
+  color: var(--on-primary-bg);
   font-weight: 600;
 }
 
 .launch-action-primary:hover:not(:disabled) {
-  background: var(--ink-hover);
-  color: var(--on-ink);
+  filter: brightness(var(--primary-bg-hover-brightness));
+  color: var(--on-primary-bg);
 }
 
 .launch-action:disabled {
@@ -709,6 +709,54 @@
 }
 
 .launch-project-copy span {
+  overflow: hidden;
+  color: var(--text-subtle);
+  font-family: var(--font-mono);
+  font-size: calc(9px * var(--text-scale, 1));
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.launch-project-path {
+  color: var(--text-faint, var(--text-subtle));
+}
+
+.launch-project-missing {
+  color: var(--danger, #d9534f);
+  font-size: calc(9px * var(--text-scale, 1));
+}
+
+.launch-project-relink {
+  color: var(--accent);
+  cursor: pointer;
+  font-size: calc(9px * var(--text-scale, 1));
+  text-decoration: underline;
+}
+
+.launch-project-menu {
+  position: relative;
+  display: inline-flex;
+}
+
+.launch-project-menu-trigger {
+  display: inline-flex;
+  width: 26px;
+  height: 26px;
+  align-items: center;
+  justify-content: center;
+  border-radius: 5px;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+
+.launch-project-menu-trigger:hover,
+.launch-project-menu-trigger:focus-visible {
+  background: var(--surface-hover);
+  color: var(--accent);
+  outline: none;
+}
+
+.launch-dialog-folder {
   overflow: hidden;
   color: var(--text-subtle);
   font-family: var(--font-mono);
@@ -833,6 +881,10 @@
 
   .launch-search input {
     width: 90px;
+  }
+
+  .launch-settings-label {
+    display: none;
   }
 
   .launch-body {

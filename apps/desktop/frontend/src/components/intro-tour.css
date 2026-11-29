@@ -169,15 +169,15 @@
 }
 
 .intro-actions .intro-next {
-  border-color: var(--accent);
-  background: var(--accent);
-  color: var(--on-ink);
+  border-color: var(--primary-bg);
+  background: var(--primary-bg);
+  color: var(--on-primary-bg);
   font-weight: 600;
 }
 
 .intro-actions .intro-next:hover {
-  background: var(--ink-hover);
-  color: var(--on-ink);
+  filter: brightness(var(--primary-bg-hover-brightness));
+  color: var(--on-primary-bg);
 }
 
 .intro-actions .intro-skip {

@@ -44,6 +44,11 @@ import {
 import { getProjectClient } from "../projects/client";
 import type { ProjectId } from "../projects/types";
 import {
+  appendStudioEvents,
+  loadStudioStore,
+  replaceStudioState,
+} from "./sqlite-api";
+import {
   deleteProject as deleteStoredProject,
   isStudioSnapshot,
   listProjects,
@@ -101,6 +106,12 @@ export function studioDocumentKey(projectId: string): {
   return { projectId: projectId as ProjectId, tool: STUDIO_DOCUMENT_TOOL };
 }
 
+/** True only in the Wails host, where the Go SQLite store is available. */
+function hasNativeStudioBackend(): boolean {
+  if (typeof window === "undefined") return false;
+  return Boolean((window as Window & { go?: { main?: { App?: object } } }).go?.main?.App);
+}
+
 const migratedDocuments = new Map<string, Promise<void>>();
 
 /** One-time IDB → documents/studio.json import, only when no document exists yet. */
@@ -115,6 +126,10 @@ async function importLegacyStudioSnapshot(projectId: string): Promise<void> {
 
 function ensureStudioDocument(projectId: string): Promise<void> {
   if (studioBackendFor(projectId) !== "document") return Promise.resolve();
+  // In the native app the Go store imports documents/studio.json itself on
+  // first open; replaying legacy IDB snapshots here would recreate a JSON we
+  // are trying to retire.
+  if (hasNativeStudioBackend()) return Promise.resolve();
   let pending = migratedDocuments.get(projectId);
   if (pending === undefined) {
     pending = importLegacyStudioSnapshot(projectId).catch((cause: unknown) => {
@@ -225,19 +240,43 @@ async function readProject(projectId?: string | null): Promise<StoredProject | n
   const id = resolveProjectId(projectId);
   if (studioBackendFor(id) === "legacy") return readStoredProject(id);
   await ensureStudioDocument(id);
-  const { projectId: documentId, tool } = studioDocumentKey(id);
-  const document = await getProjectClient().getDocument<StudioSnapshot>(documentId, tool);
-  if (document === null || !isStudioSnapshot(document.data)) return null;
-  return { snapshot: clone(document.data), updatedAt: document.updatedAt };
+  if (!hasNativeStudioBackend()) {
+    const { projectId: documentId, tool } = studioDocumentKey(id);
+    const document = await getProjectClient().getDocument<StudioSnapshot>(documentId, tool);
+    if (document === null || !isStudioSnapshot(document.data)) return null;
+    return { snapshot: clone(document.data), updatedAt: document.updatedAt };
+  }
+  const { state } = await loadStudioStore(id);
+  if (state === null || !isStudioSnapshot(state)) return null;
+  return { snapshot: clone(state), updatedAt: new Date().toISOString() };
 }
 
 async function writeProject(projectId: string, snapshot: StudioSnapshot): Promise<StoredProject> {
   const copy = clone(snapshot);
   if (studioBackendFor(projectId) === "legacy") return writeStoredProject(projectId, copy);
   await ensureStudioDocument(projectId);
-  const { projectId: documentId, tool } = studioDocumentKey(projectId);
-  const document = await getProjectClient().saveDocument(documentId, tool, copy);
-  return { snapshot: copy, updatedAt: document.updatedAt };
+  if (!hasNativeStudioBackend()) {
+    const { projectId: documentId, tool } = studioDocumentKey(projectId);
+    const document = await getProjectClient().saveDocument(documentId, tool, copy);
+    return { snapshot: copy, updatedAt: document.updatedAt };
+  }
+  // Append-only: the Go store ignores events whose seq is already present and
+  // updates the materialized state in the same transaction.
+  await appendStudioEvents(projectId, copy.events, copy);
+  return { snapshot: copy, updatedAt: new Date().toISOString() };
+}
+
+async function replaceProject(projectId: string, snapshot: StudioSnapshot): Promise<StoredProject> {
+  const copy = clone(snapshot);
+  if (studioBackendFor(projectId) === "legacy") return writeStoredProject(projectId, copy);
+  if (!hasNativeStudioBackend()) {
+    const { projectId: documentId, tool } = studioDocumentKey(projectId);
+    const document = await getProjectClient().saveDocument(documentId, tool, copy);
+    return { snapshot: copy, updatedAt: document.updatedAt };
+  }
+  const lastSeq = copy.events.reduce((max, event) => Math.max(max, event.seq), 0);
+  await replaceStudioState(projectId, copy, lastSeq);
+  return { snapshot: copy, updatedAt: new Date().toISOString() };
 }
 
 async function deleteProject(projectId: string): Promise<void> {
@@ -1084,7 +1123,7 @@ async function restoreSnapshot(
   snapshot.board = restore.board;
   snapshot.nodes = clone(restore.nodes);
   snapshot.events = snapshot.events.filter((event) => event.seq <= seq);
-  await writeProject(projectId, snapshot);
+  await replaceProject(projectId, snapshot);
   return clone(snapshot);
 }
 
@@ -1107,7 +1146,7 @@ export const undoEvent: Fn<ProjectRef, StudioSnapshot> = async ({ data }) => {
       const name = snapshot.board.name;
       const next = emptySnapshot(name);
       next.assets = snapshot.assets;
-      await writeProject(id, next);
+      await replaceProject(id, next);
       return clone(next);
     }
 
@@ -1140,7 +1179,7 @@ export const undoEvent: Fn<ProjectRef, StudioSnapshot> = async ({ data }) => {
     snapshot.board = after?.board ?? snapshot.board;
     snapshot.nodes = source.filter((node) => !drop.has(node.id));
     snapshot.events = snapshot.events.filter((event) => event.id !== last.id);
-    await writeProject(id, snapshot);
+    await replaceProject(id, snapshot);
     return clone(snapshot);
   });
 };

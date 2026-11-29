@@ -17,7 +17,15 @@ export interface ProjectSummary {
   updatedAt: string;
   lastOpenedAt?: string;
   path?: string;
+  missing?: boolean;
   counts: { assets: number; tools: number };
+}
+
+export interface ProjectDiscovery {
+  exists: boolean;
+  registered: boolean;
+  name: string;
+  project?: ProjectSummary;
 }
 
 export interface ProjectManifest {
@@ -27,6 +35,7 @@ export interface ProjectManifest {
   updatedAt: string;
   schemaVersion: number;
   settings: { defaultOutDir: string; theme?: "light" | "dark" };
+  databases?: Record<string, string>;
 }
 
 export interface ModuleRecord<T = unknown> {

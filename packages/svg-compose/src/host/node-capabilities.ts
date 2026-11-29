@@ -1,3 +1,4 @@
+import { pickWebFiles } from "./file-picker";
 import type { SvgComposeCapabilities } from "../lib/capabilities";
 import {
   isWorkspaceDocument,
@@ -54,5 +55,8 @@ export const nodeCapabilities: SvgComposeCapabilities = {
         );
       }
     },
+  },
+  files: {
+    pickSvgFiles: () => pickWebFiles({ accept: "svg" }),
   },
 };

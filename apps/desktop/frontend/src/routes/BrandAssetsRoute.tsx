@@ -23,7 +23,8 @@ import { PackageIcon } from "../components/PackageIcon";
 import { ToolHeader, ToolHeaderButton } from "../components/ToolHeader";
 import { Checkbox } from "../components/ui/checkbox";
 import { Select } from "../components/ui/select";
-import { selectWebImage } from "../lib/asset-input";
+import { selectProjectImage, selectWebImage } from "../lib/asset-input";
+import { getExportApp } from "../lib/exports";
 import { getProjectClient } from "../lib/projects/client";
 import { mergeDocumentDefaults, useProject, useProjectDocument } from "../lib/projects/context";
 import type { AssetId } from "../lib/projects/types";
@@ -34,6 +35,7 @@ import {
   type AssetJobResult,
   type BrandGenerateRequest,
 } from "../lib/asset-generation";
+import { notifySaved } from "../lib/toast";
 import "./../modules/brand-assets/brand-assets.css";
 
 function previewMime(extension: string | undefined): string {
@@ -372,6 +374,19 @@ export function BrandAssetsRoute() {
     }
   }, [projectId]);
 
+  const pickFromFolder = useCallback(async () => {
+    setError("");
+    try {
+      const selection = await selectProjectImage(projectId, "icon");
+      if (!selection) return;
+      setIcon(selection.input);
+      setSourcePreview(selection.preview);
+      setSourceAssetId(selection.assetId);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Could not import that image.");
+    }
+  }, [projectId]);
+
   const generate = useCallback(async () => {
     const app = getAssetApp();
     if (!app || !icon) return;
@@ -454,12 +469,23 @@ export function BrandAssetsRoute() {
     async (artifactName: string) => {
       if (!result) return;
       try {
+        const exporter = getExportApp();
+        if (exporter?.SaveAssetArtifactToProject) {
+          const path = await exporter.SaveAssetArtifactToProject(
+            result.jobId,
+            projectId,
+            "brand",
+            artifactName,
+          );
+          notifySaved(path, "Asset saved");
+          return;
+        }
         await getAssetApp()?.SaveAssetArtifact(result.jobId, artifactName);
       } catch (cause) {
         setError(cause instanceof Error ? cause.message : "Could not save the asset.");
       }
     },
-    [result],
+    [projectId, result],
   );
 
   const copyConfig = useCallback(async () => {
@@ -595,6 +621,14 @@ export function BrandAssetsRoute() {
               <button type="button" data-tour="choose-source" onClick={() => void chooseIcon()}>
                 {icon ? <Check size={14} /> : <FolderOpen size={14} />}
                 {icon ? "Change" : "Choose"}
+              </button>
+              <button
+                type="button"
+                onClick={() => void pickFromFolder()}
+                title="Choose from a folder"
+              >
+                <FolderOpen size={14} />
+                Folder
               </button>
             </div>
             {sourcePreview ? (
@@ -898,6 +932,17 @@ export function BrandAssetsRoute() {
   async function saveAll() {
     if (!result) return;
     try {
+      const exporter = getExportApp();
+      if (exporter?.SaveAssetSetToProject) {
+        const path = await exporter.SaveAssetSetToProject(
+          result.jobId,
+          projectId,
+          "brand",
+          "brand-assets.zip",
+        );
+        notifySaved(path, "Brand assets saved");
+        return;
+      }
       await getAssetApp()?.SaveAssetSet(result.jobId, "brand-assets.zip");
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Could not save the brand set.");

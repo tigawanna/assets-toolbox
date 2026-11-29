@@ -60,6 +60,10 @@ export function serializeDocument(
   );
 }
 
+/** Base64 data URL for a text document, used by hosts that persist exports. */
+export const textDataUrl = (mime: string, text: string): string =>
+  `data:${mime};base64,${btoa(unescape(encodeURIComponent(text)))}`;
+
 export const downloadText = (filename: string, text: string, mime: string) => {
   const url = URL.createObjectURL(new Blob([text], { type: mime }));
   const link = document.createElement("a");

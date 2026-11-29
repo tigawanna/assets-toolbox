@@ -1,13 +1,32 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import { useNavigate } from "@tanstack/react-router";
-import { Copy, Eclipse, Moon, Plus, Search, Sun, Trash2, X } from "lucide-react";
+import {
+  Copy,
+  Eclipse,
+  Ellipsis,
+  FolderOpen,
+  Moon,
+  Plus,
+  Search,
+  SlidersHorizontal,
+  Sun,
+  Trash2,
+  X,
+} from "lucide-react";
 
 import { agentProjectPrompt } from "../components/ProjectIdChip";
+import { onAssetsChanged } from "../lib/desktop";
 import { copyText } from "../lib/dev-error-report";
 import { clearComposeWorkspaceBackup } from "../lib/svg-compose-capabilities";
-import { getActiveProjectId, getProjectClient, setActiveProjectId } from "../lib/projects/client";
+import {
+  getActiveProjectId,
+  getProjectClient,
+  hasNativeBackend,
+  setActiveProjectId,
+} from "../lib/projects/client";
+import { ChooseProjectDirectory, OpenProjectFolder } from "../lib/wailsjs/go/main/App";
 import { THEME_LABELS, nextTheme, toggleTheme, useTheme } from "../lib/theme";
-import type { ProjectSummary } from "../lib/projects/types";
+import type { ProjectId, ProjectSummary } from "../lib/projects/types";
 import "./projects.css";
 
 const THEME_ICONS = { light: Sun, dark: Moon, black: Eclipse };
@@ -23,7 +42,28 @@ export function ProjectHome() {
   const [name, setName] = useState("");
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
+  const [opening, setOpening] = useState(false);
+  const [choosingFolder, setChoosingFolder] = useState(false);
+  const [newProjectFolder, setNewProjectFolder] = useState<string | null>(null);
+  const [menuId, setMenuId] = useState<ProjectId | null>(null);
   const activeId = getActiveProjectId();
+
+  useEffect(() => {
+    if (!menuId) return;
+    function onPointerDown(event: PointerEvent) {
+      if ((event.target as HTMLElement).closest("[data-project-menu]")) return;
+      setMenuId(null);
+    }
+    function onKeyDown(event: KeyboardEvent) {
+      if (event.key === "Escape") setMenuId(null);
+    }
+    document.addEventListener("pointerdown", onPointerDown);
+    document.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.removeEventListener("pointerdown", onPointerDown);
+      document.removeEventListener("keydown", onKeyDown);
+    };
+  }, [menuId]);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -57,6 +97,8 @@ export function ProjectHome() {
     void load();
   }, [load]);
 
+  useEffect(() => onAssetsChanged(() => void load()), [load]);
+
   const visible = useMemo(() => {
     const needle = query.trim().toLowerCase();
     const list = needle
@@ -73,20 +115,149 @@ export function ProjectHome() {
     [navigate],
   );
 
+  const closeCreate = useCallback(() => {
+    setCreating(false);
+    setNewProjectFolder(null);
+    setName("");
+  }, []);
+
+  // New projects are linked to a folder before they are saved, so their data
+  // lives inside the user's own project directory from the start.
+  const startCreate = useCallback(async () => {
+    setError("");
+    if (!hasNativeBackend()) {
+      setNewProjectFolder(null);
+      setCreating(true);
+      return;
+    }
+    setChoosingFolder(true);
+    try {
+      const path = await ChooseProjectDirectory();
+      if (!path) return;
+      const info = await getProjectClient().discoverProject(path);
+      if (info.registered) {
+        setError("That folder is already linked to a project. Use “Open project folder” instead.");
+        return;
+      }
+      if (info.exists) {
+        const confirmed = window.confirm(
+          `A toolbox already exists in ${path}. Open it instead of creating a new project?`,
+        );
+        if (!confirmed) return;
+        const existing = await getProjectClient().openProjectPath(path, false);
+        setActiveProjectId(existing.id);
+        await load();
+        void navigate({ to: "/projects/$projectId", params: { projectId: existing.id } });
+        return;
+      }
+      setNewProjectFolder(path);
+      setCreating(true);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Could not choose that folder.");
+    } finally {
+      setChoosingFolder(false);
+    }
+  }, [load, navigate]);
+
   const create = useCallback(async () => {
     const trimmed = name.trim();
     if (!trimmed) return;
     try {
-      const created = await getProjectClient().createProject(trimmed);
-      setName("");
-      setCreating(false);
+      const client = getProjectClient();
+      let created: ProjectSummary;
+      if (newProjectFolder) {
+        const folderProject = await client.openProjectPath(newProjectFolder, true);
+        created = await client.renameProject(folderProject.id, trimmed);
+      } else {
+        created = await client.createProject(trimmed);
+      }
+      closeCreate();
       setActiveProjectId(created.id);
       await load();
       void navigate({ to: "/projects/$projectId", params: { projectId: created.id } });
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Could not create the project.");
     }
-  }, [load, name, navigate]);
+  }, [closeCreate, load, name, navigate, newProjectFolder]);
+
+  const openFolder = useCallback(async () => {
+    setError("");
+    setOpening(true);
+    try {
+      const client = getProjectClient();
+      const path = await ChooseProjectDirectory();
+      if (!path) return;
+      const info = await client.discoverProject(path);
+      if (!info.registered) {
+        const message = info.exists
+          ? `Open the existing toolbox in ${path}?`
+          : `No toolbox found in ${path}. Create a .assets-toolbox folder here?`;
+        if (!window.confirm(message)) return;
+      }
+      const project = await client.openProjectPath(path, !info.exists);
+      setActiveProjectId(project.id);
+      await load();
+      void navigate({ to: "/projects/$projectId", params: { projectId: project.id } });
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Could not open that folder.");
+    } finally {
+      setOpening(false);
+    }
+  }, [load, navigate]);
+
+  const relink = useCallback(
+    async (project: ProjectSummary) => {
+      setError("");
+      try {
+        const path = await ChooseProjectDirectory();
+        if (!path) return;
+        const info = await getProjectClient().discoverProject(path);
+        if (!info.exists) {
+          setError("That folder has no .assets-toolbox to relink to.");
+          return;
+        }
+        await getProjectClient().openProjectPath(path, false);
+        // The old entry only referenced a missing folder; forgetting it never
+        // deletes files.
+        await getProjectClient().deleteProject(project.id);
+        await load();
+      } catch (cause) {
+        setError(cause instanceof Error ? cause.message : "Could not relink that folder.");
+      }
+    },
+    [load],
+  );
+
+  const moveToFolder = useCallback(
+    async (project: ProjectSummary) => {
+      setError("");
+      try {
+        const path = await ChooseProjectDirectory();
+        if (!path) return;
+        const confirmed = window.confirm(
+          `Move this project's toolbox data into ${path}/.assets-toolbox? Other files in that folder are left alone.`,
+        );
+        if (!confirmed) return;
+        const moved = await getProjectClient().moveProjectToFolder(project.id, path);
+        setActiveProjectId(moved.id);
+        await load();
+        void navigate({ to: "/projects/$projectId", params: { projectId: moved.id } });
+      } catch (cause) {
+        setError(cause instanceof Error ? cause.message : "Could not move that project.");
+      }
+    },
+    [load, navigate],
+  );
+
+  const revealFolder = useCallback(async (project: ProjectSummary) => {
+    if (!project.path) return;
+    try {
+      await OpenProjectFolder(project.path);
+      setError("");
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Could not open that folder.");
+    }
+  }, []);
 
   const remove = useCallback(
     async (project: ProjectSummary) => {
@@ -107,65 +278,122 @@ export function ProjectHome() {
     if (visible.length === 0) {
       return <p className="launch-empty">No projects match “{query}”.</p>;
     }
-    return visible.map((project) => (
-      <button
-        type="button"
-        className="launch-project-row"
-        key={project.id}
-        onClick={() => open(project)}
-      >
-        <span className="launch-project-avatar" aria-hidden="true">
-          {project.name.slice(0, 1).toUpperCase()}
-        </span>
-        <span className="launch-project-copy">
-          <strong>{project.name}</strong>
-          <span>
-            {project.counts.assets} assets · {project.counts.tools} tools ·{" "}
-            {new Date(project.updatedAt).toLocaleDateString()}
+    return visible.map((project) => {
+      const items: Array<{ label: string; icon: ReactNode; action: () => void; danger?: boolean }> =
+        [];
+      if (project.path && hasNativeBackend()) {
+        items.push({
+          label: "Open folder",
+          icon: <FolderOpen size={12} aria-hidden="true" />,
+          action: () => void revealFolder(project),
+        });
+      }
+      items.push({
+        label: "Copy project ID",
+        icon: <Copy size={12} aria-hidden="true" />,
+        action: () => void copyText(agentProjectPrompt(project.id, undefined, project.path)),
+      });
+      if (project.missing) {
+        items.push({
+          label: "Relink folder",
+          icon: <FolderOpen size={12} aria-hidden="true" />,
+          action: () => void relink(project),
+        });
+      }
+      if (!project.path && hasNativeBackend()) {
+        items.push({
+          label: "Move to folder",
+          icon: <FolderOpen size={12} aria-hidden="true" />,
+          action: () => void moveToFolder(project),
+        });
+      }
+      items.push({
+        label: "Delete project",
+        icon: <Trash2 size={12} aria-hidden="true" />,
+        action: () => void remove(project),
+        danger: true,
+      });
+
+      return (
+        <div
+          role="button"
+          tabIndex={0}
+          className="launch-project-row"
+          key={project.id}
+          onClick={() => open(project)}
+          onKeyDown={(event) => {
+            if (event.key === "Enter" || event.key === " ") {
+              event.preventDefault();
+              open(project);
+            }
+          }}
+        >
+          <span className="launch-project-avatar" aria-hidden="true">
+            {project.name.slice(0, 1).toUpperCase()}
           </span>
-        </span>
-        {activeId === project.id ? <span className="launch-project-active">ACTIVE</span> : null}
-        <span
-          className="launch-project-copy-id"
-          role="button"
-          tabIndex={0}
-          aria-label={`Copy MCP agent prompt for ${project.name}`}
-          title="Copy project ID and MCP hint for an agent"
-          onClick={(event) => {
-            event.stopPropagation();
-            void copyText(agentProjectPrompt(project.id));
-          }}
-          onKeyDown={(event) => {
-            if (event.key === "Enter" || event.key === " ") {
-              event.preventDefault();
-              event.stopPropagation();
-              void copyText(agentProjectPrompt(project.id));
-            }
-          }}
-        >
-          <Copy size={13} aria-hidden="true" />
-        </span>
-        <span
-          className="launch-project-delete"
-          role="button"
-          tabIndex={0}
-          aria-label={`Delete ${project.name}`}
-          onClick={(event) => {
-            event.stopPropagation();
-            void remove(project);
-          }}
-          onKeyDown={(event) => {
-            if (event.key === "Enter" || event.key === " ") {
-              event.preventDefault();
-              event.stopPropagation();
-              void remove(project);
-            }
-          }}
-        >
-          <Trash2 size={13} aria-hidden="true" />
-        </span>
-      </button>
-    ));
+          <span className="launch-project-copy">
+            <strong>{project.name}</strong>
+            <span>
+              {project.counts.assets} assets · {project.counts.tools} tools ·{" "}
+              {new Date(project.updatedAt).toLocaleDateString()}
+            </span>
+            {project.path ? (
+              <span className="launch-project-path" title={project.path}>
+                {project.path}
+              </span>
+            ) : null}
+            {project.missing ? (
+              <span className="launch-project-missing">Folder missing</span>
+            ) : null}
+          </span>
+          {activeId === project.id ? <span className="launch-project-active">ACTIVE</span> : null}
+          <span className="launch-project-menu" data-project-menu>
+            <span
+              className="launch-project-menu-trigger"
+              role="button"
+              tabIndex={0}
+              aria-haspopup="menu"
+              aria-expanded={menuId === project.id}
+              aria-label={`Actions for ${project.name}`}
+              title="Project actions"
+              onClick={(event) => {
+                event.stopPropagation();
+                setMenuId((current) => (current === project.id ? null : project.id));
+              }}
+              onKeyDown={(event) => {
+                if (event.key === "Enter" || event.key === " ") {
+                  event.preventDefault();
+                  event.stopPropagation();
+                  setMenuId((current) => (current === project.id ? null : project.id));
+                }
+              }}
+            >
+              <Ellipsis size={14} aria-hidden="true" />
+            </span>
+            {menuId === project.id ? (
+              <div className="project-assets-actions-menu" role="menu">
+                {items.map((item) => (
+                  <button
+                    type="button"
+                    role="menuitem"
+                    key={item.label}
+                    className={item.danger ? "project-assets-actions-danger" : undefined}
+                    onClick={(event) => {
+                      event.stopPropagation();
+                      setMenuId(null);
+                      item.action();
+                    }}
+                  >
+                    {item.icon}
+                    {item.label}
+                  </button>
+                ))}
+              </div>
+            ) : null}
+          </span>
+        </div>
+      );
+    });
   }
 
   return (
@@ -188,9 +416,35 @@ export function ProjectHome() {
               onChange={(event) => setQuery(event.currentTarget.value)}
             />
           </label>
-          <button type="button" className="launch-action" onClick={() => setCreating(true)}>
+          <button
+            type="button"
+            className="launch-action"
+            disabled={choosingFolder}
+            onClick={() => void startCreate()}
+          >
             <Plus size={14} aria-hidden="true" />
-            New Project
+            {choosingFolder ? "Choose a folder…" : "New Project"}
+          </button>
+          {hasNativeBackend() ? (
+            <button
+              type="button"
+              className="launch-action"
+              disabled={opening}
+              onClick={() => void openFolder()}
+            >
+              <FolderOpen size={14} aria-hidden="true" />
+              {opening ? "Opening…" : "Open project folder"}
+            </button>
+          ) : null}
+          <button
+            type="button"
+            className="launch-action"
+            aria-label="Settings"
+            title="Appearance settings"
+            onClick={() => void navigate({ to: "/settings" })}
+          >
+            <SlidersHorizontal size={14} aria-hidden="true" />
+            <span className="launch-settings-label">Settings</span>
           </button>
           <button
             type="button"
@@ -216,7 +470,7 @@ export function ProjectHome() {
       </main>
 
       {creating ? (
-        <div className="launch-dialog-backdrop" onClick={() => setCreating(false)}>
+        <div className="launch-dialog-backdrop" onClick={closeCreate}>
           <div
             className="launch-dialog"
             role="dialog"
@@ -230,11 +484,16 @@ export function ProjectHome() {
                 type="button"
                 className="launch-icon-action"
                 aria-label="Close"
-                onClick={() => setCreating(false)}
+                onClick={closeCreate}
               >
                 <X size={15} />
               </button>
             </div>
+            {newProjectFolder ? (
+              <p className="launch-dialog-folder" title={newProjectFolder}>
+                Stored in {newProjectFolder}/.assets-toolbox
+              </p>
+            ) : null}
             <input
               autoFocus
               aria-label="Project name"
@@ -243,11 +502,11 @@ export function ProjectHome() {
               onChange={(event) => setName(event.currentTarget.value)}
               onKeyDown={(event) => {
                 if (event.key === "Enter") void create();
-                if (event.key === "Escape") setCreating(false);
+                if (event.key === "Escape") closeCreate();
               }}
             />
             <div className="launch-dialog-actions">
-              <button type="button" className="launch-action" onClick={() => setCreating(false)}>
+              <button type="button" className="launch-action" onClick={closeCreate}>
                 Cancel
               </button>
               <button

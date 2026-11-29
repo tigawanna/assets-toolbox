@@ -18,7 +18,7 @@ import { HelpToolPage } from "./pages/HelpToolPage";
 import { McpPage } from "./pages/McpPage";
 import { PackagePlaceholderPage } from "./pages/PackagePlaceholderPage";
 import { ProjectDashboard } from "./pages/ProjectDashboard";
-import { SettingsPage } from "./pages/SettingsPage";
+import { ProjectSettingsPage, SettingsPage } from "./pages/SettingsPage";
 import { ProjectHome, projectToolSlug } from "./pages/ProjectHome";
 import { ProjectToolRoutePage } from "./routes/ProjectToolRoute";
 
@@ -35,7 +35,7 @@ function NotFoundPage() {
  * Shared UI packages are rebuilt by watchers during `wails dev`. A route opened
  * mid-rebuild can import a module that is briefly missing; Vite answers that
  * request with index.html, producing "text/html is not a valid JavaScript MIME
- * type". Retry once after the rebuild has had time to finish.
+ * type". A full rebuild can outlast a single retry, so back off a few times.
  */
 function isTransientModuleError(error: unknown): boolean {
   if (!(error instanceof Error)) return false;
@@ -44,14 +44,18 @@ function isTransientModuleError(error: unknown): boolean {
   );
 }
 
+const TRANSIENT_IMPORT_RETRY_DELAYS = [400, 1200, 2400];
+
 function lazyRoute(load: Parameters<typeof lazy>[0]) {
   return lazy(async () => {
-    try {
-      return await load();
-    } catch (error) {
-      if (!isTransientModuleError(error)) throw error;
-      await new Promise<void>((resolve) => window.setTimeout(resolve, 500));
-      return load();
+    for (let attempt = 0; ; attempt += 1) {
+      try {
+        return await load();
+      } catch (error) {
+        const delay = TRANSIENT_IMPORT_RETRY_DELAYS[attempt];
+        if (delay === undefined || !isTransientModuleError(error)) throw error;
+        await new Promise<void>((resolve) => window.setTimeout(resolve, delay));
+      }
     }
   });
 }
@@ -83,6 +87,12 @@ const projectRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "projects/$projectId",
   component: ProjectDashboard,
+});
+
+const projectSettingsRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "projects/$projectId/settings",
+  component: ProjectSettingsPage,
 });
 
 const projectToolRoute = createRoute({
@@ -216,6 +226,7 @@ export const routeTree = rootRoute.addChildren([
   settingsRoute,
   mcpRoute,
   projectRoute,
+  projectSettingsRoute,
   projectToolRoute,
   svgComposeRoute,
   screenshotStudioRoute,

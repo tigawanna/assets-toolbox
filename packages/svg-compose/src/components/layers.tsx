@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 
 import type { LayerNode } from "../canvas/stage";
-import { CopyIcon, TrashIcon } from "./icons";
+import { ChevronDownIcon, ChevronUpIcon, CopyIcon, TrashIcon } from "./icons";
 
 type LayersProps = {
   nodes: LayerNode[];
@@ -10,6 +10,8 @@ type LayersProps = {
   onSelect: (id: string, additive: boolean) => void;
   onEnter: (id: string) => void;
   onToggleHidden: (id: string) => void;
+  onMoveUp: (id: string) => void;
+  onMoveDown: (id: string) => void;
   onDelete: (id: string) => void;
   onDuplicate: (id: string) => void;
 };
@@ -21,6 +23,8 @@ export function Layers({
   onSelect,
   onEnter,
   onToggleHidden,
+  onMoveUp,
+  onMoveDown,
   onDelete,
   onDuplicate,
 }: LayersProps) {
@@ -41,7 +45,7 @@ export function Layers({
   }, [menuId]);
 
   const renderNodes = (items: LayerNode[], depth: number) =>
-    items.map((node) => (
+    items.map((node, index) => (
       <li key={node.id}>
         <div
           className={`layer depth-${Math.min(depth, 5)}${
@@ -74,6 +78,30 @@ export function Layers({
             onClick={() => onToggleHidden(node.id)}
           >
             {node.hidden ? "◌" : "◉"}
+          </button>
+          <button
+            aria-label={`Move ${node.label} up`}
+            className="layer-move"
+            disabled={index === 0}
+            title={`Move ${node.label} up`}
+            onClick={(event) => {
+              event.stopPropagation();
+              onMoveUp(node.id);
+            }}
+          >
+            <ChevronUpIcon />
+          </button>
+          <button
+            aria-label={`Move ${node.label} down`}
+            className="layer-move"
+            disabled={index === items.length - 1}
+            title={`Move ${node.label} down`}
+            onClick={(event) => {
+              event.stopPropagation();
+              onMoveDown(node.id);
+            }}
+          >
+            <ChevronDownIcon />
           </button>
           <button
             aria-label={`Delete ${node.label}`}

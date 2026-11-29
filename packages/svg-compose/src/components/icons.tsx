@@ -230,6 +230,12 @@ export const ImportIcon = () => (
   </Glyph>
 );
 
+export const FolderIcon = () => (
+  <Glyph>
+    <path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" />
+  </Glyph>
+);
+
 export const ExportIcon = () => (
   <Glyph>
     <path d="M12 20V9m0 0l-4 4m4-4l4 4" />
@@ -262,5 +268,17 @@ export const ChevronLeftIcon = () => (
 export const ChevronRightIcon = () => (
   <Glyph>
     <path d="M10 6l6 6-6 6" />
+  </Glyph>
+);
+
+export const ChevronUpIcon = () => (
+  <Glyph>
+    <path d="M6 14l6-6 6 6" />
+  </Glyph>
+);
+
+export const ChevronDownIcon = () => (
+  <Glyph>
+    <path d="M6 10l6 6 6-6" />
   </Glyph>
 );

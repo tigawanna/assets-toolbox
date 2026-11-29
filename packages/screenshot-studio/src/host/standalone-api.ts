@@ -2,6 +2,8 @@ import * as fns from "@/server/fns";
 import type { StudioHostApi } from "@/ui/capabilities";
 import type { StudioSnapshot } from "@/lib/studio";
 
+import { pickWebFiles } from "./file-picker";
+
 /** TanStack Start adapter. Server functions and SSE never enter the UI graph. */
 export function createStandaloneStudioApi(): StudioHostApi {
   return {
@@ -53,6 +55,9 @@ export function createStandaloneStudioApi(): StudioHostApi {
     history: {
       undoEvent: (input) => fns.undoEvent({ data: input }),
       restoreHistory: (input) => fns.restoreHistory({ data: input }),
+    },
+    files: {
+      pickImageFiles: () => pickWebFiles({ accept: "images" }),
     },
     subscribe(projectId, onChange) {
       const source = new EventSource(`/api/live?projectId=${encodeURIComponent(projectId)}`);

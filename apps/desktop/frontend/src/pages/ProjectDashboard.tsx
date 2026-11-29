@@ -6,6 +6,7 @@ import { AssetLibrary } from "../components/AssetLibrary";
 import { PackageIcon } from "../components/PackageIcon";
 import { ProjectIdChip } from "../components/ProjectIdChip";
 import { ToolHeader, ToolHeaderButton } from "../components/ToolHeader";
+import { onAssetsChanged } from "../lib/desktop";
 import { getProjectClient } from "../lib/projects/client";
 import { ProjectProvider } from "../lib/projects/context";
 import { toolPackages } from "../lib/catalog";
@@ -19,20 +20,20 @@ export function ProjectDashboard() {
   const navigate = useNavigate();
   const [project, setProject] = useState<ProjectSummary | null>(null);
 
-  useEffect(() => {
-    let active = true;
-    void getProjectClient()
-      .listProjects()
-      .then((projects) => {
-        if (active) setProject(projects.find((item) => item.id === projectId) ?? null);
-      })
-      .catch(() => {
-        if (active) setProject(null);
-      });
-    return () => {
-      active = false;
-    };
+  const load = useCallback(async () => {
+    try {
+      const projects = await getProjectClient().listProjects();
+      setProject(projects.find((item) => item.id === projectId) ?? null);
+    } catch {
+      setProject(null);
+    }
   }, [projectId]);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  useEffect(() => onAssetsChanged(() => void load()), [load]);
 
   const openTool = useCallback(
     (toolId: string) => {
@@ -61,7 +62,9 @@ export function ProjectDashboard() {
                 <ArrowLeft size={13} />
                 Projects
               </ToolHeaderButton>
-              {isProjectId(projectId) ? <ProjectIdChip projectId={projectId} /> : null}
+              {isProjectId(projectId) ? (
+                <ProjectIdChip projectId={projectId} projectPath={project?.path} />
+              ) : null}
             </>
           }
         />

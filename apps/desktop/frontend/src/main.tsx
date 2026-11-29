@@ -9,8 +9,21 @@ import "./app.css";
 import "./shell.css";
 import "./cards.css";
 import "./pages.css";
+import { ToastViewport } from "./components/ToastViewport";
+import { reloadCustomThemesFromStorage } from "./lib/custom-themes";
 import { DesktopFlushProvider } from "./lib/flush";
+import { applyGlobalSettings, loadGlobalSettings } from "./lib/settings";
+import { reloadAppearanceFromStorage } from "./lib/theme";
 import { router } from "./router";
+
+// The JSON settings file is the source of truth after the first run. Replay
+// it into the localStorage mirror before the app starts using preferences.
+void loadGlobalSettings().then((values) => {
+  if (!values) return;
+  const applied = applyGlobalSettings(values);
+  if (applied.appearance) reloadAppearanceFromStorage();
+  if (applied.customThemes) reloadCustomThemesFromStorage();
+});
 
 // WebKit navigates away from the app when a file is dropped on the page. Block
 // that default everywhere; tool-specific dropzones still receive their events.
@@ -28,6 +41,7 @@ createRoot(document.getElementById("root")!).render(
   <StrictMode>
     <DesktopFlushProvider>
       <RouterProvider router={router} />
+      <ToastViewport />
     </DesktopFlushProvider>
   </StrictMode>,
 );

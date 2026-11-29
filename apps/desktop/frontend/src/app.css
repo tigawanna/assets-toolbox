@@ -18,6 +18,10 @@
   /* Derived so a custom --accent recolours every shell and embedded tool token. */
   --accent-bright: color-mix(in srgb, var(--accent) 78%, white);
   --focus: color-mix(in srgb, var(--accent) 18%, transparent);
+  /* Primary button fill is independent of accent; theme.ts overrides these on <html>. */
+  --primary-bg: #b65e37;
+  --on-primary-bg: #000000;
+  --primary-bg-hover-brightness: 0.92;
   --radius-sm: 8px;
   --radius-md: 11px;
   --radius-lg: 16px;
@@ -61,6 +65,9 @@
   --accent: #dd8558;
   --accent-bright: color-mix(in srgb, var(--accent) 72%, white);
   --focus: color-mix(in srgb, var(--accent) 20%, transparent);
+  --primary-bg: #dd8558;
+  --on-primary-bg: #000000;
+  --primary-bg-hover-brightness: 0.92;
   color-scheme: dark;
 }
 
@@ -84,6 +91,9 @@
   --accent: #dd8558;
   --accent-bright: color-mix(in srgb, var(--accent) 72%, white);
   --focus: color-mix(in srgb, var(--accent) 20%, transparent);
+  --primary-bg: #dd8558;
+  --on-primary-bg: #000000;
+  --primary-bg-hover-brightness: 0.92;
   color-scheme: dark;
 }
 

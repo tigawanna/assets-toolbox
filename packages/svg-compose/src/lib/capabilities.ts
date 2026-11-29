@@ -28,4 +28,13 @@ export type SvgComposeCapabilities = {
     subscribeToFlush?(callback: (requestId?: unknown) => void): (() => void) | undefined;
     acknowledgeFlush?(succeeded: boolean, requestId?: unknown): void;
   };
+  /** Hosts that persist exports themselves (e.g. the desktop app) can replace browser downloads. */
+  export?: {
+    /** A null result means the host cannot persist exports; use a browser download. */
+    save(name: string, dataURL: string, projectId?: string): Promise<string | null>;
+  };
+  /** Optional in-app browser for SVGs in the project folder or standard picture folders. */
+  files?: {
+    pickSvgFiles?(): Promise<File[] | null>;
+  };
 };

@@ -1,82 +1,104 @@
+import { hasNativeBackend } from "../projects/client";
+import { deleteLegacyTemplate, readLegacyTemplates, writeLegacyTemplate } from "./legacy-client";
 import type { TemplateInput, TemplateRecord, TemplateTool } from "./types";
 
-const DB_NAME = "assets-toolbox-templates";
-const DB_VERSION = 1;
-const STORE = "templates";
+// Global templates now live in <user config>/assets-toolbox/templates/index.json.
+// The exported API is unchanged so editors, Studio and MCP share one store.
 
-function openDatabase(): Promise<IDBDatabase> {
-  return new Promise((resolve, reject) => {
-    const request = indexedDB.open(DB_NAME, DB_VERSION);
-    request.onupgradeneeded = () => {
-      if (!request.result.objectStoreNames.contains(STORE)) {
-        request.result.createObjectStore(STORE, { keyPath: "id" });
+const API = "/api/templates";
+const MIGRATED_KEY = "assets-toolbox-templates-migrated";
+
+async function request<T>(path: string, init?: RequestInit): Promise<T> {
+  const headers = new Headers(init?.headers);
+  headers.set("Content-Type", "application/json");
+  const response = await fetch(path, { ...init, headers });
+  const body = await response.text();
+  if (!response.ok) {
+    let message = `Templates API error (${response.status})`;
+    try {
+      const parsed = JSON.parse(body) as { error?: string };
+      if (parsed.error) message = parsed.error;
+    } catch {
+      // Keep the status-based message.
+    }
+    throw new Error(message);
+  }
+  return body ? (JSON.parse(body) as T) : ({} as T);
+}
+
+let migration: Promise<void> | null = null;
+
+/** Copy templates from the old IndexedDB store once, then mark it migrated. */
+async function ensureMigrated(): Promise<void> {
+  if (!hasNativeBackend() || typeof indexedDB === "undefined") return;
+  try {
+    if (localStorage.getItem(MIGRATED_KEY) === "1") return;
+  } catch {
+    return;
+  }
+  if (!migration) {
+    migration = (async () => {
+      const legacy = await readLegacyTemplates();
+      for (const record of legacy) {
+        await request(API, {
+          method: "POST",
+          body: JSON.stringify({
+            tool: record.tool,
+            name: record.name,
+            description: record.description,
+            data: record.data,
+          }),
+        });
       }
-    };
-    request.onsuccess = () => resolve(request.result);
-    request.onerror = () => reject(request.error ?? new Error("Could not open template storage."));
-  });
-}
-
-function done(transaction: IDBTransaction): Promise<void> {
-  return new Promise((resolve, reject) => {
-    transaction.oncomplete = () => resolve();
-    transaction.onerror = () =>
-      reject(transaction.error ?? new Error("Template transaction failed."));
-    transaction.onabort = () =>
-      reject(transaction.error ?? new Error("Template transaction aborted."));
-  });
-}
-
-function resultOf<T>(request: IDBRequest<T>): Promise<T> {
-  return new Promise((resolve, reject) => {
-    request.onsuccess = () => resolve(request.result);
-    request.onerror = () => reject(request.error ?? new Error("Template request failed."));
-  });
-}
-
-function randomHex(bytes: number): string {
-  const values = new Uint8Array(bytes);
-  crypto.getRandomValues(values);
-  return [...values].map((value) => value.toString(16).padStart(2, "0")).join("");
+      try {
+        localStorage.setItem(MIGRATED_KEY, "1");
+      } catch {
+        // Retry the migration next launch if storage is unavailable.
+      }
+    })().catch(() => {
+      migration = null;
+    });
+  }
+  await migration;
 }
 
 /** Global templates are shared by every project inside an app install. */
 export async function listTemplates<T = unknown>(
   tool: TemplateTool,
 ): Promise<Array<TemplateRecord<T>>> {
-  const db = await openDatabase();
-  const transaction = db.transaction(STORE, "readonly");
-  const all = await resultOf(
-    transaction.objectStore(STORE).getAll() as IDBRequest<Array<TemplateRecord<T>>>,
+  if (!hasNativeBackend()) {
+    const legacy = await readLegacyTemplates();
+    return legacy.filter((template) => template.tool === tool) as Array<TemplateRecord<T>>;
+  }
+  await ensureMigrated();
+  const { templates } = await request<{ templates: Array<TemplateRecord<T>> }>(
+    `${API}?tool=${encodeURIComponent(tool)}`,
   );
-  await done(transaction);
-  db.close();
-  return all.filter((template) => template.tool === tool);
+  return templates ?? [];
 }
 
 export async function saveTemplate<T = unknown>(
   input: TemplateInput<T>,
 ): Promise<TemplateRecord<T>> {
-  const record: TemplateRecord<T> = {
-    id: `t_${randomHex(6)}`,
-    tool: input.tool,
-    name: input.name,
-    description: input.description ?? "",
-    data: input.data,
-    createdAt: new Date().toISOString(),
-  };
-  const db = await openDatabase();
-  const transaction = db.transaction(STORE, "readwrite");
-  transaction.objectStore(STORE).put(record);
-  await done(transaction);
-  db.close();
-  return record;
+  if (!hasNativeBackend()) return writeLegacyTemplate(input);
+  await ensureMigrated();
+  const { template } = await request<{ template: TemplateRecord<T> }>(API, {
+    method: "POST",
+    body: JSON.stringify({
+      tool: input.tool,
+      name: input.name,
+      description: input.description ?? "",
+      data: input.data,
+    }),
+  });
+  return template;
 }
 
 export async function deleteTemplate(id: string): Promise<void> {
-  const db = await openDatabase();
-  const transaction = db.transaction(STORE, "readwrite");
-  transaction.objectStore(STORE).delete(id);
-  await done(transaction);
-  db.close();
+  if (!hasNativeBackend()) {
+    await deleteLegacyTemplate(id);
+    return;
+  }
+  await ensureMigrated();
+  await request(`${API}/${encodeURIComponent(id)}`, { method: "DELETE" });
 }

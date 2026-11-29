@@ -619,6 +619,48 @@
   color: var(--accent);
 }
 
+.settings-rename-input {
+  min-width: 0;
+  height: 34px;
+  flex: 1;
+  margin: 6px 0 6px 12px;
+  padding: 0 9px;
+  border: 1px solid var(--accent);
+  border-radius: 7px;
+  background: var(--canvas);
+  color: var(--text);
+  font: inherit;
+  font-size: calc(12px * var(--text-scale, 1));
+  outline: none;
+}
+
+.settings-rename-input:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.settings-saved-rename-button {
+  display: grid;
+  width: 32px;
+  flex: 0 0 32px;
+  place-items: center;
+  border: 0;
+  border-left: 1px solid var(--line);
+  background: transparent;
+  color: var(--text-subtle);
+  cursor: pointer;
+}
+
+.settings-saved-rename-button:hover {
+  background: color-mix(in srgb, var(--text) 8%, transparent);
+  color: var(--text);
+}
+
+.settings-saved-rename-button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
 .settings-saved-delete {
   display: grid;
   width: 32px;
@@ -726,10 +768,10 @@
   justify-content: center;
   gap: 6px;
   padding: 8px 12px;
-  border: 1px solid var(--accent);
+  border: 1px solid var(--primary-bg);
   border-radius: 7px;
-  background: var(--accent);
-  color: var(--on-ink);
+  background: var(--primary-bg);
+  color: var(--on-primary-bg);
   cursor: pointer;
   font-size: calc(11px * var(--text-scale, 1));
   font-weight: 650;
@@ -737,7 +779,7 @@
 }
 
 .settings-save-button:hover:not(:disabled) {
-  filter: brightness(1.08);
+  filter: brightness(var(--primary-bg-hover-brightness));
 }
 
 .settings-save-button:disabled {
@@ -746,17 +788,43 @@
 }
 
 .settings-update-button {
+  display: inline-flex;
   align-self: flex-start;
-  padding: 0;
-  border: 0;
-  background: transparent;
-  color: var(--accent);
+  align-items: center;
+  gap: 6px;
+  padding: 7px 11px;
+  border: 1px solid var(--primary-bg);
+  border-radius: 7px;
+  background: var(--primary-bg);
+  color: var(--on-primary-bg);
   cursor: pointer;
-  font-size: calc(10px * var(--text-scale, 1));
+  font-size: calc(11px * var(--text-scale, 1));
+  font-weight: 650;
 }
 
-.settings-update-button:hover {
-  text-decoration: underline;
+.settings-update-button:hover:not(:disabled) {
+  filter: brightness(var(--primary-bg-hover-brightness));
+}
+
+.settings-update-button:disabled {
+  border-color: var(--line);
+  background: var(--surface-muted);
+  color: var(--text-subtle);
+  cursor: default;
+  font-weight: 500;
+}
+
+.settings-update-button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.settings-dirty-hint {
+  flex-basis: 100%;
+  margin: 0;
+  color: var(--text-subtle);
+  font-size: calc(10px * var(--text-scale, 1));
+  line-height: 1.5;
 }
 
 @media (max-width: 860px) {

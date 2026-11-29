@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/base64"
@@ -9,6 +10,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -24,6 +26,10 @@ const (
 	maxProjectsJSONBody   = 1 << 20                              // 1 MiB
 	maxProjectsAssetBytes = 16 << 20                             // 16 MiB decoded asset
 	maxProjectsAssetBody  = (maxProjectsAssetBytes/3+1)*4 + 4096 // base64 upload allowance
+
+	// toolboxDirName is the hidden directory the app creates inside a user's
+	// own project folder. It is the only place a folder-backed project writes.
+	toolboxDirName = ".assets-toolbox"
 )
 
 var (
@@ -54,6 +60,7 @@ type ProjectSummary struct {
 	UpdatedAt    string        `json:"updatedAt"`
 	LastOpenedAt string        `json:"lastOpenedAt,omitempty"`
 	Path         string        `json:"path,omitempty"`
+	Missing      bool          `json:"missing,omitempty"`
 	Counts       ProjectCounts `json:"counts"`
 }
 
@@ -70,6 +77,9 @@ type ProjectManifest struct {
 	UpdatedAt     string          `json:"updatedAt"`
 	SchemaVersion int             `json:"schemaVersion"`
 	Settings      ProjectSettings `json:"settings"`
+	// Databases maps a tool slug to its SQLite file relative to the toolbox.
+	// It lets the npx tools discover and open the same database by path.
+	Databases map[string]string `json:"databases,omitempty"`
 }
 
 type ProjectSettings struct {
@@ -160,6 +170,55 @@ type projectsStore struct {
 	root string
 }
 
+// projectScope describes where one project's files actually live. A
+// folder-backed project lives in <user project dir>/.assets-toolbox; a legacy
+// project stays in the app-managed <config>/assets-toolbox/projects/<id>.
+// Absolute paths are never written inside the toolbox itself, so a git clone
+// of a project stays portable.
+type projectScope struct {
+	Root         string
+	FolderBacked bool
+}
+
+func (scope projectScope) manifestPath() string {
+	return filepath.Join(scope.Root, "project.json")
+}
+
+func (scope projectScope) documentsDir() string {
+	return filepath.Join(scope.Root, "documents")
+}
+
+func (scope projectScope) documentPath(tool string) string {
+	return filepath.Join(scope.documentsDir(), tool+".json")
+}
+
+func (scope projectScope) assetsDir() string {
+	return filepath.Join(scope.Root, "assets")
+}
+
+func (scope projectScope) assetsIndexPath() string {
+	return filepath.Join(scope.assetsDir(), "index.json")
+}
+
+func (scope projectScope) blobsDir() string {
+	return filepath.Join(scope.assetsDir(), "blobs")
+}
+
+func (scope projectScope) blobPath(hash string) string {
+	if len(hash) < 2 {
+		return ""
+	}
+	return filepath.Join(scope.blobsDir(), hash[:2], hash)
+}
+
+func projectsFileMode(scope projectScope) os.FileMode {
+	if scope.FolderBacked {
+		// Folder-backed files are meant to be committed/shared by git.
+		return 0o644
+	}
+	return 0o600
+}
+
 func defaultProjectsRoot() string {
 	if dataDir := os.Getenv("ASSETS_TOOLBOX_DATA"); dataDir != "" {
 		return dataDir
@@ -173,6 +232,104 @@ func defaultProjectsRoot() string {
 
 func newProjectsStore(root string) *projectsStore {
 	return &projectsStore{root: root}
+}
+
+// canonicalProjectsPath resolves a user-supplied project directory to a clean
+// absolute path. Symlinks are resolved so the same folder always maps to one
+// project registration, and only directories are accepted.
+func canonicalProjectsPath(candidate string) (string, error) {
+	if strings.TrimSpace(candidate) == "" {
+		return "", errors.New("path is required")
+	}
+	absolute, err := filepath.Abs(candidate)
+	if err != nil {
+		return "", err
+	}
+	resolved, err := filepath.EvalSymlinks(absolute)
+	if err != nil {
+		return "", err
+	}
+	info, err := os.Stat(resolved)
+	if err != nil {
+		return "", err
+	}
+	if !info.IsDir() {
+		return "", errors.New("path is not a directory")
+	}
+	return filepath.Clean(resolved), nil
+}
+
+// safeToolboxRoot returns <parent>/.assets-toolbox and refuses to follow a
+// symlink or a path that would place the toolbox outside the chosen folder.
+func safeToolboxRoot(parent string) (string, error) {
+	root := filepath.Join(parent, toolboxDirName)
+	if info, err := os.Lstat(root); err == nil {
+		if info.Mode()&os.ModeSymlink != 0 {
+			return "", errors.New("the toolbox folder must not be a symbolic link")
+		}
+		if !info.IsDir() {
+			return "", errors.New("the toolbox path is not a directory")
+		}
+	} else if !errors.Is(err, os.ErrNotExist) {
+		return "", err
+	}
+
+	cleanParent, err := filepath.EvalSymlinks(parent)
+	if err != nil {
+		return "", err
+	}
+	resolved, err := filepath.EvalSymlinks(root)
+	if err != nil {
+		if !errors.Is(err, os.ErrNotExist) {
+			return "", err
+		}
+		resolved = root
+	}
+	relative, err := filepath.Rel(cleanParent, resolved)
+	if err != nil || relative == ".." || strings.HasPrefix(relative, ".."+string(filepath.Separator)) {
+		return "", errors.New("the toolbox folder must be inside the project folder")
+	}
+	return root, nil
+}
+
+// scopeLocked resolves a project id to its on-disk location. It must be called
+// with s.mu held.
+func (s *projectsStore) scopeLocked(projectID string) (projectScope, error) {
+	if !validProjectID(projectID) {
+		return projectScope{}, errProjectNotFound
+	}
+	if s.root == "" {
+		return projectScope{}, errProjectsUnavailable
+	}
+	index, err := s.loadIndexLocked()
+	if err != nil {
+		return projectScope{}, err
+	}
+	for _, summary := range index.Projects {
+		if summary.ID != projectID || summary.Path == "" {
+			continue
+		}
+		parent, err := canonicalProjectsPath(summary.Path)
+		if err != nil {
+			return projectScope{}, err
+		}
+		root, err := safeToolboxRoot(parent)
+		if err != nil {
+			return projectScope{}, err
+		}
+		return projectScope{Root: root, FolderBacked: true}, nil
+	}
+	return projectScope{Root: filepath.Join(s.root, "projects", projectID)}, nil
+}
+
+// scopePath is the non-failing variant used by the existing id-based helpers.
+// If a folder-backed project's directory is missing or invalid, writes fall
+// back to the app-managed location instead of escaping the chosen folder.
+func (s *projectsStore) scopePath(projectID string) projectScope {
+	if scope, err := s.scopeLocked(projectID); err == nil {
+		return scope
+	}
+	return projectScope{Root: filepath.Join(s.root, "projects", projectID)}
 }
 
 func newProjectsHandler(store *projectsStore) http.Handler {
@@ -274,32 +431,24 @@ func (s *projectsStore) indexPath() string {
 	return filepath.Join(s.root, "projects.json")
 }
 
-func (s *projectsStore) projectDir(projectID string) string {
-	return filepath.Join(s.root, "projects", projectID)
-}
-
 func (s *projectsStore) manifestPath(projectID string) string {
-	return filepath.Join(s.projectDir(projectID), "project.json")
+	return s.scopePath(projectID).manifestPath()
 }
 
 func (s *projectsStore) documentsDir(projectID string) string {
-	return filepath.Join(s.projectDir(projectID), "documents")
+	return s.scopePath(projectID).documentsDir()
 }
 
 func (s *projectsStore) documentPath(projectID, tool string) string {
-	return filepath.Join(s.documentsDir(projectID), tool+".json")
-}
-
-func (s *projectsStore) assetsDir(projectID string) string {
-	return filepath.Join(s.projectDir(projectID), "assets")
+	return s.scopePath(projectID).documentPath(tool)
 }
 
 func (s *projectsStore) assetsIndexPath(projectID string) string {
-	return filepath.Join(s.assetsDir(projectID), "index.json")
+	return s.scopePath(projectID).assetsIndexPath()
 }
 
 func (s *projectsStore) blobPath(projectID, hash string) string {
-	return filepath.Join(s.assetsDir(projectID), "blobs", hash[:2], hash)
+	return s.scopePath(projectID).blobPath(hash)
 }
 
 func projectsStamp() string {
@@ -307,6 +456,10 @@ func projectsStamp() string {
 }
 
 func atomicProjectsWrite(path string, data []byte) error {
+	return atomicProjectsWriteMode(path, data, 0o600)
+}
+
+func atomicProjectsWriteMode(path string, data []byte, mode os.FileMode) error {
 	directory := filepath.Dir(path)
 	if err := os.MkdirAll(directory, 0o755); err != nil {
 		return err
@@ -318,7 +471,7 @@ func atomicProjectsWrite(path string, data []byte) error {
 	temporaryPath := temporary.Name()
 	defer os.Remove(temporaryPath)
 
-	if err := temporary.Chmod(0o600); err != nil {
+	if err := temporary.Chmod(mode); err != nil {
 		_ = temporary.Close()
 		return err
 	}
@@ -344,12 +497,16 @@ func atomicProjectsWrite(path string, data []byte) error {
 }
 
 func atomicProjectsWriteJSON(path string, value any) error {
+	return atomicProjectsWriteJSONMode(path, value, 0o600)
+}
+
+func atomicProjectsWriteJSONMode(path string, value any, mode os.FileMode) error {
 	data, err := json.Marshal(value)
 	if err != nil {
 		return err
 	}
 	data = append(data, '\n')
-	return atomicProjectsWrite(path, data)
+	return atomicProjectsWriteMode(path, data, mode)
 }
 
 func randomProjectsID(prefix string, byteLength int) (string, error) {
@@ -393,11 +550,8 @@ func (s *projectsStore) saveIndexLocked(index ProjectIndex) error {
 	return atomicProjectsWriteJSON(s.indexPath(), index)
 }
 
-func (s *projectsStore) loadManifestLocked(projectID string) (*ProjectManifest, error) {
-	if !validProjectID(projectID) {
-		return nil, errProjectNotFound
-	}
-	data, err := os.ReadFile(s.manifestPath(projectID))
+func (s *projectsStore) loadManifestInScope(scope projectScope) (*ProjectManifest, error) {
+	data, err := os.ReadFile(scope.manifestPath())
 	if errors.Is(err, os.ErrNotExist) {
 		return nil, nil
 	}
@@ -411,12 +565,12 @@ func (s *projectsStore) loadManifestLocked(projectID string) (*ProjectManifest, 
 	return &manifest, nil
 }
 
-func (s *projectsStore) saveManifestLocked(manifest ProjectManifest) error {
-	return atomicProjectsWriteJSON(s.manifestPath(manifest.ID), manifest)
+func (s *projectsStore) saveManifestInScope(scope projectScope, manifest ProjectManifest) error {
+	return atomicProjectsWriteJSONMode(scope.manifestPath(), manifest, projectsFileMode(scope))
 }
 
-func (s *projectsStore) loadAssetIndexLocked(projectID string) (AssetIndex, error) {
-	data, err := os.ReadFile(s.assetsIndexPath(projectID))
+func (s *projectsStore) loadAssetIndexInScope(scope projectScope) (AssetIndex, error) {
+	data, err := os.ReadFile(scope.assetsIndexPath())
 	if errors.Is(err, os.ErrNotExist) {
 		return AssetIndex{Assets: []AssetRecord{}, Links: []json.RawMessage{}}, nil
 	}
@@ -436,18 +590,18 @@ func (s *projectsStore) loadAssetIndexLocked(projectID string) (AssetIndex, erro
 	return index, nil
 }
 
-func (s *projectsStore) saveAssetIndexLocked(projectID string, index AssetIndex) error {
+func (s *projectsStore) saveAssetIndexInScope(scope projectScope, index AssetIndex) error {
 	if index.Assets == nil {
 		index.Assets = []AssetRecord{}
 	}
 	if index.Links == nil {
 		index.Links = []json.RawMessage{}
 	}
-	return atomicProjectsWriteJSON(s.assetsIndexPath(projectID), index)
+	return atomicProjectsWriteJSONMode(scope.assetsIndexPath(), index, projectsFileMode(scope))
 }
 
-func (s *projectsStore) loadDocumentLocked(projectID, tool string) (*ModuleRecord, error) {
-	data, err := os.ReadFile(s.documentPath(projectID, tool))
+func (s *projectsStore) loadDocumentInScope(scope projectScope, tool string) (*ModuleRecord, error) {
+	data, err := os.ReadFile(scope.documentPath(tool))
 	if errors.Is(err, os.ErrNotExist) {
 		return nil, nil
 	}
@@ -461,8 +615,8 @@ func (s *projectsStore) loadDocumentLocked(projectID, tool string) (*ModuleRecor
 	return &record, nil
 }
 
-func (s *projectsStore) countToolsLocked(projectID string) (int, error) {
-	entries, err := os.ReadDir(s.documentsDir(projectID))
+func (s *projectsStore) countToolsInScope(scope projectScope) (int, error) {
+	entries, err := os.ReadDir(scope.documentsDir())
 	if errors.Is(err, os.ErrNotExist) {
 		return 0, nil
 	}
@@ -481,12 +635,12 @@ func (s *projectsStore) countToolsLocked(projectID string) (int, error) {
 	return count, nil
 }
 
-func (s *projectsStore) summarizeLocked(manifest ProjectManifest) (ProjectSummary, error) {
-	assets, err := s.loadAssetIndexLocked(manifest.ID)
+func (s *projectsStore) summarizeInScope(scope projectScope, manifest ProjectManifest) (ProjectSummary, error) {
+	assets, err := s.loadAssetIndexInScope(scope)
 	if err != nil {
 		return ProjectSummary{}, err
 	}
-	tools, err := s.countToolsLocked(manifest.ID)
+	tools, err := s.countToolsInScope(scope)
 	if err != nil {
 		return ProjectSummary{}, err
 	}
@@ -507,6 +661,43 @@ func (s *projectsStore) summarizeLocked(manifest ProjectManifest) (ProjectSummar
 		}
 	}
 	return summary, nil
+}
+
+// The id-based helpers keep every existing handler working unchanged while
+// routing reads and writes through the resolved scope.
+func (s *projectsStore) loadManifestLocked(projectID string) (*ProjectManifest, error) {
+	if !validProjectID(projectID) {
+		return nil, errProjectNotFound
+	}
+	return s.loadManifestInScope(s.scopePath(projectID))
+}
+
+func (s *projectsStore) saveManifestLocked(manifest ProjectManifest) error {
+	return s.saveManifestInScope(s.scopePath(manifest.ID), manifest)
+}
+
+func (s *projectsStore) loadAssetIndexLocked(projectID string) (AssetIndex, error) {
+	return s.loadAssetIndexInScope(s.scopePath(projectID))
+}
+
+func (s *projectsStore) saveAssetIndexLocked(projectID string, index AssetIndex) error {
+	return s.saveAssetIndexInScope(s.scopePath(projectID), index)
+}
+
+func (s *projectsStore) loadDocumentLocked(projectID, tool string) (*ModuleRecord, error) {
+	return s.loadDocumentInScope(s.scopePath(projectID), tool)
+}
+
+func (s *projectsStore) countToolsLocked(projectID string) (int, error) {
+	return s.countToolsInScope(s.scopePath(projectID))
+}
+
+func (s *projectsStore) summarizeLocked(manifest ProjectManifest) (ProjectSummary, error) {
+	return s.summarizeInScope(s.scopePath(manifest.ID), manifest)
+}
+
+func (s *projectsStore) writeBlob(scope projectScope, hash string, contents []byte) error {
+	return atomicProjectsWriteMode(scope.blobPath(hash), contents, projectsFileMode(scope))
 }
 
 func (s *projectsStore) saveSummaryLocked(summary ProjectSummary) error {
@@ -633,6 +824,16 @@ func (s *projectsStore) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		writeProjectsError(w, http.StatusNotFound, "Not found")
 		return
 	}
+	if len(segments) == 1 {
+		switch segments[0] {
+		case "discover":
+			s.handleProjectsDiscover(w, r)
+			return
+		case "open-path":
+			s.handleOpenProjectPath(w, r)
+			return
+		}
+	}
 	projectID := segments[0]
 	if !validProjectID(projectID) {
 		writeProjectsError(w, http.StatusNotFound, errProjectNotFound.Error())
@@ -648,6 +849,10 @@ func (s *projectsStore) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			s.handleProjectAssets(w, r, projectID)
 		case "open":
 			s.handleProjectOpen(w, r, projectID)
+		case "studio":
+			s.handleStudioRoot(w, r, projectID)
+		case "move-to-folder":
+			s.handleMoveProjectToFolder(w, r, projectID)
 		default:
 			writeProjectsError(w, http.StatusNotFound, "Not found")
 		}
@@ -659,6 +864,17 @@ func (s *projectsStore) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 			s.handleProjectDocument(w, r, projectID, segments[2])
+		case "studio":
+			switch segments[2] {
+			case "events":
+				s.handleStudioEvents(w, r, projectID)
+			case "state":
+				s.handleStudioState(w, r, projectID)
+			case "compact":
+				s.handleStudioCompact(w, r, projectID)
+			default:
+				writeProjectsError(w, http.StatusNotFound, "Not found")
+			}
 		case "assets":
 			if segments[2] == "move" {
 				s.handleAssetMove(w, r, projectID)
@@ -724,6 +940,389 @@ func (s *projectsStore) handleProjectOpen(w http.ResponseWriter, r *http.Request
 	writeProjectsJSON(w, http.StatusOK, map[string]any{"projectID": projectID})
 }
 
+type projectDiscovery struct {
+	Exists     bool            `json:"exists"`
+	Registered bool            `json:"registered"`
+	Name       string          `json:"name"`
+	Project    *ProjectSummary `json:"project,omitempty"`
+}
+
+type openProjectPathRequest struct {
+	Path   string `json:"path"`
+	Create bool   `json:"create"`
+}
+
+func (s *projectsStore) summaryForPathLocked(path string) *ProjectSummary {
+	index, err := s.loadIndexLocked()
+	if err != nil {
+		return nil
+	}
+	for _, summary := range index.Projects {
+		if summary.Path == path {
+			found := summary
+			return &found
+		}
+	}
+	return nil
+}
+
+func (s *projectsStore) projectIDRegisteredElsewhereLocked(projectID, path string) bool {
+	index, err := s.loadIndexLocked()
+	if err != nil {
+		return false
+	}
+	for _, summary := range index.Projects {
+		if summary.ID == projectID && summary.Path != path {
+			return true
+		}
+	}
+	return false
+}
+
+func (s *projectsStore) activateProjectLocked(projectID string) error {
+	index, err := s.loadIndexLocked()
+	if err != nil {
+		return err
+	}
+	index.ActiveProjectID = projectID
+	for i := range index.Projects {
+		if index.Projects[i].ID == projectID {
+			index.Projects[i].LastOpenedAt = projectsStamp()
+		}
+	}
+	return s.saveIndexLocked(index)
+}
+
+func (s *projectsStore) nameForFolder(parent string) string {
+	if name, ok := cleanProjectsName(filepath.Base(parent)); ok {
+		return name
+	}
+	return "Project"
+}
+
+// handleProjectsDiscover is read-only: the UI uses it to decide whether to
+// open an existing toolbox, adopt an unregistered one, or create a new one.
+func (s *projectsStore) handleProjectsDiscover(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		writeProjectsMethodError(w, http.MethodPost)
+		return
+	}
+	var payload struct {
+		Path string `json:"path"`
+	}
+	if err := decodeProjectsBody(r.Body, maxProjectsJSONBody, &payload); err != nil {
+		writeProjectsError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	parent, err := canonicalProjectsPath(payload.Path)
+	if err != nil {
+		writeProjectsError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	root, err := safeToolboxRoot(parent)
+	if err != nil {
+		writeProjectsError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if registered := s.summaryForPathLocked(parent); registered != nil {
+		writeProjectsJSON(w, http.StatusOK, projectDiscovery{
+			Exists: true, Registered: true, Name: registered.Name, Project: registered,
+		})
+		return
+	}
+	manifest, err := s.loadManifestInScope(projectScope{Root: root, FolderBacked: true})
+	if err != nil {
+		writeProjectsStoreError(w, err)
+		return
+	}
+	if manifest != nil {
+		name := s.nameForFolder(parent)
+		if cleaned, ok := cleanProjectsName(manifest.Name); ok {
+			name = cleaned
+		}
+		writeProjectsJSON(w, http.StatusOK, projectDiscovery{Exists: true, Name: name})
+		return
+	}
+	writeProjectsJSON(w, http.StatusOK, projectDiscovery{Exists: false, Name: s.nameForFolder(parent)})
+}
+
+// handleOpenProjectPath registers (or creates) a toolbox at a user-chosen
+// directory and makes it the active project.
+func (s *projectsStore) handleOpenProjectPath(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		writeProjectsMethodError(w, http.MethodPost)
+		return
+	}
+	var payload openProjectPathRequest
+	if err := decodeProjectsBody(r.Body, maxProjectsJSONBody, &payload); err != nil {
+		writeProjectsError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	parent, err := canonicalProjectsPath(payload.Path)
+	if err != nil {
+		writeProjectsError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	root, err := safeToolboxRoot(parent)
+	if err != nil {
+		writeProjectsError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	scope := projectScope{Root: root, FolderBacked: true}
+
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if registered := s.summaryForPathLocked(parent); registered != nil {
+		if err := s.activateProjectLocked(registered.ID); err != nil {
+			writeProjectsStoreError(w, err)
+			return
+		}
+		writeProjectsJSON(w, http.StatusOK, map[string]any{"project": registered, "created": false})
+		return
+	}
+
+	manifest, err := s.loadManifestInScope(scope)
+	if err != nil {
+		writeProjectsStoreError(w, err)
+		return
+	}
+	created := manifest == nil
+	if created {
+		if !payload.Create {
+			writeProjectsError(w, http.StatusNotFound, "No toolbox in this folder")
+			return
+		}
+		projectID, err := randomProjectsID("p_", 6)
+		if err != nil {
+			writeProjectsStoreError(w, err)
+			return
+		}
+		stamp := projectsStamp()
+		manifest = &ProjectManifest{
+			ID: projectID, Name: s.nameForFolder(parent), CreatedAt: stamp,
+			UpdatedAt: stamp, SchemaVersion: projectsSchemaVersion,
+			Settings:  ProjectSettings{DefaultOutDir: ""},
+			Databases: map[string]string{"studio": studioDBName},
+		}
+		if err := os.MkdirAll(scope.documentsDir(), 0o755); err != nil {
+			writeProjectsStoreError(w, err)
+			return
+		}
+		if err := os.MkdirAll(scope.blobsDir(), 0o755); err != nil {
+			writeProjectsStoreError(w, err)
+			return
+		}
+		if err := s.saveManifestInScope(scope, *manifest); err != nil {
+			writeProjectsStoreError(w, err)
+			return
+		}
+		if err := s.saveAssetIndexInScope(scope, AssetIndex{}); err != nil {
+			writeProjectsStoreError(w, err)
+			return
+		}
+	} else {
+		if !validProjectID(manifest.ID) {
+			writeProjectsError(w, http.StatusBadRequest, "Invalid project manifest in this folder")
+			return
+		}
+		if s.projectIDRegisteredElsewhereLocked(manifest.ID, parent) {
+			// A clone carries the original id; give this installation its own so
+			// id-based routes stay unambiguous. This is the only manifest edit.
+			projectID, err := randomProjectsID("p_", 6)
+			if err != nil {
+				writeProjectsStoreError(w, err)
+				return
+			}
+			manifest.ID = projectID
+			if err := s.saveManifestInScope(scope, *manifest); err != nil {
+				writeProjectsStoreError(w, err)
+				return
+			}
+		}
+	}
+
+	summary, err := s.summarizeInScope(scope, *manifest)
+	if err != nil {
+		writeProjectsStoreError(w, err)
+		return
+	}
+	summary.Path = parent
+	if err := s.saveSummaryLocked(summary); err != nil {
+		writeProjectsStoreError(w, err)
+		return
+	}
+	if err := s.activateProjectLocked(summary.ID); err != nil {
+		writeProjectsStoreError(w, err)
+		return
+	}
+	writeProjectsJSON(w, http.StatusOK, map[string]any{"project": summary, "created": created})
+}
+
+func copyProjectsTree(source, target string) error {
+	return filepath.WalkDir(source, func(path string, entry fs.DirEntry, walkErr error) error {
+		if walkErr != nil {
+			return walkErr
+		}
+		relative, err := filepath.Rel(source, path)
+		if err != nil {
+			return err
+		}
+		destination := filepath.Join(target, relative)
+		if entry.IsDir() {
+			return os.MkdirAll(destination, 0o755)
+		}
+		if !entry.Type().IsRegular() {
+			return fmt.Errorf("cannot migrate special file %s", path)
+		}
+		info, err := entry.Info()
+		if err != nil {
+			return err
+		}
+		if err := os.MkdirAll(filepath.Dir(destination), 0o755); err != nil {
+			return err
+		}
+		in, err := os.Open(path)
+		if err != nil {
+			return err
+		}
+		defer in.Close()
+		out, err := os.OpenFile(destination, os.O_CREATE|os.O_EXCL|os.O_WRONLY, info.Mode().Perm())
+		if err != nil {
+			return err
+		}
+		if _, err := io.Copy(out, in); err != nil {
+			_ = out.Close()
+			return err
+		}
+		return out.Close()
+	})
+}
+
+func verifyProjectsTreeCopy(source, target string) error {
+	return filepath.WalkDir(source, func(path string, entry fs.DirEntry, walkErr error) error {
+		if walkErr != nil {
+			return walkErr
+		}
+		if entry.IsDir() {
+			return nil
+		}
+		relative, err := filepath.Rel(source, path)
+		if err != nil {
+			return err
+		}
+		original, err := os.ReadFile(path)
+		if err != nil {
+			return err
+		}
+		copied, err := os.ReadFile(filepath.Join(target, relative))
+		if err != nil {
+			return err
+		}
+		if sha256.Sum256(original) != sha256.Sum256(copied) {
+			return fmt.Errorf("verification failed for %s", relative)
+		}
+		return nil
+	})
+}
+
+// handleMoveProjectToFolder copies an app-managed project into a user-chosen
+// project directory. Copy-then-verify-then-delete keeps both copies if anything
+// fails, and only the toolbox directory is ever removed.
+func (s *projectsStore) handleMoveProjectToFolder(w http.ResponseWriter, r *http.Request, projectID string) {
+	if r.Method != http.MethodPost {
+		writeProjectsMethodError(w, http.MethodPost)
+		return
+	}
+	var payload struct {
+		Path string `json:"path"`
+	}
+	if err := decodeProjectsBody(r.Body, maxProjectsJSONBody, &payload); err != nil {
+		writeProjectsError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	parent, err := canonicalProjectsPath(payload.Path)
+	if err != nil {
+		writeProjectsError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	targetRoot, err := safeToolboxRoot(parent)
+	if err != nil {
+		writeProjectsError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	sourceScope, err := s.scopeLocked(projectID)
+	if err != nil {
+		writeProjectsStoreError(w, err)
+		return
+	}
+	if sourceScope.FolderBacked {
+		writeProjectsError(w, http.StatusBadRequest, "Project is already folder-backed")
+		return
+	}
+	if existing, err := s.loadManifestInScope(projectScope{Root: targetRoot, FolderBacked: true}); err != nil {
+		writeProjectsStoreError(w, err)
+		return
+	} else if existing != nil {
+		writeProjectsError(w, http.StatusConflict, "That folder already has a project toolbox")
+		return
+	}
+	manifest, err := s.loadManifestInScope(sourceScope)
+	if err != nil {
+		writeProjectsStoreError(w, err)
+		return
+	}
+	if manifest == nil {
+		writeProjectsError(w, http.StatusNotFound, errProjectNotFound.Error())
+		return
+	}
+	index, err := s.loadIndexLocked()
+	if err != nil {
+		writeProjectsStoreError(w, err)
+		return
+	}
+	var summary ProjectSummary
+	found := false
+	for i := range index.Projects {
+		if index.Projects[i].ID == projectID {
+			index.Projects[i].Path = parent
+			index.Projects[i].Missing = false
+			summary = index.Projects[i]
+			found = true
+			break
+		}
+	}
+	if !found {
+		writeProjectsError(w, http.StatusNotFound, errProjectNotFound.Error())
+		return
+	}
+	if err := os.MkdirAll(targetRoot, 0o755); err != nil {
+		writeProjectsStoreError(w, err)
+		return
+	}
+	if err := copyProjectsTree(sourceScope.Root, targetRoot); err != nil {
+		writeProjectsStoreError(w, err)
+		return
+	}
+	if err := verifyProjectsTreeCopy(sourceScope.Root, targetRoot); err != nil {
+		writeProjectsStoreError(w, err)
+		return
+	}
+	if err := s.saveIndexLocked(index); err != nil {
+		writeProjectsStoreError(w, err)
+		return
+	}
+	if err := os.RemoveAll(sourceScope.Root); err != nil {
+		writeProjectsError(w, http.StatusInternalServerError,
+			"Data was copied and verified, but the old copy could not be removed: "+err.Error())
+		return
+	}
+	writeProjectsJSON(w, http.StatusOK, map[string]any{"project": summary})
+}
+
 func (s *projectsStore) handleProjectsCollection(w http.ResponseWriter, r *http.Request) {
 	switch r.Method {
 	case http.MethodGet:
@@ -745,12 +1344,22 @@ func (s *projectsStore) handleProjectsCollection(w http.ResponseWriter, r *http.
 				return
 			}
 			if manifest == nil {
+				if cached.Path != "" {
+					missing := cached
+					missing.Missing = true
+					summaries = append(summaries, missing)
+				}
 				continue
 			}
 			summary, err := s.summarizeLocked(*manifest)
 			if err != nil {
 				writeProjectsStoreError(w, err)
 				return
+			}
+			if summary.Path != "" {
+				if _, err := os.Stat(summary.Path); err != nil {
+					summary.Missing = true
+				}
 			}
 			summaries = append(summaries, summary)
 		}
@@ -784,20 +1393,22 @@ func (s *projectsStore) handleProjectsCollection(w http.ResponseWriter, r *http.
 			UpdatedAt:     stamp,
 			SchemaVersion: projectsSchemaVersion,
 			Settings:      ProjectSettings{DefaultOutDir: ""},
+			Databases:     map[string]string{"studio": studioDBName},
 		}
-		if err := os.MkdirAll(s.documentsDir(projectID), 0o755); err != nil {
+		scope := s.scopePath(projectID)
+		if err := os.MkdirAll(scope.documentsDir(), 0o755); err != nil {
 			writeProjectsStoreError(w, err)
 			return
 		}
-		if err := os.MkdirAll(filepath.Join(s.assetsDir(projectID), "blobs"), 0o755); err != nil {
+		if err := os.MkdirAll(scope.blobsDir(), 0o755); err != nil {
 			writeProjectsStoreError(w, err)
 			return
 		}
-		if err := s.saveManifestLocked(manifest); err != nil {
+		if err := s.saveManifestInScope(scope, manifest); err != nil {
 			writeProjectsStoreError(w, err)
 			return
 		}
-		if err := s.saveAssetIndexLocked(projectID, AssetIndex{}); err != nil {
+		if err := s.saveAssetIndexInScope(scope, AssetIndex{}); err != nil {
 			writeProjectsStoreError(w, err)
 			return
 		}
@@ -892,18 +1503,37 @@ func (s *projectsStore) handleProject(w http.ResponseWriter, r *http.Request, pr
 			writeProjectsStoreError(w, err)
 			return
 		}
-		if manifest == nil {
-			writeProjectsError(w, http.StatusNotFound, errProjectNotFound.Error())
-			return
-		}
-		if err := os.RemoveAll(s.projectDir(projectID)); err != nil {
-			writeProjectsStoreError(w, err)
-			return
-		}
 		index, err := s.loadIndexLocked()
 		if err != nil {
 			writeProjectsStoreError(w, err)
 			return
+		}
+		registered := false
+		for _, summary := range index.Projects {
+			if summary.ID == projectID {
+				registered = true
+				break
+			}
+		}
+		// A folder-backed project whose directory has moved can still be
+		// forgotten from the registry even though its manifest is unreachable.
+		if manifest == nil && !registered {
+			writeProjectsError(w, http.StatusNotFound, errProjectNotFound.Error())
+			return
+		}
+		scope, scopeErr := s.scopeLocked(projectID)
+		if scopeErr != nil {
+			scope = projectScope{Root: filepath.Join(s.root, "projects", projectID)}
+		}
+		// Folder-backed projects are inside the user's own directory, so the
+		// default is to forget them without deleting any files. Opting into
+		// deleteData removes only <project folder>/.assets-toolbox, never the
+		// parent project folder.
+		if !scope.FolderBacked || r.URL.Query().Get("deleteData") == "true" {
+			if err := os.RemoveAll(scope.Root); err != nil {
+				writeProjectsStoreError(w, err)
+				return
+			}
 		}
 		projects := make([]ProjectSummary, 0, len(index.Projects))
 		for _, project := range index.Projects {
@@ -976,6 +1606,26 @@ func (s *projectsStore) handleProjectDocument(w http.ResponseWriter, r *http.Req
 		if err := atomicProjectsWriteJSON(s.documentPath(projectID, tool), document); err != nil {
 			writeProjectsStoreError(w, err)
 			return
+		}
+		// Studio has a SQLite event store; keep the compatibility document and
+		// the store in sync when an older client writes through this endpoint.
+		if tool == "studio" {
+			state, err := studioStateFromDocument(rawData)
+			if err != nil {
+				writeProjectsStoreError(w, err)
+				return
+			}
+			store, err := s.openStudioFor(projectID)
+			if err != nil {
+				writeProjectsStoreError(w, err)
+				return
+			}
+			err = store.putState(context.Background(), state)
+			_ = store.close()
+			if err != nil {
+				writeProjectsStoreError(w, err)
+				return
+			}
 		}
 		if err := s.touchProjectLocked(projectID); err != nil {
 			writeProjectsStoreError(w, err)
@@ -1086,9 +1736,10 @@ func (s *projectsStore) handleProjectAssets(w http.ResponseWriter, r *http.Reque
 			writeProjectsStoreError(w, err)
 			return
 		}
-		blobPath := s.blobPath(projectID, hash)
+		scope := s.scopePath(projectID)
+		blobPath := scope.blobPath(hash)
 		if _, err := os.Stat(blobPath); errors.Is(err, os.ErrNotExist) {
-			if err := atomicProjectsWrite(blobPath, contents); err != nil {
+			if err := s.writeBlob(scope, hash, contents); err != nil {
 				writeProjectsStoreError(w, err)
 				return
 			}
@@ -1362,14 +2013,16 @@ func (s *projectsStore) handleAssetMove(w http.ResponseWriter, r *http.Request, 
 			return
 		}
 		if sourceID != targetID {
-			targetBlob := s.blobPath(targetID, asset.Hash)
+			sourceScope := s.scopePath(sourceID)
+			targetScope := s.scopePath(targetID)
+			targetBlob := targetScope.blobPath(asset.Hash)
 			if _, err := os.Stat(targetBlob); errors.Is(err, os.ErrNotExist) {
-				contents, err := os.ReadFile(s.blobPath(sourceID, asset.Hash))
+				contents, err := os.ReadFile(sourceScope.blobPath(asset.Hash))
 				if err != nil {
 					writeProjectsStoreError(w, err)
 					return
 				}
-				if err := atomicProjectsWrite(targetBlob, contents); err != nil {
+				if err := s.writeBlob(targetScope, asset.Hash, contents); err != nil {
 					writeProjectsStoreError(w, err)
 					return
 				}

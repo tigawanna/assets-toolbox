@@ -444,10 +444,10 @@
   height: 30px;
   flex: 0 0 30px;
   place-items: center;
-  border: 1px solid var(--accent);
+  border: 1px solid var(--primary-bg);
   border-radius: 8px;
-  background: var(--accent);
-  color: var(--on-ink);
+  background: var(--primary-bg);
+  color: var(--on-primary-bg);
   cursor: pointer;
 }
 

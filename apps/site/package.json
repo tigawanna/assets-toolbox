@@ -10,6 +10,9 @@
     "check": "svelte-check --tsconfig ./tsconfig.json",
     "typecheck": "svelte-check --tsconfig ./tsconfig.json"
   },
+  "dependencies": {
+    "@stylexjs/stylex": "^0.19.2"
+  },
   "devDependencies": {
     "@sveltejs/vite-plugin-svelte": "^6.1.2",
     "@types/node": "^26.6.11",
@@ -17,8 +20,5 @@
     "svelte-check": "^4.7.8",
     "typescript": "~6.0.3",
     "vite": "catalog:"
-  },
-  "dependencies": {
-    "@tigawanna/credit": "^0.1.3"
   }
 }

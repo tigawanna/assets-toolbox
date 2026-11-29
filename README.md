@@ -87,17 +87,26 @@ runs when a tag matching `v*` is pushed, or when you start it by hand with a
 `tag` input. A tag that contains a hyphen (for example `v0.2.0-beta.1`) is
 published as a prerelease.
 
+The version in the root `package.json` is the desktop release version. `pnpm desktop:release`
+tags `v<version>` and pushes that tag when it is ahead of the latest `v*` tag,
+which starts the workflow. Pass `major`, `minor`, or `patch` to bump the version
+first; commit and push that change, then run the command again so the tag points
+at the commit that contains it.
+
 ```bash
-git tag v0.2.0
-git push origin v0.2.0
+pnpm desktop:release minor
+git add package.json && git commit -m "Bump desktop release to the next minor."
+git push origin main
+pnpm desktop:release
 
 # Or dispatch without pushing a new tag
 gh workflow run "Desktop release" --ref main -f tag=v0.2.0
 ```
 
-The publish step uses the `tag` input when the workflow is dispatched, and the
-pushed tag name otherwise. The tag should already exist so the release can be
-attached to it.
+Git has no post-push hook, so run `pnpm desktop:release` after the push. If the
+committed version already has a tag, the command does nothing. The publish step
+uses the `tag` input when the workflow is dispatched, and the pushed tag name
+otherwise.
 
 Linux releases ship a `.deb` package for Debian/Ubuntu and a `.tar.gz` archive
 for other distributions. Both preserve the executable bit, so the app opens

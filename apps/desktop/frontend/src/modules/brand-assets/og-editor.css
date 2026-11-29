@@ -370,6 +370,27 @@
   pointer-events: auto;
 }
 
+/* Text boxes clip their content, so keep their handles inside the bounds. */
+.og-editor-layer--text .og-editor-handle--nw {
+  top: 0;
+  left: 0;
+}
+
+.og-editor-layer--text .og-editor-handle--ne {
+  top: 0;
+  right: 0;
+}
+
+.og-editor-layer--text .og-editor-handle--sw {
+  bottom: 0;
+  left: 0;
+}
+
+.og-editor-layer--text .og-editor-handle--se {
+  bottom: 0;
+  right: 0;
+}
+
 .og-editor-layer--text {
   overflow: hidden;
   color: var(--og-color, var(--text));
@@ -553,9 +574,9 @@
 }
 
 .og-editor-direction.selected {
-  border-color: var(--accent);
-  background: var(--accent);
-  color: var(--on-ink);
+  border-color: var(--primary-bg);
+  background: var(--primary-bg);
+  color: var(--on-primary-bg);
 }
 
 .og-editor-grid {
@@ -664,6 +685,23 @@
   white-space: nowrap;
 }
 
+.og-editor-reset-panel {
+  margin-top: 4px;
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
+}
+
+.og-editor-reset-copy {
+  margin: 0;
+  color: var(--text-subtle);
+  font-size: calc(10px * var(--text-scale, 1));
+  line-height: 1.55;
+}
+
+.og-editor-reset-panel .og-editor-button {
+  align-self: flex-start;
+}
+
 .og-editor-button,
 .og-editor-icon-button {
   display: inline-flex;
@@ -697,15 +735,15 @@
 }
 
 .og-editor-button.primary {
-  border-color: var(--accent);
-  background: var(--accent);
-  color: var(--on-ink);
+  border-color: var(--primary-bg);
+  background: var(--primary-bg);
+  color: var(--on-primary-bg);
 }
 
 .og-editor-button.primary:hover {
-  border-color: var(--ink);
-  background: var(--ink);
-  color: var(--on-ink);
+  border-color: var(--primary-bg);
+  filter: brightness(var(--primary-bg-hover-brightness));
+  color: var(--on-primary-bg);
 }
 
 .og-editor-button.danger:hover {

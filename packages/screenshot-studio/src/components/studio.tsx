@@ -18,7 +18,8 @@ import {
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { flushSync } from "react-dom";
 
-import { downloadSnapshotsZip, exportSnapshotSlices } from "@/canvas/export-slices";
+import { exportSnapshotSlices, snapshotsZipBytes } from "@/canvas/export-slices";
+import { bytesDataUrl, downloadBlob } from "@/lib/zip";
 import { CanvasHost } from "@/canvas/canvas-host";
 import type { StudioFlush } from "@/ui/capabilities";
 import { useStudioCapabilities } from "@/ui/capabilities";
@@ -794,7 +795,13 @@ function StudioShell({
     markBusy("export");
     setError("");
     try {
-      await downloadSnapshotsZip([{ board, nodes, events, assets }], `${fileSlug(board.name)}.zip`);
+      const filename = `${fileSlug(board.name)}.zip`;
+      const archive = await snapshotsZipBytes([{ board, nodes, events, assets }]);
+      const path = api.export?.saveZip
+        ? await api.export.saveZip(filename, bytesDataUrl("application/zip", archive), projectId)
+        : null;
+      if (!path)
+        downloadBlob(new Blob([archive as BlobPart], { type: "application/zip" }), filename);
     } catch (cause: unknown) {
       reportError(cause, "Could not export", generation);
     } finally {
@@ -882,6 +889,11 @@ function StudioShell({
         reportError(cause, "Could not import", generation);
       }
     });
+  }
+
+  async function importFromProject() {
+    const files = await api.files?.pickImageFiles?.();
+    for (const file of files ?? []) await importImage(file);
   }
 
   const exportLabel = busy === "export" ? "Exporting" : "Export";
@@ -1208,6 +1220,9 @@ function StudioShell({
                   assets={assets}
                   activeId={assetActiveId}
                   onImport={(file) => void importImage(file)}
+                  onImportFromProject={
+                    api.files?.pickImageFiles ? () => void importFromProject() : undefined
+                  }
                   onPick={applyAsset}
                 />
                 <Button

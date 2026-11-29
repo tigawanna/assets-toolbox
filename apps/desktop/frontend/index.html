@@ -32,6 +32,21 @@
           const b = parseInt(hex.slice(5, 7), 16);
           return (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255 < 0.5;
         };
+        // Keep this in sync with primaryContrast() in src/lib/theme.ts.
+        const primaryContrast = (color) => {
+          const hex =
+            color.length === 4
+              ? `#${color[1]}${color[1]}${color[2]}${color[2]}${color[3]}${color[3]}`
+              : color;
+          const channel = (offset) => {
+            const value = parseInt(hex.slice(offset, offset + 2), 16) / 255;
+            return value <= 0.04045 ? value / 12.92 : Math.pow((value + 0.055) / 1.055, 2.4);
+          };
+          const luminance = 0.2126 * channel(1) + 0.7152 * channel(3) + 0.0722 * channel(5);
+          return luminance > 0.179
+            ? { text: "#000000", brightness: "0.92" }
+            : { text: "#ffffff", brightness: "1.12" };
+        };
 
         const systemDark = matchMedia("(prefers-color-scheme: dark)").matches;
         const background = localStorage.getItem("assets-toolbox-background");
@@ -46,6 +61,14 @@
 
         const accent = localStorage.getItem("assets-toolbox-accent");
         if (isColor(accent)) root.style.setProperty("--accent", accent);
+        const savedPrimary = localStorage.getItem("assets-toolbox-primary");
+        const hasPrimary = isColor(savedPrimary);
+        const primary = hasPrimary ? savedPrimary : theme === "light" ? "#b65e37" : "#dd8558";
+        const contrast = primaryContrast(primary);
+        root.style.setProperty("--primary-bg", primary);
+        root.style.setProperty("--on-primary-bg", contrast.text);
+        root.style.setProperty("--primary-bg-hover-brightness", contrast.brightness);
+        if (hasPrimary) root.setAttribute("data-custom-primary", "");
         if (isColor(background)) {
           root.style.setProperty("--canvas", background);
           root.setAttribute("data-custom-bg", "");

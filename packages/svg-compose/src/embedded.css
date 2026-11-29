@@ -12,6 +12,10 @@
   --svg-text-subtle: var(--text-subtle, #8f98ad);
   --svg-accent: var(--accent, #7c8cf8);
   --svg-accent-bright: var(--accent-bright, #a5b4fc);
+  /* Action buttons follow the host's Primary setting, like every other tool. */
+  --svg-primary: var(--primary-bg, var(--accent, #7c8cf8));
+  --svg-primary-foreground: var(--on-primary-bg, #f1efe7);
+  --svg-primary-hover-brightness: var(--primary-bg-hover-brightness, 0.92);
   --ease-out: var(--ease, cubic-bezier(0.23, 1, 0.32, 1));
   --accent-soft: color-mix(in srgb, var(--svg-accent) 16%, var(--svg-surface));
   width: 100%;
@@ -127,16 +131,15 @@
   }
 
   [data-svg-editor-header] [data-svg-primary] {
-    border-color: var(--svg-accent);
-    background: var(--svg-accent);
-    color: var(--on-ink, #f1efe7);
+    border-color: var(--svg-primary);
+    background: var(--svg-primary);
+    color: var(--svg-primary-foreground);
     font-weight: 600;
   }
 
   [data-svg-editor-header] [data-svg-primary]:hover:not(:disabled) {
-    border-color: color-mix(in srgb, var(--svg-accent) 82%, var(--svg-text));
-    background: color-mix(in srgb, var(--svg-accent) 82%, var(--svg-text));
-    color: var(--on-ink, #f1efe7);
+    filter: brightness(var(--svg-primary-hover-brightness));
+    color: var(--svg-primary-foreground);
   }
 
   [data-svg-editor-header] input[type="file"] {
@@ -695,7 +698,8 @@
     text-transform: uppercase;
   }
 
-  .layer-delete {
+  .layer-delete,
+  .layer-move {
     display: inline-flex;
     align-items: center;
     padding: 2px;
@@ -711,17 +715,28 @@
   }
 
   .layer:hover .layer-delete,
-  .layer:focus-within .layer-delete {
+  .layer:focus-within .layer-delete,
+  .layer:hover .layer-move,
+  .layer:focus-within .layer-move {
     opacity: 1;
   }
 
-  .layer-delete:hover {
+  .layer-delete:hover,
+  .layer-move:hover:not(:disabled) {
     border-color: var(--svg-accent);
     background: color-mix(in srgb, var(--svg-accent) 14%, var(--svg-surface));
     color: var(--svg-accent);
   }
 
+  .layer-move:disabled,
+  .layer:hover .layer-move:disabled,
+  .layer:focus-within .layer-move:disabled {
+    cursor: default;
+    opacity: 0;
+  }
+
   .layer-delete svg,
+  .layer-move svg,
   .layer-menu svg {
     width: 14px;
     height: 14px;
@@ -1228,6 +1243,7 @@
   .rail-collapse:focus-visible,
   .action-button:focus-visible,
   .layer-delete:focus-visible,
+  .layer-move:focus-visible,
   .panel-toggle:focus-visible,
   .inline-button:focus-visible,
   .modal-close:focus-visible,

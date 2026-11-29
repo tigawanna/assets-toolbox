@@ -1,0 +1,228 @@
+.pfp-backdrop {
+  align-items: center;
+  background: rgb(0 0 0 / 55%);
+  display: flex;
+  inset: 0;
+  justify-content: center;
+  padding: 24px;
+  position: fixed;
+  z-index: 200;
+}
+
+.pfp-dialog {
+  background: var(--surface);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-lg);
+  box-shadow: 0 24px 80px rgb(0 0 0 / 45%);
+  color: var(--text);
+  display: flex;
+  flex-direction: column;
+  max-height: min(620px, 85vh);
+  min-height: 360px;
+  overflow: hidden;
+  width: min(560px, 100%);
+}
+
+.pfp-header {
+  align-items: center;
+  border-bottom: 1px solid var(--line);
+  display: flex;
+  justify-content: space-between;
+  padding: 14px 16px;
+}
+
+.pfp-header strong {
+  font-size: calc(13px * var(--text-scale, 1));
+}
+
+.pfp-close,
+.pfp-path button,
+.pfp-roots button,
+.pfp-footer button,
+.pfp-web-actions button {
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  color: var(--text-muted);
+  cursor: pointer;
+  font: inherit;
+  font-size: calc(11px * var(--text-scale, 1));
+  padding: 5px 9px;
+}
+
+.pfp-close:hover,
+.pfp-path button:hover:not(:disabled),
+.pfp-roots button:hover,
+.pfp-footer button:hover:not(:disabled),
+.pfp-web-actions button:hover {
+  background: var(--surface-hover);
+  color: var(--text);
+}
+
+.pfp-close:focus-visible,
+.pfp-path button:focus-visible,
+.pfp-roots button:focus-visible,
+.pfp-footer button:focus-visible,
+.pfp-web-actions button:focus-visible,
+.pfp-entry:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: 1px;
+}
+
+.pfp-roots {
+  border-bottom: 1px solid var(--line);
+  display: flex;
+  gap: 4px;
+  padding: 8px 12px;
+}
+
+.pfp-roots button {
+  align-items: center;
+  display: inline-flex;
+  gap: 6px;
+}
+
+.pfp-roots button.active {
+  background: var(--sidebar-active);
+  border-color: var(--accent);
+  color: var(--text);
+}
+
+.pfp-path {
+  align-items: center;
+  border-bottom: 1px solid var(--line);
+  display: flex;
+  gap: 2px;
+  min-height: 32px;
+  overflow-x: auto;
+  padding: 4px 12px;
+  white-space: nowrap;
+}
+
+.pfp-path span {
+  color: var(--text-muted);
+  font-size: calc(11px * var(--text-scale, 1));
+}
+
+.pfp-path button:disabled {
+  cursor: default;
+  opacity: 0.4;
+}
+
+.pfp-sep {
+  margin: 0 4px;
+}
+
+.pfp-list {
+  flex: 1;
+  overflow-y: auto;
+  padding: 6px 8px;
+}
+
+.pfp-entry {
+  align-items: center;
+  background: transparent;
+  border: 0;
+  border-radius: 6px;
+  color: var(--text-muted);
+  cursor: pointer;
+  display: flex;
+  font: inherit;
+  font-size: calc(12px * var(--text-scale, 1));
+  gap: 9px;
+  padding: 7px 9px;
+  text-align: left;
+  width: 100%;
+}
+
+.pfp-entry:hover {
+  background: var(--surface-hover);
+  color: var(--text);
+}
+
+.pfp-entry.selected {
+  background: var(--sidebar-active);
+  color: var(--text);
+}
+
+.pfp-entry svg:first-child {
+  color: var(--accent);
+  flex: 0 0 auto;
+}
+
+.pfp-entry svg:last-child:not(:first-child) {
+  margin-left: auto;
+}
+
+.pfp-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pfp-empty {
+  color: var(--text-subtle);
+  font-size: calc(11px * var(--text-scale, 1));
+  margin: 0;
+  padding: 14px 10px;
+}
+
+.pfp-error {
+  color: #fda4af;
+  font-size: calc(11px * var(--text-scale, 1));
+  margin: 0;
+  padding: 0 14px 8px;
+}
+
+.pfp-footer {
+  align-items: center;
+  border-top: 1px solid var(--line);
+  display: flex;
+  gap: 12px;
+  justify-content: space-between;
+  padding: 10px 14px;
+}
+
+.pfp-footer > span {
+  color: var(--text-subtle);
+  font-size: calc(11px * var(--text-scale, 1));
+}
+
+.pfp-actions {
+  display: flex;
+  gap: 6px;
+}
+
+.pfp-import {
+  background: var(--primary-bg);
+  border-color: var(--primary-bg);
+  color: var(--on-primary-bg);
+  font-weight: 600;
+}
+
+.pfp-import:hover:not(:disabled) {
+  background: var(--primary-bg);
+  color: var(--on-primary-bg);
+  filter: brightness(var(--primary-bg-hover-brightness));
+}
+
+.pfp-import:disabled {
+  cursor: default;
+  opacity: 0.45;
+}
+
+.pfp-web-choice {
+  min-height: 0;
+  padding: 16px;
+}
+
+.pfp-web-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.pfp-web-actions button {
+  border-color: var(--line-strong);
+}

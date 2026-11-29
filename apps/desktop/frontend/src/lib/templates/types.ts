@@ -1,4 +1,4 @@
-export type TemplateTool = "brand" | "studio";
+export type TemplateTool = "brand" | "studio" | "asset";
 
 export interface TemplateRecord<T = unknown> {
   id: string;

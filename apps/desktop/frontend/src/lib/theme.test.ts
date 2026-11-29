@@ -10,6 +10,7 @@ import {
   resolveTheme,
   setAccent,
   setBackground,
+  setPrimary,
   setTextColor,
   setTextScale,
   setTheme,
@@ -26,6 +27,10 @@ beforeEach(() => {
   document.documentElement.style.removeProperty("--ui-scale");
   document.documentElement.style.removeProperty("--text-scale");
   document.documentElement.style.removeProperty("--accent");
+  document.documentElement.style.removeProperty("--primary-bg");
+  document.documentElement.style.removeProperty("--on-primary-bg");
+  document.documentElement.style.removeProperty("--primary-bg-hover-brightness");
+  document.documentElement.removeAttribute("data-custom-primary");
   document.documentElement.style.removeProperty("--canvas");
   document.documentElement.style.removeProperty("--text");
   document.documentElement.removeAttribute("data-custom-bg");
@@ -97,6 +102,7 @@ describe("desktop theme", () => {
       uiScale: 1,
       textScale: 1,
       accent: null,
+      primary: null,
       background: null,
       text: null,
     };
@@ -145,6 +151,7 @@ describe("desktop appearance scales", () => {
     setUiScale(1.4);
     setTextScale(0.85);
     setAccent("#6366f1");
+    setPrimary("#65a30d");
     setBackground("#101010");
     setTextColor("#fafafa");
     expect(isSystemDefault()).toBe(false);
@@ -160,6 +167,7 @@ describe("desktop appearance scales", () => {
     expect(localStorage.getItem("assets-toolbox-ui-scale")).toBeNull();
     expect(localStorage.getItem("assets-toolbox-text-scale")).toBeNull();
     expect(localStorage.getItem("assets-toolbox-accent")).toBeNull();
+    expect(localStorage.getItem("assets-toolbox-primary")).toBeNull();
     expect(localStorage.getItem("assets-toolbox-background")).toBeNull();
     expect(localStorage.getItem("assets-toolbox-text")).toBeNull();
   });
@@ -192,6 +200,51 @@ describe("desktop accent color", () => {
       ),
     ).toBe(true);
     expect(document.documentElement.style.getPropertyValue("--accent")).toBe("#65a30d");
+  });
+});
+
+describe("desktop primary button color", () => {
+  it("keeps the button fill independent from the accent", () => {
+    setAccent("#6366f1");
+    setPrimary("#dd8558");
+    expect(document.documentElement.style.getPropertyValue("--accent")).toBe("#6366f1");
+    expect(document.documentElement.style.getPropertyValue("--primary-bg")).toBe("#dd8558");
+
+    setAccent("#0d9488");
+    expect(document.documentElement.style.getPropertyValue("--primary-bg")).toBe("#dd8558");
+
+    setPrimary("#65a30d");
+    expect(document.documentElement.style.getPropertyValue("--accent")).toBe("#0d9488");
+  });
+
+  it("picks readable text from the fill brightness", () => {
+    setPrimary("#65a30d");
+    expect(document.documentElement.style.getPropertyValue("--on-primary-bg")).toBe("#000000");
+    expect(document.documentElement.style.getPropertyValue("--primary-bg-hover-brightness")).toBe(
+      "0.92",
+    );
+
+    setPrimary("#632a77");
+    expect(document.documentElement.style.getPropertyValue("--on-primary-bg")).toBe("#ffffff");
+    expect(document.documentElement.style.getPropertyValue("--primary-bg-hover-brightness")).toBe(
+      "1.12",
+    );
+  });
+
+  it("restores the theme default and applies cross-tab changes", () => {
+    setPrimary("#65a30d");
+    expect(document.documentElement.hasAttribute("data-custom-primary")).toBe(true);
+    setPrimary(null);
+    expect(document.documentElement.style.getPropertyValue("--primary-bg")).toBe("#b65e37");
+    expect(document.documentElement.hasAttribute("data-custom-primary")).toBe(false);
+    expect(localStorage.getItem("assets-toolbox-primary")).toBeNull();
+
+    expect(
+      applyThemeStorageEvent(
+        new StorageEvent("storage", { key: "assets-toolbox-primary", newValue: "#0d9488" }),
+      ),
+    ).toBe(true);
+    expect(document.documentElement.style.getPropertyValue("--primary-bg")).toBe("#0d9488");
   });
 });
 
@@ -229,6 +282,7 @@ describe("desktop custom themes", () => {
     name: "Forest",
     background: "#10241a",
     accent: "#4ade80",
+    primary: "#365314",
     text: "#e8f5e9",
   };
 
@@ -239,6 +293,7 @@ describe("desktop custom themes", () => {
     expect(localStorage.getItem("assets-toolbox-active-theme")).toBe("forest");
     expect(document.documentElement.style.getPropertyValue("--canvas")).toBe("#10241a");
     expect(document.documentElement.style.getPropertyValue("--accent")).toBe("#4ade80");
+    expect(document.documentElement.style.getPropertyValue("--primary-bg")).toBe("#365314");
     expect(document.documentElement.style.getPropertyValue("--text")).toBe("#e8f5e9");
     expect(document.documentElement.hasAttribute("data-custom-bg")).toBe(true);
     expect(resolveTheme()).toBe("dark");
@@ -253,6 +308,7 @@ describe("desktop custom themes", () => {
         uiScale: 1,
         textScale: 1,
         accent: null,
+        primary: null,
         background: "#0b0f0c",
         text: null,
       }),
@@ -265,6 +321,7 @@ describe("desktop custom themes", () => {
         uiScale: 1,
         textScale: 1,
         accent: null,
+        primary: null,
         background: "#f2f0ea",
         text: null,
       }),
@@ -278,6 +335,8 @@ describe("desktop custom themes", () => {
     expect(document.documentElement.dataset.theme).toBe("light");
     expect(document.documentElement.style.getPropertyValue("--canvas")).toBe("");
     expect(document.documentElement.style.getPropertyValue("--accent")).toBe("");
+    expect(document.documentElement.style.getPropertyValue("--primary-bg")).toBe("#b65e37");
+    expect(document.documentElement.hasAttribute("data-custom-primary")).toBe(false);
     expect(document.documentElement.style.getPropertyValue("--text")).toBe("");
     expect(document.documentElement.hasAttribute("data-custom-bg")).toBe(false);
     expect(localStorage.getItem("assets-toolbox-active-theme")).toBeNull();

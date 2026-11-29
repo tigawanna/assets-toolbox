@@ -591,7 +591,8 @@ button {
   position: relative;
 }
 
-.layer-delete {
+.layer-delete,
+.layer-move {
   align-items: center;
   background: transparent;
   border: 0;
@@ -608,8 +609,20 @@ button {
 }
 
 .layer:hover .layer-delete,
-.layer:focus-within .layer-delete {
+.layer:focus-within .layer-delete,
+.layer:hover .layer-move,
+.layer:focus-within .layer-move {
   opacity: 1;
+}
+
+.layer-move:hover:not(:disabled) {
+  background: #2c3446;
+  color: #dbe3f5;
+}
+
+.layer-move:active:not(:disabled),
+.layer-delete:active {
+  transform: scale(0.9);
 }
 
 .layer-delete:hover {
@@ -617,11 +630,15 @@ button {
   color: #fda4af;
 }
 
-.layer-delete:active {
-  transform: scale(0.9);
+.layer-move:disabled,
+.layer:hover .layer-move:disabled,
+.layer:focus-within .layer-move:disabled {
+  cursor: default;
+  opacity: 0;
 }
 
 .layer-delete svg,
+.layer-move svg,
 .layer-menu svg {
   height: 14px;
   width: 14px;

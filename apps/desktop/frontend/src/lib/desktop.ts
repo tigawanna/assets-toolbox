@@ -18,6 +18,11 @@ export function onDesktopFlush(
   return desktopRuntime()?.EventsOn(`${module}:flush`, callback);
 }
 
+/** Go emits this after indexing a saved export into the project asset library. */
+export function onAssetsChanged(callback: WailsEventCallback): (() => void) | undefined {
+  return desktopRuntime()?.EventsOn("assets:changed", callback);
+}
+
 export function completeDesktopFlush(
   module: DesktopModule,
   succeeded = true,

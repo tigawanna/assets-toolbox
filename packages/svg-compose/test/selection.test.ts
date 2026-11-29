@@ -162,6 +162,48 @@ describe("layer operations", () => {
     expect(plus).toBeTruthy();
   });
 
+  it("moves a layer up and down by id, jumping whole groups", () => {
+    const { stage, wrapper, rect, plus, path } = makeStage();
+    const childIds = () => Array.from(wrapper.children).map((child) => child.id);
+
+    // The group sits below the rect; moving it up lifts the whole group.
+    stage.moveLayerInPanel(plus.id, "up");
+    expect(childIds()).toEqual([plus.id, rect.id]);
+    expect(stage.getTree()[0]!.children.map((child) => child.id)).toEqual([plus.id, rect.id]);
+    expect(plus.contains(path)).toBe(true);
+
+    // Ends of the list are a no-op and do not create undo steps.
+    stage.moveLayerInPanel(plus.id, "up");
+    expect(childIds()).toEqual([plus.id, rect.id]);
+
+    stage.moveLayerInPanel(plus.id, "down");
+    expect(childIds()).toEqual([rect.id, plus.id]);
+    expect(plus.contains(path)).toBe(true);
+  });
+
+  it("moves top-level layers and restores a move with undo", () => {
+    const { stage, wrapper } = makeStage();
+    const other = document.createElementNS("http://www.w3.org/2000/svg", "rect");
+    other.id = "other";
+    stage.docGroup.append(other);
+    expect(Array.from(stage.docGroup.children).map((child) => child.id)).toEqual([
+      wrapper.id,
+      other.id,
+    ]);
+
+    stage.moveLayerInPanel(other.id, "up");
+    expect(Array.from(stage.docGroup.children).map((child) => child.id)).toEqual([
+      other.id,
+      wrapper.id,
+    ]);
+
+    stage.undo();
+    expect(Array.from(stage.docGroup.children).map((child) => child.id)).toEqual([
+      wrapper.id,
+      other.id,
+    ]);
+  });
+
   it("duplicates objects with fresh ids", () => {
     const { stage, wrapper, path } = makeStage();
     stage.select(path.id);

@@ -9,6 +9,11 @@ import studioIcon from "./icons/screenshot-studio.svg?url";
 import composeIcon from "./icons/svg-compose.svg?url";
 import soundIcon from "./icons/cabra-sound.svg?url";
 
+import stepComposeIcon from "./icons/step-compose.svg?url";
+import stepExpoIcon from "./icons/step-expo.svg?url";
+import stepSocialIcon from "./icons/step-social.svg?url";
+import stepStudioIcon from "./icons/step-studio.svg?url";
+
 const repo = "https://github.com/tigawanna/assets-toolbox";
 
 // Screenshots live in public/, so go through BASE_URL to keep the GitHub Pages
@@ -36,6 +41,7 @@ export const tools = [
     icon: studioIcon,
     color: "#bef264",
     href: `${repo}/tree/main/packages/screenshot-studio`,
+    command: "npx @tigawanna/screenshot-studio",
     span: "wide",
     featured: true,
   },
@@ -47,6 +53,7 @@ export const tools = [
     icon: brandIcon,
     color: "#c4b5fd",
     href: "https://www.npmjs.com/package/@tigawanna/brand-assets",
+    command: "npx @tigawanna/brand-assets --icon ./logo.svg --out ./public",
     span: "narrow",
     featured: false,
   },
@@ -59,6 +66,7 @@ export const tools = [
     icon: expoIcon,
     color: "#fdba74",
     href: "https://www.npmjs.com/package/@tigawanna/expo-assets",
+    command: "npx @tigawanna/expo-assets --icon ./logo.svg --out ./assets/images",
     span: "narrow",
     featured: false,
   },
@@ -71,6 +79,7 @@ export const tools = [
     icon: socialIcon,
     color: "#7dd3fc",
     href: "https://www.npmjs.com/package/@tigawanna/social-inspect",
+    command: "npx @tigawanna/social-inspect https://example.com",
     span: "wide",
     featured: true,
   },
@@ -83,6 +92,8 @@ export const tools = [
     icon: composeIcon,
     color: "#fda4af",
     href: `${repo}/tree/main/packages/svg-compose`,
+    // No CLI binary in this package; this is its documented local command.
+    command: "pnpm --filter @tigawanna/svg-compose dev",
     span: "half",
     featured: false,
   },
@@ -95,6 +106,7 @@ export const tools = [
     icon: soundIcon,
     color: "#5eead4",
     href: "https://www.npmjs.com/package/@tigawanna/cabra-sound",
+    command: "npx @tigawanna/cabra-sound studio",
     span: "half",
     featured: false,
   },
@@ -106,8 +118,7 @@ export const features = [
     tool: "Screenshot Studio",
     caption: "Canvas · five-slice phone strip",
     title: "Lay out a store listing, slice by slice.",
-    body: "Drop your icon into a device frame, then clone and drag slices until the story reads right. Layers, copy, and overlays stay editable on one canvas — export the PNGs when it looks good.",
-    points: ["Device frames", "Live layers", "One-click export"],
+    body: "Drop your icon into a device frame, then clone and drag slices until the story reads right. Layers, copy, and overlays stay editable on one canvas. Export the PNGs when it looks good.",
     image: screenshot("screenshot-studio.png"),
     alt: "Screenshot Studio canvas with a five-slice phone strip being edited",
   },
@@ -116,7 +127,6 @@ export const features = [
     caption: "Fixes · copy-ready HTML and prompts",
     title: "Find the broken card before anyone shares the link.",
     body: "Inspect any URL and get a scored checklist of what search and social networks actually see. Each issue comes with the exact HTML to paste and a prompt you can hand straight to an agent.",
-    points: ["Score out of 100", "Copy-ready fixes", "Agent prompts"],
     image: screenshot("social-inspect-suggestions.png"),
     alt: "Social Inspect fixes tab listing suggested metadata fixes",
   },
@@ -124,8 +134,7 @@ export const features = [
     tool: "Icon Compose",
     caption: "Canvas · editable SVG nodes",
     title: "Edit an icon as shapes, not as a file.",
-    body: "Import SVG into the live DOM and work with real nodes: morph corners, rotate, scale, and stack paths. What you see on the canvas is what you export — no round-trip through another app.",
-    points: ["Live nodes", "Morph and rotate", "SVG + PNG export"],
+    body: "Import SVG into the live DOM and work with real nodes: morph corners, rotate, scale, and stack paths. What you see on the canvas is what you export. No round-trip through another app.",
     image: screenshot("icon-composer.png"),
     alt: "Icon Compose editor with editable shapes and an inspector panel",
   },
@@ -133,8 +142,7 @@ export const features = [
     tool: "Brand Assets",
     caption: "Visual OG editor · 1200 × 630",
     title: "Design the link preview, not just the logo.",
-    body: "The OG editor puts text, shapes, and imagery over your brand colours. Move a layer, swap an image, or start from a template — then export the card at the size every network expects.",
-    points: ["Layer editor", "Templates", "1200 × 630 PNG"],
+    body: "The OG editor puts text, shapes, and imagery over your brand colours. Move a layer, swap an image, or start from a template, then export the card at the size every network expects.",
     image: screenshot("og-image-editor.png"),
     alt: "Brand Assets visual OG image editor showing a layered card design",
   },
@@ -143,7 +151,6 @@ export const features = [
     caption: "Preview · all slices at once",
     title: "Review the whole strip before you export.",
     body: "Preview every slice side by side in board order. Check the sequence, spacing, and copy in one pass, then jump back to the canvas for whichever slice needs another go.",
-    points: ["Board order", "Side-by-side review", "Zoom and pan"],
     image: screenshot("screenshot-studio-review.png"),
     alt: "Screenshot Studio preview showing all five slices side by side",
   },
@@ -151,26 +158,23 @@ export const features = [
     tool: "Social Inspect",
     caption: "Previews · eight networks",
     title: "See the same URL everywhere at once.",
-    body: "Google, X, Facebook, Discord, LinkedIn, WhatsApp, Slack, Telegram — see how each one renders the same page. Spot the missing image or the truncated title before launch, not after.",
-    points: ["8 preview targets", "Favicons and tags", "Local inspection"],
+    body: "Google, X, Facebook, Discord, LinkedIn, WhatsApp, Slack, Telegram. See how each one renders the same page. Spot the missing image or the truncated title before launch, not after.",
     image: screenshot("social-inspect.png"),
     alt: "Social Inspect previews tab with the X/Twitter card selected",
   },
   {
     tool: "Settings",
-    caption: "Appearance · custom accent",
+    caption: "Appearance · custom palette",
     title: "Make the workspace yours.",
-    body: "Light, dark, pitch black, or follow your device. Pick one accent and it flows through the shell, every tool, buttons, and focus rings — then scale text and controls to fit your screen.",
-    points: ["Four base themes", "Custom accents", "Text and UI scaling"],
+    body: "Light, dark, pitch black, or follow your device. Tune the accent and the button colour separately, save and rename presets, then scale text and controls to fit your screen.",
     image: screenshot("custom-theme.png"),
-    alt: "Settings screen showing a custom red theme with saved presets",
+    alt: "Settings screen showing a custom olive theme with accent, primary, background and text colours and saved presets",
   },
   {
     tool: "Settings",
     caption: "Colour picker · saved presets",
     title: "Tune the palette until it feels right.",
     body: "Open the picker, try an accent, and save the result as a preset. Your custom themes stay in the app, and switching back to one is a single click.",
-    points: ["Colour picker", "Saved presets", "One-click switch"],
     image: screenshot("theme-editor.png"),
     alt: "Settings screen with the colour picker open on a purple accent",
   },
@@ -179,7 +183,6 @@ export const features = [
     caption: "Configuration · local tool bridge",
     title: "Give your agent the whole toolbox.",
     body: "Copy a ready-made MCP config for the Wails app or the headless studio, then let an agent create assets inside your project. The bridge is local-only and exposes every tool with a description.",
-    points: ["25 nested tools", "Copy-ready config", "Local only"],
     image: screenshot("mcp-settings.png"),
     alt: "MCP settings screen with copy-ready server configuration",
   },
@@ -190,33 +193,38 @@ export const capabilities = ["Runs locally", "No uploads", "npx + CLI", "Desktop
 export const steps = [
   {
     number: "01",
-    title: "Start with one logo",
-    body: "Drop a single SVG or PNG into the tool that needs it.",
-    icon: brandIcon,
+    title: "Start with one icon",
+    body: "Drop in an SVG, compose the mark, then let Brand Assets turn it into a full brand kit.",
+    icon: stepComposeIcon,
   },
   {
     number: "02",
-    title: "Generate the sets",
-    body: "Brand kit and Expo assets land in your project, config included.",
-    icon: expoIcon,
+    title: "Grow the app set",
+    body: "Turn that mark into Expo icons and splash screens if you're shipping an app, then make an OG image worth sharing.",
+    icon: stepExpoIcon,
   },
   {
     number: "03",
-    title: "Compose the storefront",
-    body: "Arrange scene strips for Play and App Store, then export PNGs.",
-    icon: studioIcon,
+    title: "Dress the listings",
+    body: "Compose Play and App Store strips from the same assets and export every slice at the right size.",
+    icon: stepStudioIcon,
   },
   {
     number: "04",
-    title: "Ship with confidence",
-    body: "Inspect the published URL and fix the social cards before launch.",
-    icon: socialIcon,
+    title: "Check, then ship",
+    body: "Inspect the published URL's social cards, attach a few sounds if you fancy, and launch.",
+    icon: stepSocialIcon,
   },
 ];
 
-export const command = `npx @tigawanna/brand-assets --icon ./logo.svg --out ./public --title "My site"
-npx @tigawanna/screenshot-studio
-pnpm run desktop:dev`;
+// Everything the footer offers: one command per CLI tool, plus the desktop app.
+export const installCommands = [
+  "npx @tigawanna/brand-assets --icon ./logo.svg --out ./public",
+  "npx @tigawanna/expo-assets --icon ./logo.svg --out ./assets/images",
+  "npx @tigawanna/screenshot-studio",
+  "npx @tigawanna/social-inspect https://example.com",
+  "npx @tigawanna/cabra-sound studio",
+];
 
 export const links = {
   github: repo,

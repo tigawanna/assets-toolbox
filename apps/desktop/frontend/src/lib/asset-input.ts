@@ -1,4 +1,7 @@
-import type { AssetInput } from "./asset-generation";
+import { getAssetApp, type AssetInput } from "./asset-generation";
+import { pickProjectFiles } from "./project-files";
+import { getProjectClient } from "./projects/client";
+import type { AssetId } from "./projects/types";
 
 export interface WebAssetSelection {
   input: AssetInput;
@@ -50,4 +53,50 @@ export function selectWebImage(): Promise<WebAssetSelection | null> {
     document.body.append(picker);
     picker.click();
   });
+}
+
+export interface ProjectImageSelection extends WebAssetSelection {
+  assetId: AssetId;
+}
+
+/**
+ * Import a project/Pictures/Downloads image through the in-app browser, store
+ * it in the project library, and stage a native handle when generation is
+ * available (same path used when restoring a source after a restart).
+ */
+export async function selectProjectImage(
+  projectId: string,
+  role: string,
+): Promise<ProjectImageSelection | null> {
+  const files = await pickProjectFiles({
+    title: "Choose an image from a folder",
+    accept: "images",
+    multiple: false,
+  });
+  const file = files?.[0];
+  if (!file) return null;
+
+  const preview = await new Promise<string>((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onerror = () => reject(new Error("Could not read that image."));
+    reader.onload = () => resolve(typeof reader.result === "string" ? reader.result : "");
+    reader.readAsDataURL(file);
+  });
+  const base64 = preview.split(",").at(-1) ?? "";
+  const asset = await getProjectClient().addAsset(projectId as `p_${string}`, {
+    name: file.name,
+    mime: file.type || "image/png",
+    base64,
+  });
+
+  let input: AssetInput = {
+    handle: `web:${file.name}:${file.size}`,
+    name: file.name,
+    size: file.size,
+    mimeType: file.type || "image/png",
+  };
+  const staged = await getAssetApp()?.StageProjectAsset?.(projectId, asset.id, role);
+  if (staged) input = staged;
+
+  return { input, preview, assetId: asset.id as AssetId };
 }

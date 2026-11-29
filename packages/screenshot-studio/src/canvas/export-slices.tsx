@@ -289,10 +289,7 @@ export async function exportSnapshotSlices(
   return uniqueZipNames(files);
 }
 
-export async function downloadSnapshotsZip(
-  snapshots: StudioSnapshot[],
-  filename: string,
-): Promise<void> {
+export async function snapshotsZipBytes(snapshots: StudioSnapshot[]): Promise<Uint8Array> {
   if (snapshots.length === 0) throw new Error("Nothing to export");
   const nestedBoards = snapshots.length > 1;
   const entries = [];
@@ -306,8 +303,15 @@ export async function downloadSnapshotsZip(
       });
     }
   }
+  return zipStore(uniqueZipNames(entries));
+}
+
+export async function downloadSnapshotsZip(
+  snapshots: StudioSnapshot[],
+  filename: string,
+): Promise<void> {
   downloadBlob(
-    new Blob([zipStore(uniqueZipNames(entries)) as BlobPart], { type: "application/zip" }),
+    new Blob([(await snapshotsZipBytes(snapshots)) as BlobPart], { type: "application/zip" }),
     filename,
   );
 }

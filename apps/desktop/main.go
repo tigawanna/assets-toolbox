@@ -37,12 +37,17 @@ func main() {
 	app := NewApp()
 	socialHandler := socialinspect.NewHandler(http.DefaultClient)
 	apiRoutes := map[string]http.Handler{
-		"/mcp":           app.mcpHandler(),
-		"/api/mcp/log":   app.mcpLogHandler(),
-		"/api/workspace": app.workspace.handler(),
-		"/api/inspect":   socialHandler,
-		"/api/asset":     socialHandler,
-		"/api/projects":  app.projects.handler(),
+		"/mcp":             app.mcpHandler(),
+		"/api/mcp/log":     app.mcpLogHandler(),
+		"/api/workspace":   app.workspace.handler(),
+		"/api/inspect":     socialHandler,
+		"/api/asset":       socialHandler,
+		"/api/projects":    app.projects.handler(),
+		"/api/files/roots": app.filesHandler(),
+		"/api/files/list":  app.filesHandler(),
+		"/api/files/read":  app.filesHandler(),
+		"/api/templates":   app.templates.handler(),
+		"/api/settings":    app.settings.handler(),
 	}
 
 	// Headless mode is for MCP contract tests and agents that cannot open a
@@ -72,10 +77,10 @@ func main() {
 
 	err = wails.Run(&options.App{
 		Title:            appName,
-		Width:            1180,
-		Height:           780,
-		MinWidth:         920,
-		MinHeight:        620,
+		Width:            1400,
+		Height:           900,
+		MinWidth:         1100,
+		MinHeight:        720,
 		BackgroundColour: &options.RGBA{R: 242, G: 240, B: 234, A: 1},
 		AssetServer: &assetserver.Options{
 			Assets:  frontend,

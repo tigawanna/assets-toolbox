@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import { ArrowUpRight, Download, Plus } from "lucide-react";
 
-import { downloadSnapshotsZip } from "@/canvas/export-slices";
+import { snapshotsZipBytes } from "@/canvas/export-slices";
+import { bytesDataUrl, downloadBlob } from "@/lib/zip";
 import { ScreenshotStudioIcon } from "@/components/brand-icon";
 import { BoardCloneMenu } from "@/components/board-clone-menu";
 import { SettingsDrawer } from "@/components/settings-drawer";
@@ -112,12 +113,24 @@ function ProjectHomeContent({
     }
   }
 
+  async function exportZip(
+    snapshots: Parameters<typeof snapshotsZipBytes>[0],
+    filename: string,
+    projectId: string,
+  ) {
+    const archive = await snapshotsZipBytes(snapshots);
+    const path = api.export?.saveZip
+      ? await api.export.saveZip(filename, bytesDataUrl("application/zip", archive), projectId)
+      : null;
+    if (!path) downloadBlob(new Blob([archive as BlobPart], { type: "application/zip" }), filename);
+  }
+
   async function exportOne(project: ProjectSummary) {
     setBusy(`export:${project.id}`);
     setError("");
     try {
       const snapshot = await api.document.loadStudio(project.id);
-      await downloadSnapshotsZip([snapshot], `${fileSlug(project.name)}.zip`);
+      await exportZip([snapshot], `${fileSlug(project.name)}.zip`, project.id);
     } catch (cause: unknown) {
       if (mounted.current) setError(cause instanceof Error ? cause.message : "Could not export");
     } finally {
@@ -134,7 +147,8 @@ function ProjectHomeContent({
       for (const project of projects) {
         snapshots.push(await api.document.loadStudio(project.id));
       }
-      await downloadSnapshotsZip(snapshots, "screenshot-studio-boards.zip");
+      const projectId = snapshots.length > 0 ? projects[0]!.id : "";
+      await exportZip(snapshots, "screenshot-studio-boards.zip", projectId);
     } catch (cause: unknown) {
       if (mounted.current) setError(cause instanceof Error ? cause.message : "Could not export");
     } finally {

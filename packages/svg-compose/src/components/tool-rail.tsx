@@ -9,6 +9,7 @@ import {
   ExportIcon,
   FitIcon,
   FocusIcon,
+  FolderIcon,
   HelpIcon,
   ImageIcon,
   ImportIcon,
@@ -32,6 +33,7 @@ type ToolRailProps = {
   canUndo: boolean;
   canRedo: boolean;
   onImportFiles: (files: File[]) => void;
+  onImportFromProject?: () => void;
   onUndo: () => void;
   onRedo: () => void;
   onFit: () => void;
@@ -103,6 +105,7 @@ export function ToolRail({
   canUndo,
   canRedo,
   onImportFiles,
+  onImportFromProject,
   onUndo,
   onRedo,
   onFit,
@@ -209,6 +212,14 @@ export function ToolRail({
                 {expanded && <span className="rail-label">Import SVG</span>}
                 <input type="file" accept=".svg,image/svg+xml" multiple onChange={pickFiles} />
               </label>
+              {onImportFromProject ? (
+                <RailButton
+                  label="Import from folder"
+                  icon={<FolderIcon />}
+                  expanded={expanded}
+                  onClick={onImportFromProject}
+                />
+              ) : null}
               <RailButton
                 label="Export SVG"
                 icon={<ExportIcon />}

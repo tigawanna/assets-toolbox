@@ -803,6 +803,28 @@ export class Stage {
   }
 
   /**
+   * Move one layer a row up or down in the layers panel. Panel rows follow DOM
+   * order, so "up" places the element before its previous sibling and "down"
+   * after its next one. Only the sibling itself moves: when that sibling is a
+   * group, its whole subtree jumps with it. Undoable; no-op at the ends.
+   */
+  moveLayerInPanel(id: string, direction: "up" | "down"): void {
+    const element = this.elementFor(id);
+    if (!element) return;
+    const parent = parentOf(element);
+    if (!parent || parent === this.svg) return;
+
+    const sibling =
+      direction === "up" ? element.previousElementSibling : element.nextElementSibling;
+    if (!sibling) return;
+
+    this.checkpoint();
+    if (direction === "up") parent.insertBefore(element, sibling);
+    else parent.insertBefore(sibling, element);
+    this.emit();
+  }
+
+  /**
    * Wrap the selection in a new group. Mixed parents are allowed: each
    * object's ancestor transforms are baked in first, so nothing moves on
    * screen and even a shape pulled out of a group can be grouped with it.

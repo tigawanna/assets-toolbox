@@ -7,9 +7,16 @@ import type { ProjectId } from "../lib/projects/types";
 import "./project-id-chip.css";
 
 /** Text a user can paste straight into an agent chat. */
-export function agentProjectPrompt(projectId: ProjectId, tool?: string): string {
+export function agentProjectPrompt(
+  projectId: ProjectId,
+  tool?: string,
+  projectPath?: string,
+): string {
   const target = tool ? `tool="${tool}"` : 'a tool from op=list (for example tool="studio")';
-  return `Hi agent — this is project ${projectId} in Assets Toolbox. Use the assets_toolbox MCP with op=call, ${target}, and projectId="${projectId}". Help me make it pop.`;
+  const location = projectPath
+    ? ` Its project folder is ${projectPath} (toolbox data in ${projectPath}/.assets-toolbox).`
+    : "";
+  return `Hi agent — this is project ${projectId} in Assets Toolbox.${location} Use the assets_toolbox MCP with op=call, ${target}, and projectId="${projectId}". Help me make it pop.`;
 }
 
 type CopiedKind = "agent" | "id" | "";
@@ -18,10 +25,12 @@ export interface ProjectIdChipProps {
   projectId: ProjectId;
   /** MCP slug for the current workspace, e.g. "studio" or "compose". */
   tool?: string;
+  /** Included in the agent prompt when this project is linked to a folder. */
+  projectPath?: string;
   compact?: boolean;
 }
 
-export function ProjectIdChip({ projectId, tool, compact = false }: ProjectIdChipProps) {
+export function ProjectIdChip({ projectId, tool, projectPath, compact = false }: ProjectIdChipProps) {
   const [copied, setCopied] = useState<CopiedKind>("");
   const [failed, setFailed] = useState(false);
   const timer = useRef<number | null>(null);
@@ -44,7 +53,7 @@ export function ProjectIdChip({ projectId, tool, compact = false }: ProjectIdChi
   }
 
   async function copy(kind: Exclude<CopiedKind, "">) {
-    const text = kind === "agent" ? agentProjectPrompt(projectId, tool) : projectId;
+    const text = kind === "agent" ? agentProjectPrompt(projectId, tool, projectPath) : projectId;
     if (await copyText(text)) flash(kind);
     else {
       setCopied("");

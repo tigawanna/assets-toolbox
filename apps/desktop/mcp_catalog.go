@@ -1,6 +1,7 @@
 package main
 
 import (
+	"encoding/json"
 	"fmt"
 	"net/http"
 )
@@ -163,6 +164,39 @@ func (a *App) mcpCatalog() map[string]mcpToolEntry {
 				return a.projectsCall(http.MethodPost, "/api/projects/"+id+"/assets", map[string]any{
 					"name": name, "mime": mime, "base64": args["base64"],
 				})
+			},
+		},
+		{
+			ID: "files.roots", Summary: "List folders available for image import: the active project, Pictures and Downloads.",
+			InputSchema: objectSchema(map[string]any{}),
+			Run: func(args map[string]any) (any, error) {
+				return map[string]any{"roots": a.fileRoots()}, nil
+			},
+		},
+		{
+			ID: "files.list", Summary: "List folders and images in an allowed folder. Defaults to Pictures.",
+			InputSchema: objectSchema(map[string]any{"root": strProp(), "path": strProp()}),
+			Run: func(args map[string]any) (any, error) {
+				root := optString(args, "root")
+				if root == "" {
+					root = "pictures"
+				}
+				path, entries, err := a.listPickerFiles(root, optString(args, "path"))
+				if err != nil {
+					return nil, err
+				}
+				return map[string]any{"root": root, "path": path, "entries": entries}, nil
+			},
+		},
+		{
+			ID: "files.read", Summary: "Read a listed image as a base64 data URL so it can be added to a project.",
+			InputSchema: objectSchema(map[string]any{"root": strProp(), "path": strProp()}, "path"),
+			Run: func(args map[string]any) (any, error) {
+				root := optString(args, "root")
+				if root == "" {
+					root = "pictures"
+				}
+				return a.readPickerFile(root, optString(args, "path"))
 			},
 		},
 		{
@@ -396,10 +430,23 @@ func (a *App) mcpCatalog() map[string]mcpToolEntry {
 			},
 		},
 		{
-			ID: "studio.list_boards", Summary: "List Studio boards from the WebView storage.",
+			ID: "studio.list_boards", Summary: "List Studio boards from the active project's SQLite store.",
 			InputSchema: objectSchema(map[string]any{}),
 			Run: func(args map[string]any) (any, error) {
-				return a.mcpBridge("studio.list_boards", map[string]any{})
+				projectID := a.projects.activeProjectID()
+				if projectID == "" {
+					return map[string]any{"boards": []any{}}, nil
+				}
+				result, err := a.projectsCall(http.MethodGet, "/api/projects/"+projectID+"/studio", nil)
+				if err != nil {
+					return nil, err
+				}
+				payload, _ := result.(map[string]any)
+				state, _ := payload["state"].(map[string]any)
+				if state == nil {
+					return map[string]any{"boards": []any{}}, nil
+				}
+				return map[string]any{"boards": []any{state["board"]}}, nil
 			},
 		},
 		{
@@ -410,7 +457,12 @@ func (a *App) mcpCatalog() map[string]mcpToolEntry {
 				if err != nil {
 					return nil, err
 				}
-				return a.mcpBridge("studio.get_board", map[string]any{"projectId": projectID})
+				result, err := a.projectsCall(http.MethodGet, "/api/projects/"+projectID+"/studio", nil)
+				if err != nil {
+					return nil, err
+				}
+				payload, _ := result.(map[string]any)
+				return map[string]any{"snapshot": payload["state"]}, nil
 			},
 		},
 		{
@@ -425,9 +477,12 @@ func (a *App) mcpCatalog() map[string]mcpToolEntry {
 				if !ok {
 					return nil, fmt.Errorf("snapshot is required")
 				}
-				return a.mcpBridge("studio.put_board", map[string]any{
-					"projectId": projectID, "snapshot": snapshot,
-				})
+				if _, err := a.projectsCall(http.MethodPut,
+					"/api/projects/"+projectID+"/studio/state",
+					map[string]any{"state": snapshot}); err != nil {
+					return nil, err
+				}
+				return map[string]any{"snapshot": snapshot}, nil
 			},
 		},
 		{
@@ -438,7 +493,11 @@ func (a *App) mcpCatalog() map[string]mcpToolEntry {
 				if err != nil {
 					return nil, err
 				}
-				return a.mcpBridge("templates.list", map[string]any{"tool": tool})
+				templates, err := a.templates.list(tool)
+				if err != nil {
+					return nil, err
+				}
+				return map[string]any{"templates": templates}, nil
 			},
 		},
 		{
@@ -455,10 +514,21 @@ func (a *App) mcpCatalog() map[string]mcpToolEntry {
 				if err != nil {
 					return nil, err
 				}
-				return a.mcpBridge("templates.save", map[string]any{
-					"tool": tool, "name": name,
-					"description": optString(args, "description"), "data": args["data"],
+				data, ok := args["data"]
+				if !ok {
+					return nil, fmt.Errorf("data is required")
+				}
+				encoded, err := json.Marshal(data)
+				if err != nil {
+					return nil, err
+				}
+				record, err := a.templates.save(templateInput{
+					Tool: tool, Name: name, Description: optString(args, "description"), Data: encoded,
 				})
+				if err != nil {
+					return nil, err
+				}
+				return map[string]any{"template": record}, nil
 			},
 		},
 		{
@@ -479,26 +549,23 @@ func (a *App) mcpCatalog() map[string]mcpToolEntry {
 				if err != nil {
 					return nil, err
 				}
-				listed, err := a.mcpBridge("templates.list", map[string]any{"tool": tool})
+				template, err := a.templates.get(templateID)
 				if err != nil {
 					return nil, err
 				}
-				payload, _ := listed.(map[string]any)
-				templates, _ := payload["templates"].([]any)
-				for _, item := range templates {
-					template, _ := item.(map[string]any)
-					if template["id"] != templateID {
-						continue
-					}
-					if tool == "studio" {
-						return a.mcpBridge("studio.put_board", map[string]any{
-							"projectId": projectID, "snapshot": template["data"],
-						})
-					}
-					return a.projectsCall(http.MethodPut, "/api/projects/"+projectID+"/documents/brand",
-						map[string]any{"data": template["data"]})
+				if template.Tool != tool {
+					return nil, fmt.Errorf("template %s is not a %s template", templateID, tool)
 				}
-				return nil, fmt.Errorf("template not found: %s", templateID)
+				if tool == "studio" {
+					if _, err := a.projectsCall(http.MethodPut,
+						"/api/projects/"+projectID+"/studio/state",
+						map[string]any{"state": template.Data}); err != nil {
+						return nil, err
+					}
+					return map[string]any{"snapshot": template.Data}, nil
+				}
+				return a.projectsCall(http.MethodPut, "/api/projects/"+projectID+"/documents/brand",
+					map[string]any{"data": template.Data})
 			},
 		},
 		{
@@ -509,7 +576,10 @@ func (a *App) mcpCatalog() map[string]mcpToolEntry {
 				if err != nil {
 					return nil, err
 				}
-				return a.mcpBridge("templates.delete", map[string]any{"id": id})
+				if err := a.templates.delete(id); err != nil {
+					return nil, err
+				}
+				return map[string]any{"ok": true, "deleted": id}, nil
 			},
 		},
 		{

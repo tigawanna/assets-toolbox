@@ -350,15 +350,15 @@
 
 .expo-generate {
   min-height: 36px;
-  border-color: var(--accent);
-  background: var(--accent);
-  color: var(--on-ink);
+  border-color: var(--primary-bg);
+  background: var(--primary-bg);
+  color: var(--on-primary-bg);
   font-weight: 600;
 }
 
 .expo-generate:hover:not(:disabled) {
-  background: var(--ink-hover);
-  color: var(--on-ink);
+  filter: brightness(var(--primary-bg-hover-brightness));
+  color: var(--on-primary-bg);
 }
 
 .expo-spin {

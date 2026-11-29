@@ -211,6 +211,15 @@ export interface StudioHostApi {
     onChange: (snapshot: StudioSnapshot) => void | Promise<void>,
   ): () => void;
   lifecycle?: StudioLifecycle;
+  /** Hosts that persist exports themselves (e.g. the desktop app) can replace browser downloads. */
+  export?: {
+    /** A null result means the host cannot persist exports; use a browser download. */
+    saveZip(name: string, dataURL: string, projectId?: string): Promise<string | null>;
+  };
+  /** Optional in-app browser for images in the project folder or standard picture folders. */
+  files?: {
+    pickImageFiles?(): Promise<File[] | null>;
+  };
 }
 
 const StudioCapabilitiesContext = createContext<StudioHostApi | null>(null);

@@ -5,6 +5,7 @@ import type {
   AssetMoveRequest,
   AssetRecord,
   ModuleRecord,
+  ProjectDiscovery,
   ProjectId,
   ProjectManifest,
   ProjectSummary,
@@ -15,6 +16,12 @@ import { isProjectId } from "./types";
 export interface ProjectClient {
   listProjects(): Promise<ProjectSummary[]>;
   openProject(id: ProjectId): Promise<void>;
+  /** Read-only check of a user-chosen folder, before opening or creating. */
+  discoverProject(path: string): Promise<ProjectDiscovery>;
+  /** Adopt or create a toolbox inside a user-chosen project folder. */
+  openProjectPath(path: string, create: boolean): Promise<ProjectSummary>;
+  /** Move an app-managed project's data into a user-chosen project folder. */
+  moveProjectToFolder(id: ProjectId, path: string): Promise<ProjectSummary>;
   createProject(name: string): Promise<ProjectSummary>;
   getProject(id: ProjectId): Promise<ProjectManifest | null>;
   renameProject(id: ProjectId, name: string): Promise<ProjectSummary>;
@@ -51,7 +58,7 @@ export function setActiveProjectId(id: ProjectId | null): void {
   }
 }
 
-function hasNativeBackend(): boolean {
+export function hasNativeBackend(): boolean {
   if (typeof window === "undefined") return false;
   return Boolean((window as Window & { go?: { main?: { App?: object } } }).go?.main?.App);
 }

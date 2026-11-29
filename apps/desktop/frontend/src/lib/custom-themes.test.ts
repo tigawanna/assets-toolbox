@@ -6,6 +6,7 @@ import {
   getCustomTheme,
   listCustomThemes,
   saveCustomTheme,
+  themeHasUnsavedChanges,
   updateCustomTheme,
 } from "./custom-themes";
 import { resetAppearance, setThemeMode } from "./theme";
@@ -14,6 +15,7 @@ const moonlight = {
   name: "Moonlight",
   background: "#dfe7ff",
   accent: "#6366f1",
+  primary: "#4338ca",
   text: "#1e1b4b",
 };
 
@@ -27,6 +29,25 @@ beforeEach(() => {
   localStorage.clear();
   resetAppearance();
   freshStore();
+});
+
+describe("unsaved theme changes", () => {
+  const saved = {
+    accent: "#6366f1",
+    primary: "#4338ca",
+    background: "#dfe7ff",
+    text: "#1e1b4b",
+  };
+
+  it("stays clean when the four colours match, regardless of case", () => {
+    expect(themeHasUnsavedChanges(saved, { ...saved, accent: "#6366F1" })).toBe(false);
+  });
+
+  it("detects a change to any of the four editable colours", () => {
+    for (const key of ["accent", "primary", "background", "text"] as const) {
+      expect(themeHasUnsavedChanges({ ...saved, [key]: "#123456" }, saved)).toBe(true);
+    }
+  });
 });
 
 describe("saved custom themes", () => {
@@ -46,12 +67,14 @@ describe("saved custom themes", () => {
       name: "  Forest  ",
       background: "#10241A",
       accent: "#4ADE80",
+      primary: "#365314",
       text: "#E8F5E9",
     });
 
     expect(saved?.name).toBe("Forest");
     expect(saved?.background).toBe("#10241a");
     expect(saved?.accent).toBe("#4ade80");
+    expect(saved?.primary).toBe("#365314");
   });
 
   it("rejects empty names and invalid colours", () => {
@@ -77,6 +100,16 @@ describe("saved custom themes", () => {
 
     expect(document.documentElement.style.getPropertyValue("--canvas")).toBe("");
     expect(listCustomThemes()).toHaveLength(1);
+  });
+
+  it("inherits the accent as button fill for themes saved before the primary token", () => {
+    const legacy = JSON.stringify([
+      { id: "legacy", name: "Legacy", background: "#101010", accent: "#dd8558", text: "#fafafa" },
+    ]);
+    applyCustomThemesStorageEvent(
+      new StorageEvent("storage", { key: "assets-toolbox-custom-themes", newValue: legacy }),
+    );
+    expect(getCustomTheme("legacy")?.primary).toBe("#dd8558");
   });
 
   it("syncs the saved list from another tab", () => {

@@ -4,7 +4,7 @@ import { Check, Copy, Search } from "lucide-react";
 
 import { ProjectIdChip } from "../components/ProjectIdChip";
 import { ToolHeader, ToolHeaderButton } from "../components/ToolHeader";
-import { getActiveProjectId } from "../lib/projects/client";
+import { getActiveProjectId, getProjectClient } from "../lib/projects/client";
 import "./mcp.css";
 
 interface McpCall {
@@ -62,6 +62,29 @@ export function McpPage() {
   const [error, setError] = useState("");
   const [copied, setCopied] = useState("");
   const activeProjectId = getActiveProjectId();
+  const [activeProjectPath, setActiveProjectPath] = useState<string | undefined>(undefined);
+
+  useEffect(() => {
+    let current = true;
+    if (!activeProjectId) {
+      setActiveProjectPath(undefined);
+      return () => {
+        current = false;
+      };
+    }
+    void getProjectClient()
+      .listProjects()
+      .then((list) => {
+        if (current)
+          setActiveProjectPath(list.find((project) => project.id === activeProjectId)?.path);
+      })
+      .catch(() => {
+        // The prompt still works with the id alone.
+      });
+    return () => {
+      current = false;
+    };
+  }, [activeProjectId]);
 
   async function copyConfig(text: string, key: string) {
     try {
@@ -222,7 +245,7 @@ export function McpPage() {
           Studio's MCP slug is <code>studio</code>, not <code>screenshot-studio</code>.
         </p>
         {activeProjectId ? (
-          <ProjectIdChip projectId={activeProjectId} />
+          <ProjectIdChip projectId={activeProjectId} projectPath={activeProjectPath} />
         ) : (
           <p className="mcp-note">Open a project to copy its ID.</p>
         )}

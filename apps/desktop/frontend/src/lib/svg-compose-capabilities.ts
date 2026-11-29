@@ -9,6 +9,8 @@ import {
 } from "@tigawanna/svg-compose/ui";
 
 import { completeDesktopFlush, onDesktopFlush } from "./desktop";
+import { saveProjectExport } from "./exports";
+import { pickProjectFiles } from "./project-files";
 import { getActiveProjectId, getProjectClient } from "./projects/client";
 import { isProjectId, type ProjectId } from "./projects/types";
 
@@ -147,5 +149,16 @@ export const svgComposeCapabilities: SvgComposeCapabilities = {
     subscribeToFlush: (callback) => onDesktopFlush("workspace", callback),
     acknowledgeFlush: (succeeded, requestId) =>
       completeDesktopFlush("workspace", succeeded, requestId),
+  },
+  export: {
+    save: (name, dataURL, projectId) => {
+      const id =
+        projectId && isProjectId(projectId) ? projectId : (getActiveProjectId() ?? undefined);
+      return saveProjectExport(id, "compose", name, dataURL);
+    },
+  },
+  files: {
+    pickSvgFiles: () =>
+      pickProjectFiles({ title: "Import SVG from a folder", accept: "svg", multiple: true }),
   },
 };

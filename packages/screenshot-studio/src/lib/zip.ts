@@ -133,6 +133,15 @@ export function dataUrlToBytes(dataUrl: string): Uint8Array {
   return bytes;
 }
 
+/** Encode ZIP bytes as a data URL so a host can persist them itself. */
+export function bytesDataUrl(mime: string, bytes: Uint8Array): string {
+  let binary = "";
+  for (let index = 0; index < bytes.length; index += 8192) {
+    binary += String.fromCharCode(...bytes.subarray(index, index + 8192));
+  }
+  return `data:${mime};base64,${btoa(binary)}`;
+}
+
 export function downloadBlob(blob: Blob, filename: string): void {
   const url = URL.createObjectURL(blob);
   const link = document.createElement("a");
