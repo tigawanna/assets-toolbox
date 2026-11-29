@@ -10,6 +10,7 @@ import { StudioRuntimeProvider } from "@/ui/provider";
 
 export const Route = createFileRoute("/board/$projectId")({
   component: BoardPage,
+  ssr: false,
 });
 
 function BoardPage() {

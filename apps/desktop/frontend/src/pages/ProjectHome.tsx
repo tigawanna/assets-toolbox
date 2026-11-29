@@ -1,7 +1,10 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useNavigate } from "@tanstack/react-router";
-import { Eclipse, Moon, Plus, Search, Sun, Trash2, X } from "lucide-react";
+import { Copy, Eclipse, Moon, Plus, Search, Sun, Trash2, X } from "lucide-react";
 
+import { agentProjectPrompt } from "../components/ProjectIdChip";
+import { copyText } from "../lib/dev-error-report";
+import { clearComposeWorkspaceBackup } from "../lib/svg-compose-capabilities";
 import { getActiveProjectId, getProjectClient, setActiveProjectId } from "../lib/projects/client";
 import { THEME_LABELS, nextTheme, toggleTheme, useTheme } from "../lib/theme";
 import type { ProjectSummary } from "../lib/projects/types";
@@ -89,6 +92,7 @@ export function ProjectHome() {
     async (project: ProjectSummary) => {
       try {
         await getProjectClient().deleteProject(project.id);
+        clearComposeWorkspaceBackup(project.id);
         if (getActiveProjectId() === project.id) setActiveProjectId(null);
         await load();
       } catch (cause) {
@@ -121,6 +125,26 @@ export function ProjectHome() {
           </span>
         </span>
         {activeId === project.id ? <span className="launch-project-active">ACTIVE</span> : null}
+        <span
+          className="launch-project-copy-id"
+          role="button"
+          tabIndex={0}
+          aria-label={`Copy MCP agent prompt for ${project.name}`}
+          title="Copy project ID and MCP hint for an agent"
+          onClick={(event) => {
+            event.stopPropagation();
+            void copyText(agentProjectPrompt(project.id));
+          }}
+          onKeyDown={(event) => {
+            if (event.key === "Enter" || event.key === " ") {
+              event.preventDefault();
+              event.stopPropagation();
+              void copyText(agentProjectPrompt(project.id));
+            }
+          }}
+        >
+          <Copy size={13} aria-hidden="true" />
+        </span>
         <span
           className="launch-project-delete"
           role="button"

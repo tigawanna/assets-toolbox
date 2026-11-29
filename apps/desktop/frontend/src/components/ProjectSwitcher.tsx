@@ -38,6 +38,11 @@ export function ProjectSwitcher({ collapsed = false }: { collapsed?: boolean }) 
     (id: ProjectId) => {
       setActiveProjectId(id);
       setActive(id);
+      void getProjectClient()
+        .openProject(id)
+        .catch(() => {
+          // Active-project bookkeeping must never block navigation.
+        });
       const parts = location.pathname.split("/");
       const tool = parts[3];
       if (parts[1] === "projects" && parts[2] && tool && tool !== "") {

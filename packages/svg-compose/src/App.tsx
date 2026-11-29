@@ -52,6 +52,8 @@ type SaveState = "loading" | "saving" | "saved" | "backup" | "error" | "empty";
 
 export type AppProps = {
   capabilities: SvgComposeCapabilities;
+  /** Root project id supplied by project-aware hosts; standalone hosts omit it. */
+  projectId?: string;
   onReady?: (flush: SvgComposeFlush | null) => void;
   onHome?: () => void;
   embedded?: boolean;
@@ -66,7 +68,13 @@ const SAVE_LABELS: Record<SaveState, string> = {
   empty: "Autosave ready",
 };
 
-export default function App({ capabilities, onReady, onHome, embedded = false }: AppProps) {
+export default function App({
+  capabilities,
+  projectId,
+  onReady,
+  onHome,
+  embedded = false,
+}: AppProps) {
   const capabilitiesRef = useRef(capabilities);
   capabilitiesRef.current = capabilities;
   const containerRef = useRef<HTMLDivElement>(null);
@@ -125,7 +133,7 @@ export default function App({ capabilities, onReady, onHome, embedded = false }:
       setSaveState("saving");
 
       try {
-        const saved = await host.workspace.save(pending);
+        const saved = await host.workspace.save(pending, workspaceId);
         if (revision === saveRevisionRef.current) {
           host.backup.save(saved, { workspaceId, updatedAt: saved.updatedAt });
           pendingSaveRef.current = null;
@@ -170,6 +178,8 @@ export default function App({ capabilities, onReady, onHome, embedded = false }:
   useEffect(() => {
     const container = containerRef.current;
     if (!container) return;
+    // A scope change must not carry the previous project's unsaved document.
+    pendingSaveRef.current = null;
     const stage = new Stage(container);
     stageRef.current = stage;
     hydrationBaselineRef.current = documentKey(stage.snapshot());
@@ -216,11 +226,11 @@ export default function App({ capabilities, onReady, onHome, embedded = false }:
       try {
         setSaveState("loading");
         const host = capabilitiesRef.current;
-        const workspaceId = await host.workspace.id().catch(() => "");
+        const workspaceId = await host.workspace.id(projectId).catch(() => "");
         if (cancelled) return;
         workspaceIdRef.current = workspaceId;
         const [server, local] = await Promise.all([
-          host.workspace.load().catch(() => null),
+          host.workspace.load(workspaceId).catch(() => null),
           Promise.resolve()
             .then(() => host.backup.load(workspaceId))
             .catch(() => null),
@@ -313,12 +323,13 @@ export default function App({ capabilities, onReady, onHome, embedded = false }:
       unsubscribe();
       stage.destroy();
       stageRef.current = null;
+      pendingSaveRef.current = null;
       hydratedRef.current = false;
       hydrationBaselineRef.current = "";
       editedDuringHydrationRef.current = false;
       if (hydrationRef.current === hydration) hydrationRef.current = null;
     };
-  }, [notify, queueSave]);
+  }, [notify, projectId, queueSave]);
 
   useEffect(() => {
     const lifecycle = capabilitiesRef.current.lifecycle;

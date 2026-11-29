@@ -1,14 +1,20 @@
 import { useCallback, useEffect } from "react";
-import { useNavigate } from "@tanstack/react-router";
+import { useNavigate, useParams } from "@tanstack/react-router";
 import { App as SvgComposeApp } from "@tigawanna/svg-compose/ui";
 
 import { setDesktopModuleActive, type DesktopFlush } from "../lib/desktop";
 import { useFlushRegistry } from "../lib/flush";
+import { isProjectId } from "../lib/projects/types";
 import { svgComposeCapabilities } from "../lib/svg-compose-capabilities";
 
 export function SvgComposeRoute() {
   const navigate = useNavigate();
-  const { register } = useFlushRegistry();
+  const params = useParams({ strict: false });
+  const projectId =
+    "projectId" in params && typeof params.projectId === "string" && isProjectId(params.projectId)
+      ? params.projectId
+      : undefined;
+  const { register } = useFlushRegistry(projectId);
   const onReady = useCallback(
     (flush: DesktopFlush | null) => register("workspace", flush),
     [register],
@@ -27,6 +33,7 @@ export function SvgComposeRoute() {
     <div className="editor-page">
       <SvgComposeApp
         embedded
+        projectId={projectId}
         capabilities={svgComposeCapabilities}
         onReady={onReady}
         onHome={goHome}

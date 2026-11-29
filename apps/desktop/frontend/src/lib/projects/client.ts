@@ -14,6 +14,7 @@ import { isProjectId } from "./types";
 
 export interface ProjectClient {
   listProjects(): Promise<ProjectSummary[]>;
+  openProject(id: ProjectId): Promise<void>;
   createProject(name: string): Promise<ProjectSummary>;
   getProject(id: ProjectId): Promise<ProjectManifest | null>;
   renameProject(id: ProjectId, name: string): Promise<ProjectSummary>;

@@ -10,19 +10,27 @@ import {
 import type { DesktopFlush, DesktopModule } from "./desktop";
 
 interface FlushRegistry {
-  register: (module: DesktopModule, flush: DesktopFlush | null) => void;
+  register: (module: DesktopModule, flush: DesktopFlush | null, projectId?: string) => void;
   flushAll: () => Promise<boolean>;
 }
 
 const FlushContext = createContext<FlushRegistry | null>(null);
 
-export function DesktopFlushProvider({ children }: { children: ReactNode }) {
-  const modules = useRef(new Map<DesktopModule, DesktopFlush>());
+/** Project-scoped registrations cannot be overwritten by another project's mount. */
+export const flushKey = (module: DesktopModule, projectId?: string) =>
+  projectId ? `${module}:${projectId}` : module;
 
-  const register = useCallback((module: DesktopModule, flush: DesktopFlush | null) => {
-    if (flush) modules.current.set(module, flush);
-    else modules.current.delete(module);
-  }, []);
+export function DesktopFlushProvider({ children }: { children: ReactNode }) {
+  const modules = useRef(new Map<string, DesktopFlush>());
+
+  const register = useCallback(
+    (module: DesktopModule, flush: DesktopFlush | null, projectId?: string) => {
+      const key = flushKey(module, projectId);
+      if (flush) modules.current.set(key, flush);
+      else modules.current.delete(key);
+    },
+    [],
+  );
 
   const flushAll = useCallback(async () => {
     const results = await Promise.all(
@@ -41,16 +49,28 @@ export function DesktopFlushProvider({ children }: { children: ReactNode }) {
   return <FlushContext.Provider value={value}>{children}</FlushContext.Provider>;
 }
 
-export function useDesktopFlush(module: DesktopModule, flush: DesktopFlush | null) {
-  const { register } = useFlushRegistry();
+export function useDesktopFlush(
+  module: DesktopModule,
+  flush: DesktopFlush | null,
+  projectId?: string,
+) {
+  const { register } = useFlushRegistry(projectId);
   useEffect(() => {
     register(module, flush);
     return () => register(module, null);
   }, [flush, module, register]);
 }
 
-export function useFlushRegistry(): FlushRegistry {
+export function useFlushRegistry(projectId?: string): FlushRegistry {
   const registry = useContext(FlushContext);
-  if (!registry) throw new Error("DesktopFlushProvider is missing");
-  return registry;
+  const scoped = useMemo(() => {
+    if (!registry || !projectId) return registry;
+    return {
+      register: (module: DesktopModule, flush: DesktopFlush | null) =>
+        registry.register(module, flush, projectId),
+      flushAll: registry.flushAll,
+    };
+  }, [projectId, registry]);
+  if (!scoped) throw new Error("DesktopFlushProvider is missing");
+  return scoped;
 }

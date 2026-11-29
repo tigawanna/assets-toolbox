@@ -245,6 +245,9 @@ importers:
       react-konva:
         specifier: 19.2.0
         version: 19.2.0(@types/react@19.3.0)(konva@9.3.22)(react-dom@19.2.5(react@19.2.5))(react@19.2.5)
+      react-zoom-pan-pinch:
+        specifier: ^4.4.0
+        version: 4.4.0(react-dom@19.2.5(react@19.2.5))(react@19.2.5)
       tailwind-merge:
         specifier: ^3.4.0
         version: 3.7.1

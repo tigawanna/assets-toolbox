@@ -37,8 +37,8 @@ export function ScreenshotStudioBoardRoute({ projectId }: { projectId: string })
   const navigate = useNavigate();
   const { register } = useFlushRegistry();
   const onReady = useCallback(
-    (flush: DesktopFlush | null) => register("studio", flush),
-    [register],
+    (flush: DesktopFlush | null) => register("studio", flush, projectId),
+    [projectId, register],
   );
   const goHome = useCallback(() => {
     void navigate({ to: "/packages/screenshot-studio" });

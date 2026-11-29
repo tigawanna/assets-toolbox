@@ -1,6 +1,10 @@
 import type { StageSnapshot, StageViewport } from "../canvas/stage";
 
 const LOCAL_KEY = "svg-compose:workspace:v1";
+/** Pre-project backup written by older builds; migration source only. */
+export const LEGACY_LOCAL_KEY = LOCAL_KEY;
+/** Namespace for hosts that have no project or native workspace id. */
+export const STANDALONE_WORKSPACE_ID = "standalone";
 
 export type WorkspaceDocument = {
   id: string;
@@ -29,19 +33,44 @@ export const isWorkspaceDocument = (value: unknown): value is WorkspaceDocument 
   );
 };
 
-const localStorageKey = (workspaceId: string) =>
-  workspaceId === "" ? LOCAL_KEY : `${LOCAL_KEY}:${workspaceId}`;
+/** Every browser backup lives under a namespace; the bare global key is legacy. */
+export const localWorkspaceKey = (workspaceId: string) =>
+  `${LOCAL_KEY}:${workspaceId || STANDALONE_WORKSPACE_ID}`;
 
-/** Load a validated browser backup, optionally namespaced by the host workspace. */
-export function loadWorkspaceFromLocal(workspaceId = ""): WorkspaceDocument | null {
+const readDocument = (key: string): WorkspaceDocument | null => {
   try {
-    const raw = localStorage.getItem(localStorageKey(workspaceId));
+    const raw = localStorage.getItem(key);
     if (!raw) return null;
     const parsed: unknown = JSON.parse(raw);
     return isWorkspaceDocument(parsed) ? parsed : null;
   } catch {
     return null;
   }
+};
+
+/**
+ * Move the old un-namespaced backup into the first workspace that asks for it.
+ * Removing the source key is what keeps a second project from inheriting it.
+ */
+export function migrateLegacyWorkspaceBackup(workspaceId = ""): WorkspaceDocument | null {
+  const legacy = readDocument(LEGACY_LOCAL_KEY);
+  if (!legacy) return null;
+  const key = localWorkspaceKey(workspaceId);
+  try {
+    if (!localStorage.getItem(key)) localStorage.setItem(key, JSON.stringify(legacy));
+    localStorage.removeItem(LEGACY_LOCAL_KEY);
+  } catch {
+    // Storage may be unavailable; leave the source intact for a later attempt.
+  }
+  return legacy;
+}
+
+/** Load a validated browser backup, optionally namespaced by the host workspace. */
+export function loadWorkspaceFromLocal(workspaceId = ""): WorkspaceDocument | null {
+  const scoped = readDocument(localWorkspaceKey(workspaceId));
+  // Always clear a stale legacy key, even when this project already has data.
+  const migrated = migrateLegacyWorkspaceBackup(workspaceId);
+  return scoped ?? migrated;
 }
 
 /** Persist a browser backup without requiring a Node or native host. */
@@ -55,7 +84,7 @@ export function saveWorkspaceToLocal(
     updatedAt: options.updatedAt ?? new Date().toISOString(),
   };
   try {
-    localStorage.setItem(localStorageKey(options.workspaceId ?? ""), JSON.stringify(saved));
+    localStorage.setItem(localWorkspaceKey(options.workspaceId ?? ""), JSON.stringify(saved));
     return saved;
   } catch {
     return null;

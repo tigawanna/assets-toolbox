@@ -2,7 +2,9 @@ import { Fragment, useCallback, useEffect, useMemo, useState } from "react";
 
 import { Check, Copy, Search } from "lucide-react";
 
+import { ProjectIdChip } from "../components/ProjectIdChip";
 import { ToolHeader, ToolHeaderButton } from "../components/ToolHeader";
+import { getActiveProjectId } from "../lib/projects/client";
 import "./mcp.css";
 
 interface McpCall {
@@ -59,6 +61,7 @@ export function McpPage() {
   const [toolQuery, setToolQuery] = useState("");
   const [error, setError] = useState("");
   const [copied, setCopied] = useState("");
+  const activeProjectId = getActiveProjectId();
 
   async function copyConfig(text: string, key: string) {
     try {
@@ -210,6 +213,19 @@ export function McpPage() {
           <span>ASSETS_TOOLBOX_MCP_STDIO</span> speak JSON-RPC lines on stdin/stdout
           <span>ASSETS_TOOLBOX_WORKER</span> override the generation sidecar path
         </div>
+      </section>
+
+      <section className="mcp-section mcp-project-panel">
+        <h2>This project</h2>
+        <p className="mcp-note">
+          Give an agent the snippet below so it knows which project and tool to target. Screenshot
+          Studio's MCP slug is <code>studio</code>, not <code>screenshot-studio</code>.
+        </p>
+        {activeProjectId ? (
+          <ProjectIdChip projectId={activeProjectId} />
+        ) : (
+          <p className="mcp-note">Open a project to copy its ID.</p>
+        )}
       </section>
 
       <section className="mcp-section">

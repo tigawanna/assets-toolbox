@@ -4,6 +4,7 @@ export type { SvgComposeCapabilities, SvgComposeFlush } from "../lib/capabilitie
 export {
   isWorkspaceDocument,
   loadWorkspaceFromLocal,
+  localWorkspaceKey,
   saveWorkspaceToLocal,
 } from "../lib/workspace";
 export type { WorkspaceDocument, WorkspaceInput } from "../lib/workspace";

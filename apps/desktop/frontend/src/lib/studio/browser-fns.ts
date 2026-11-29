@@ -41,8 +41,11 @@ import {
   variantBoardName,
 } from "@tigawanna/screenshot-studio/core";
 
+import { getProjectClient } from "../projects/client";
+import type { ProjectId } from "../projects/types";
 import {
   deleteProject as deleteStoredProject,
+  isStudioSnapshot,
   listProjects,
   readProject as readStoredProject,
   withProjectLock,
@@ -80,7 +83,54 @@ const LEGACY_INDEX_KEY = `${STORAGE_PREFIX}index`;
 const LEGACY_PROJECT_PREFIX = `${STORAGE_PREFIX}project:`;
 const FOCUS_KEY = `${STORAGE_PREFIX}focused`;
 const DEFAULT_PROJECT_ID = "studio";
+const STUDIO_DOCUMENT_TOOL = "studio" as const;
 let legacyMigration: Promise<void> | null = null;
+
+/** Where a Studio snapshot lives: root projects use the generic document API. */
+export type StudioBackend = "document" | "legacy";
+
+export function studioBackendFor(projectId?: string | null): StudioBackend {
+  return resolveProjectId(projectId).startsWith("p_") ? "document" : "legacy";
+}
+
+/** Derives the project/document key for a root project's Studio snapshot. */
+export function studioDocumentKey(projectId: string): {
+  projectId: ProjectId;
+  tool: typeof STUDIO_DOCUMENT_TOOL;
+} {
+  return { projectId: projectId as ProjectId, tool: STUDIO_DOCUMENT_TOOL };
+}
+
+const migratedDocuments = new Map<string, Promise<void>>();
+
+/** One-time IDB → documents/studio.json import, only when no document exists yet. */
+async function importLegacyStudioSnapshot(projectId: string): Promise<void> {
+  const { projectId: id, tool } = studioDocumentKey(projectId);
+  const client = getProjectClient();
+  if ((await client.getDocument<StudioSnapshot>(id, tool)) !== null) return;
+  const legacy = await readStoredProject(projectId);
+  if (legacy === null || !isStudioSnapshot(legacy.snapshot)) return;
+  await client.saveDocument(id, tool, clone(legacy.snapshot));
+}
+
+function ensureStudioDocument(projectId: string): Promise<void> {
+  if (studioBackendFor(projectId) !== "document") return Promise.resolve();
+  let pending = migratedDocuments.get(projectId);
+  if (pending === undefined) {
+    pending = importLegacyStudioSnapshot(projectId).catch((cause: unknown) => {
+      // Allow a later operation to retry instead of losing the IDB snapshot.
+      migratedDocuments.delete(projectId);
+      throw cause;
+    });
+    migratedDocuments.set(projectId, pending);
+  }
+  return pending;
+}
+
+/** Test helper: forget which projects have already been checked for migration. */
+export function resetStudioDocumentMigrations(): void {
+  migratedDocuments.clear();
+}
 
 function clone<T>(value: T): T {
   return JSON.parse(JSON.stringify(value)) as T;
@@ -172,14 +222,28 @@ function resolveProjectId(projectId?: string | null): string {
 }
 
 async function readProject(projectId?: string | null): Promise<StoredProject | null> {
-  return readStoredProject(resolveProjectId(projectId));
+  const id = resolveProjectId(projectId);
+  if (studioBackendFor(id) === "legacy") return readStoredProject(id);
+  await ensureStudioDocument(id);
+  const { projectId: documentId, tool } = studioDocumentKey(id);
+  const document = await getProjectClient().getDocument<StudioSnapshot>(documentId, tool);
+  if (document === null || !isStudioSnapshot(document.data)) return null;
+  return { snapshot: clone(document.data), updatedAt: document.updatedAt };
 }
 
 async function writeProject(projectId: string, snapshot: StudioSnapshot): Promise<StoredProject> {
-  return writeStoredProject(projectId, clone(snapshot));
+  const copy = clone(snapshot);
+  if (studioBackendFor(projectId) === "legacy") return writeStoredProject(projectId, copy);
+  await ensureStudioDocument(projectId);
+  const { projectId: documentId, tool } = studioDocumentKey(projectId);
+  const document = await getProjectClient().saveDocument(documentId, tool, copy);
+  return { snapshot: copy, updatedAt: document.updatedAt };
 }
 
 async function deleteProject(projectId: string): Promise<void> {
+  // Root projects are removed through the project API; keep the IDB migration
+  // source intact rather than deleting a snapshot that may not be imported yet.
+  if (studioBackendFor(projectId) === "document") return;
   await deleteStoredProject(projectId);
 }
 
@@ -375,23 +439,35 @@ export const cloneBoard: Fn<
   });
 
 export const loadStudio: Fn<ProjectRef, StudioSnapshot> = async ({ data }) => {
-  await migrateLegacyProjects();
-  return loadSnapshot(data.projectId);
+  const id = resolveProjectId(data.projectId);
+  return withSerializedProject(id, () => loadSnapshot(id));
 };
 
 export const putStudio: Fn<ProjectRef & { snapshot: StudioSnapshot }, StudioSnapshot> = async ({
   data,
 }) => {
-  await writeProject(resolveProjectId(data.projectId), data.snapshot);
+  const id = resolveProjectId(data.projectId);
+  await withSerializedProject(id, () => writeProject(id, data.snapshot));
   return data.snapshot;
 };
+
+/**
+ * Single seam for imported image bytes. The package renderer and slice exporter
+ * both read `snapshot.assets` data URLs, so images stay inline for now. When
+ * externalisation lands, this is where root documents can call
+ * `getProjectClient().addAsset(projectId, …)` and keep only asset ids in the
+ * snapshot; export/preview then resolve those ids back to blob URLs.
+ */
+function studioAssetFromImport(name: string, mime: string, data: string): AssetRow {
+  return createAsset(name, mime, data);
+}
 
 export const addAsset: Fn<
   ProjectRef & { name: string; mime: string; data: string },
   StudioSnapshot & { assetId: string }
 > = async ({ data }) => {
   if (!data.data.startsWith("data:")) throw new Error("Assets must be data URLs");
-  const asset = createAsset(data.name, data.mime, data.data);
+  const asset = studioAssetFromImport(data.name, data.mime, data.data);
   const snapshot = await commit(
     data.projectId,
     { kind: "edit", label: `Import ${data.name}`, node: { id: asset.id, x: 0, y: 0 } },

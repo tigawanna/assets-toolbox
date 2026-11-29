@@ -1,4 +1,5 @@
 import type { ProjectClient } from "./client";
+import { TOOL_IDS } from "./types";
 import type {
   AssetId,
   AssetKind,
@@ -124,17 +125,45 @@ export function createBrowserProjectClient(): ProjectClient {
   return {
     async listProjects() {
       const db = await openDatabase();
-      const transaction = db.transaction("projects", "readonly");
+      const transaction = db.transaction(["projects", "documents", "assets"], "readonly");
       const projects = await resultOf(
         transaction.objectStore("projects").getAll() as IDBRequest<StoredProject[]>,
       );
+      const documentKeys = await resultOf(transaction.objectStore("documents").getAllKeys());
+      const assetKeys = await resultOf(transaction.objectStore("assets").getAllKeys());
       await done(transaction);
       db.close();
       return projects
-        .map(toSummary)
+        .map((project) => {
+          const prefix = `${project.id}:`;
+          const tools = new Set(
+            documentKeys
+              .filter((key) => keyText(key).startsWith(prefix))
+              .map((key) => keyText(key).split(":").at(-1))
+              .filter((tool): tool is ToolId => TOOL_IDS.includes(tool as ToolId)),
+          );
+          return {
+            ...toSummary(project),
+            counts: {
+              assets: assetKeys.filter((key) => keyText(key).startsWith(prefix)).length,
+              tools: tools.size,
+            },
+          };
+        })
         .sort((left, right) => right.updatedAt.localeCompare(left.updatedAt));
     },
 
+    async openProject(id) {
+      const db = await openDatabase();
+      const transaction = db.transaction("projects", "readwrite");
+      const projects = transaction.objectStore("projects");
+      const project = await resultOf(projects.get(id) as IDBRequest<StoredProject | undefined>);
+      if (project) {
+        projects.put({ ...project, lastOpenedAt: new Date().toISOString() });
+      }
+      await done(transaction);
+      db.close();
+    },
     async createProject(name) {
       const now = new Date().toISOString();
       const project: StoredProject = {
@@ -231,6 +260,7 @@ export function createBrowserProjectClient(): ProjectClient {
         const documentKeys = await resultOf(transaction.objectStore("documents").getAllKeys());
         const tools = new Set(
           documentKeys
+            .filter((key) => keyText(key).startsWith(`${projectId}:`))
             .map((key) => keyText(key).split(":").at(-1))
             .filter((value): value is ToolId => Boolean(value)),
         );

@@ -4,6 +4,7 @@ import { useLiveQuery } from "@tanstack/react-db";
 import {
   BookmarkPlus,
   Download,
+  Eye,
   Library,
   LocateFixed,
   PanelLeft,
@@ -17,11 +18,12 @@ import {
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { flushSync } from "react-dom";
 
-import { downloadSnapshotsZip } from "@/canvas/export-slices";
+import { downloadSnapshotsZip, exportSnapshotSlices } from "@/canvas/export-slices";
 import { CanvasHost } from "@/canvas/canvas-host";
 import type { StudioFlush } from "@/ui/capabilities";
 import { useStudioCapabilities } from "@/ui/capabilities";
 import { StudioPortalProvider } from "@/ui/portal";
+import { StudioSlicePreview, type StudioPreviewItem } from "@/ui/slice-preview";
 import { useStudioRuntime } from "@/ui/provider";
 import { ScreenshotStudioIcon } from "@/components/brand-icon";
 import { BoardCloneMenu } from "@/components/board-clone-menu";
@@ -78,6 +80,7 @@ function busyLabel(busy: string): string {
   if (busy === "delete-strip") return "Deleting strip…";
   if (busy === "clone") return "Duplicating strip…";
   if (busy === "export") return "Exporting…";
+  if (busy === "preview") return "Rendering preview…";
   return "Working…";
 }
 
@@ -157,6 +160,8 @@ function StudioShell({
   const [busy, setBusy] = useState("");
   const [templateOpen, setTemplateOpen] = useState(false);
   const [templateName, setTemplateName] = useState("");
+  const [previewItems, setPreviewItems] = useState<StudioPreviewItem[]>([]);
+  const [previewIndex, setPreviewIndex] = useState(0);
   const [hydratedProjectId, setHydratedProjectId] = useState<string | null>(null);
   const hydrated = hydratedProjectId === projectId;
   const undoRef = useRef<() => void>(() => {});
@@ -797,6 +802,23 @@ function StudioShell({
     }
   }
 
+  async function previewCollection() {
+    const generation = mutations.captureGeneration();
+    if (!isProjectCurrent(generation)) return;
+    markBusy("preview");
+    setError("");
+    try {
+      const slices = await exportSnapshotSlices({ board, nodes, events, assets });
+      if (!isProjectCurrent(generation)) return;
+      setPreviewItems(slices.map(({ name, dataUrl }) => ({ title: name, src: dataUrl })));
+      setPreviewIndex(0);
+    } catch (cause: unknown) {
+      reportError(cause, "Could not render the preview", generation);
+    } finally {
+      if (isProjectCurrent(generation)) setBusy("");
+    }
+  }
+
   function selectCanvas(id: string | null) {
     if (id === null) {
       setSelectedId(null);
@@ -1100,6 +1122,18 @@ function StudioShell({
         <Button
           variant="ghost"
           size={embedded ? "icon-xs" : "xs"}
+          data-testid="preview-board"
+          disabled={busy !== ""}
+          title="Preview every scene strip on this board"
+          aria-label="Preview board"
+          onClick={() => void previewCollection()}
+        >
+          <Eye />
+          {embedded ? null : "Preview"}
+        </Button>
+        <Button
+          variant="default"
+          size="xs"
           data-testid="export-board"
           disabled={busy !== ""}
           title="Download every scene strip on this board as PNGs"
@@ -1107,7 +1141,7 @@ function StudioShell({
           onClick={() => void exportCollection()}
         >
           <Download />
-          {embedded ? null : exportLabel}
+          {exportLabel}
         </Button>
         <Button
           variant="ghost"
@@ -1345,6 +1379,12 @@ function StudioShell({
           </button>
         )}
       </div>
+      <StudioSlicePreview
+        items={previewItems}
+        index={previewIndex}
+        onIndexChange={setPreviewIndex}
+        onClose={() => setPreviewItems([])}
+      />
     </div>
   );
 }

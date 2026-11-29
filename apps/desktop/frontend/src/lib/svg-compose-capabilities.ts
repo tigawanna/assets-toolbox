@@ -1,6 +1,7 @@
 import {
   isWorkspaceDocument,
   loadWorkspaceFromLocal,
+  localWorkspaceKey,
   saveWorkspaceToLocal,
   type SvgComposeCapabilities,
   type WorkspaceDocument,
@@ -8,6 +9,8 @@ import {
 } from "@tigawanna/svg-compose/ui";
 
 import { completeDesktopFlush, onDesktopFlush } from "./desktop";
+import { getActiveProjectId, getProjectClient } from "./projects/client";
+import { isProjectId, type ProjectId } from "./projects/types";
 
 interface NativeWorkspaceApp {
   WorkspaceID?: () => Promise<string>;
@@ -50,23 +53,71 @@ async function saveWorkspaceToHttp(document: WorkspaceInput): Promise<WorkspaceD
   return result.document;
 }
 
+/** Resolve a project id first; the native workspace hash is only a legacy fallback. */
+async function resolveWorkspaceId(projectId?: string): Promise<string> {
+  if (projectId && isProjectId(projectId)) return projectId;
+  const active = getActiveProjectId();
+  if (active) return active;
+  try {
+    return (await nativeWorkspace()?.WorkspaceID?.()) ?? "";
+  } catch {
+    return "";
+  }
+}
+
+const asProjectDocument = (
+  projectId: ProjectId,
+  data: unknown,
+  updatedAt: string,
+): WorkspaceDocument | null => {
+  const document = { ...(data as object), id: projectId, updatedAt };
+  return isWorkspaceDocument(document) ? document : null;
+};
+
+async function loadProjectWorkspace(projectId: ProjectId): Promise<WorkspaceDocument | null> {
+  const record = await getProjectClient().getDocument(projectId, "compose");
+  if (!record) return null;
+  return asProjectDocument(projectId, record.data, record.updatedAt);
+}
+
+async function saveProjectWorkspace(
+  document: WorkspaceInput,
+  projectId: ProjectId,
+): Promise<WorkspaceDocument> {
+  const record = await getProjectClient().saveDocument(projectId, "compose", document);
+  const saved = asProjectDocument(projectId, record.data, record.updatedAt);
+  if (!saved) throw new Error("The projects API returned an invalid document");
+  return saved;
+}
+
+/**
+ * Remove a project's Compose browser backup when its project is deleted.
+ */
+export function clearComposeWorkspaceBackup(projectId: string): void {
+  try {
+    localStorage.removeItem(localWorkspaceKey(projectId));
+  } catch {
+    // Storage may be unavailable; nothing to clean up in that case.
+  }
+}
+
 /** Stable desktop adapter; browser preview keeps the same-origin HTTP fallback. */
 export const svgComposeCapabilities: SvgComposeCapabilities = {
   workspace: {
-    id: async () => {
-      try {
-        return (await nativeWorkspace()?.WorkspaceID?.()) ?? "";
-      } catch {
-        return "";
-      }
-    },
-    load: async () => {
+    id: resolveWorkspaceId,
+    load: async (workspaceId) => {
+      const id = workspaceId ?? (await resolveWorkspaceId());
+      if (isProjectId(id)) return loadProjectWorkspace(id);
+      // Legacy migration shim: native binding first, then the global HTTP API.
       const app = nativeWorkspace();
       if (!app?.LoadWorkspace) return loadWorkspaceFromHttp();
       const document = await app.LoadWorkspace();
       return isWorkspaceDocument(document) ? document : null;
     },
-    save: async (document) => {
+    save: async (document, workspaceId) => {
+      const id = workspaceId ?? (await resolveWorkspaceId());
+      if (isProjectId(id)) return saveProjectWorkspace(document, id);
+      // Legacy migration shim; live edits now land in the project document API.
       const app = nativeWorkspace();
       if (!app?.SaveWorkspace) return saveWorkspaceToHttp(document);
       const saved = await app.SaveWorkspace({ ...document, id: "draft", updatedAt: "" });
@@ -83,11 +134,14 @@ export const svgComposeCapabilities: SvgComposeCapabilities = {
   lifecycle: {
     flushOnHide: (document, workspaceId) => {
       saveWorkspaceToLocal(document, { workspaceId });
-      if (typeof navigator !== "undefined" && typeof navigator.sendBeacon === "function") {
-        navigator.sendBeacon(
-          "/api/workspace",
-          new Blob([JSON.stringify(document)], { type: "application/json" }),
-        );
+      // Only legacy scopes still flush to the global /api/workspace shim.
+      if (!workspaceId || !isProjectId(workspaceId)) {
+        if (typeof navigator !== "undefined" && typeof navigator.sendBeacon === "function") {
+          navigator.sendBeacon(
+            "/api/workspace",
+            new Blob([JSON.stringify(document)], { type: "application/json" }),
+          );
+        }
       }
     },
     subscribeToFlush: (callback) => onDesktopFlush("workspace", callback),

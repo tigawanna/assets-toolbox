@@ -723,6 +723,24 @@
   font-size: calc(9px * var(--text-scale, 1));
 }
 
+.launch-project-copy-id {
+  display: inline-flex;
+  width: 26px;
+  height: 26px;
+  flex: 0 0 26px;
+  align-items: center;
+  justify-content: center;
+  border-radius: 6px;
+  color: var(--accent);
+  cursor: pointer;
+}
+
+.launch-project-copy-id:hover,
+.launch-project-copy-id:focus-visible {
+  background: var(--surface);
+  color: var(--accent);
+}
+
 .launch-project-delete {
   display: inline-flex;
   width: 26px;

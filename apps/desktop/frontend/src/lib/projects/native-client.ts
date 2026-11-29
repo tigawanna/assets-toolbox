@@ -39,6 +39,9 @@ export function createNativeProjectClient(): ProjectClient {
       const { projects } = await request<{ projects: ProjectSummary[] }>("/api/projects");
       return projects ?? [];
     },
+    async openProject(id) {
+      await request(`/api/projects/${encodeURIComponent(id)}/open`, { method: "POST" });
+    },
     async createProject(name) {
       const { project } = await request<{ project: ProjectSummary }>("/api/projects", {
         method: "POST",

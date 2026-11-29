@@ -51,7 +51,8 @@ function openDatabase(): Promise<IDBDatabase> {
   return opening;
 }
 
-function isSnapshot(value: unknown): value is StudioSnapshot {
+/** Shared shape check for snapshots coming from either IndexedDB or a project document. */
+export function isStudioSnapshot(value: unknown): value is StudioSnapshot {
   if (value === null || typeof value !== "object") return false;
   const snapshot = value as Partial<StudioSnapshot>;
   return (
@@ -69,7 +70,7 @@ function isStoredProject(value: unknown): value is StoredProjectRecord {
   return (
     typeof project.id === "string" &&
     typeof project.updatedAt === "string" &&
-    isSnapshot(project.snapshot)
+    isStudioSnapshot(project.snapshot)
   );
 }
 

@@ -36,7 +36,16 @@ function finalizeStyles() {
 
 if (process.argv.includes("--watch")) {
   watch(dist, { recursive: true }, (_event, filename) => {
-    if (filename?.endsWith(".d.ts")) finalize(join(dist, filename));
+    if (!filename?.endsWith(".d.ts")) return;
+    // A rebuild clears and rewrites dist; a file can disappear between the
+    // watcher event and this read. Wait for the next event instead of dying.
+    const file = join(dist, filename);
+    if (!existsSync(file)) return;
+    try {
+      finalize(file);
+    } catch (error) {
+      if (error.code !== "ENOENT") throw error;
+    }
   });
   finalizeStyles();
 } else {

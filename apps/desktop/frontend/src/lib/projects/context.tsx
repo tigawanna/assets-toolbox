@@ -122,7 +122,7 @@ export function useProjectDocument<T>(tool: ToolId, fallback: T) {
   const saveRef = useRef(saveNow);
   saveRef.current = saveNow;
 
-  useDesktopFlush("projects", saveNow);
+  useDesktopFlush("projects", saveNow, projectId);
 
   useEffect(() => {
     const flushOnHide = () => {

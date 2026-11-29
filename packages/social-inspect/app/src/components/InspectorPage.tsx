@@ -277,7 +277,7 @@ export function InspectorPage({
             /
           </span>
           <button
-            className="inspect-btn"
+            className={embedded ? "inspect-btn inspect-btn-ghost" : "inspect-btn"}
             type="submit"
             data-tour="inspect-button"
             disabled={loading || !input.trim()}

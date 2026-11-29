@@ -4,6 +4,7 @@ import { ArrowLeft, FolderOpen } from "lucide-react";
 
 import { AssetLibrary } from "../components/AssetLibrary";
 import { PackageIcon } from "../components/PackageIcon";
+import { ProjectIdChip } from "../components/ProjectIdChip";
 import { ToolHeader, ToolHeaderButton } from "../components/ToolHeader";
 import { getProjectClient } from "../lib/projects/client";
 import { ProjectProvider } from "../lib/projects/context";
@@ -55,10 +56,13 @@ export function ProjectDashboard() {
           title={project?.name ?? "Project"}
           description={`${project?.counts.assets ?? 0} assets · ${project?.counts.tools ?? 0} tools`}
           actions={
-            <ToolHeaderButton onClick={() => void navigate({ to: "/" })}>
-              <ArrowLeft size={13} />
-              Projects
-            </ToolHeaderButton>
+            <>
+              <ToolHeaderButton onClick={() => void navigate({ to: "/" })}>
+                <ArrowLeft size={13} />
+                Projects
+              </ToolHeaderButton>
+              {isProjectId(projectId) ? <ProjectIdChip projectId={projectId} /> : null}
+            </>
           }
         />
 

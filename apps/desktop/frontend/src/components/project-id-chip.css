@@ -1,0 +1,77 @@
+.project-id-chip {
+  display: inline-flex;
+  min-width: 0;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 5px 3px 8px;
+  border: 1px solid var(--accent);
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--accent) 8%, var(--surface));
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent) 12%, transparent);
+  color: var(--text);
+}
+
+.project-id-chip:hover,
+.project-id-chip:focus-within {
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 28%, transparent);
+}
+
+.project-id-chip-value {
+  overflow: hidden;
+  color: var(--accent);
+  font-family: var(--font-mono);
+  font-size: calc(10px * var(--text-scale, 1));
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.project-id-chip-copy,
+.project-id-chip-id {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 6px;
+  border: 0;
+  border-radius: 5px;
+  background: var(--accent);
+  color: var(--on-ink);
+  cursor: pointer;
+  font: inherit;
+  font-size: calc(10px * var(--text-scale, 1));
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.project-id-chip-id {
+  background: transparent;
+  color: var(--text-subtle);
+  font-weight: 400;
+}
+
+.project-id-chip-copy:hover,
+.project-id-chip-id:hover {
+  filter: brightness(1.08);
+}
+
+.project-id-chip-copy:focus-visible,
+.project-id-chip-id:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.sidebar .project-id-chip {
+  margin: 8px 8px 0;
+}
+
+.project-id-chip-compact {
+  justify-content: center;
+  padding: 3px;
+}
+
+.sidebar .project-id-chip-compact {
+  margin: 8px 0 0;
+}
+
+.project-id-chip-compact .project-id-chip-copy {
+  padding: 4px;
+}

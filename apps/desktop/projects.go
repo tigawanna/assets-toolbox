@@ -646,6 +646,8 @@ func (s *projectsStore) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		switch segments[1] {
 		case "assets":
 			s.handleProjectAssets(w, r, projectID)
+		case "open":
+			s.handleProjectOpen(w, r, projectID)
 		default:
 			writeProjectsError(w, http.StatusNotFound, "Not found")
 		}
@@ -685,6 +687,43 @@ func (s *projectsStore) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
+// handleProjectOpen records which project the UI is using so MCP's status and
+// the "this project" copy affordance agree with the frontend's active project.
+func (s *projectsStore) handleProjectOpen(w http.ResponseWriter, r *http.Request, projectID string) {
+	if r.Method != http.MethodPost {
+		writeProjectsError(w, http.StatusMethodNotAllowed, "Method not allowed")
+		return
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	manifest, err := s.loadManifestLocked(projectID)
+	if err != nil {
+		writeProjectsStoreError(w, err)
+		return
+	}
+	if manifest == nil {
+		writeProjectsError(w, http.StatusNotFound, errProjectNotFound.Error())
+		return
+	}
+	index, err := s.loadIndexLocked()
+	if err != nil {
+		writeProjectsStoreError(w, err)
+		return
+	}
+	index.ActiveProjectID = projectID
+	for i := range index.Projects {
+		if index.Projects[i].ID == projectID {
+			index.Projects[i].LastOpenedAt = projectsStamp()
+			break
+		}
+	}
+	if err := s.saveIndexLocked(index); err != nil {
+		writeProjectsStoreError(w, err)
+		return
+	}
+	writeProjectsJSON(w, http.StatusOK, map[string]any{"projectID": projectID})
+}
+
 func (s *projectsStore) handleProjectsCollection(w http.ResponseWriter, r *http.Request) {
 	switch r.Method {
 	case http.MethodGet:
@@ -695,7 +734,27 @@ func (s *projectsStore) handleProjectsCollection(w http.ResponseWriter, r *http.
 			writeProjectsStoreError(w, err)
 			return
 		}
-		writeProjectsJSON(w, http.StatusOK, map[string]any{"projects": index.Projects})
+		// Counts are a cache in projects.json. Recompute them here so tools that
+		// save through their own document collections are reflected on the root
+		// page without waiting for write-side bookkeeping.
+		summaries := make([]ProjectSummary, 0, len(index.Projects))
+		for _, cached := range index.Projects {
+			manifest, err := s.loadManifestLocked(cached.ID)
+			if err != nil {
+				writeProjectsStoreError(w, err)
+				return
+			}
+			if manifest == nil {
+				continue
+			}
+			summary, err := s.summarizeLocked(*manifest)
+			if err != nil {
+				writeProjectsStoreError(w, err)
+				return
+			}
+			summaries = append(summaries, summary)
+		}
+		writeProjectsJSON(w, http.StatusOK, map[string]any{"projects": summaries})
 	case http.MethodPost:
 		s.mu.Lock()
 		defer s.mu.Unlock()

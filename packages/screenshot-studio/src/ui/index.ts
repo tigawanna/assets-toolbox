@@ -2,6 +2,11 @@ export type { ProjectSummary, StudioSettings } from "@/core/types";
 export { ProjectHome, type ProjectHomeProps } from "@/components/project-home";
 export { Studio, type StudioProps } from "@/components/studio";
 export {
+  StudioSlicePreview,
+  type StudioPreviewItem,
+  type StudioSlicePreviewProps,
+} from "@/ui/slice-preview";
+export {
   StudioCapabilitiesProvider,
   useStudioCapabilities,
   type StudioFlush,

@@ -435,6 +435,7 @@ export function SoundBoard() {
               <span>{Math.round(volume * 100)}%</span>
             </label>
             <ToolHeaderButton
+              variant="primary"
               data-tour="mix-tab"
               disabled={visibleNames.length === 0 || exporting}
               onClick={() => void exportMix()}

@@ -21,6 +21,7 @@ import { bridgeDesktopFlush, setDesktopModuleActive } from "../lib/desktop";
 import { formatPlatform, getSystemInfo, type NativeSystemInfo } from "../lib/native";
 import { THEME_LABELS, nextTheme, toggleTheme, useTheme } from "../lib/theme";
 import { PackageIcon } from "./PackageIcon";
+import { ProjectIdChip } from "./ProjectIdChip";
 import { ShortcutsDialog } from "./ShortcutsDialog";
 import { IntroTour } from "./IntroTour";
 import { ProjectSwitcher } from "./ProjectSwitcher";
@@ -258,6 +259,13 @@ export function AppShell({ children }: { children: ReactNode }) {
         </ShellLink>
 
         <ProjectSwitcher collapsed={sidebarCollapsed} />
+        {projectId ? (
+          <ProjectIdChip
+            projectId={projectId}
+            tool={toolPackagesBySlug[currentSlug] ? currentSlug : undefined}
+            compact={sidebarCollapsed}
+          />
+        ) : null}
 
         <nav className="sidebar-nav">
           <div className="nav-section">

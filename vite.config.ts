@@ -83,6 +83,11 @@ export default defineConfig({
         rules: { "shadcn/no-unknown-classes": "off" },
       },
       {
+        // The shared slice preview uses hand-written CSS for its portal dialog.
+        files: ["packages/screenshot-studio/src/ui/slice-preview.tsx"],
+        rules: { "shadcn/no-unknown-classes": "off" },
+      },
+      {
         // Dynamic preview colors are supplied through CSS custom properties.
         files: ["apps/desktop/frontend/src/routes/ExpoAssetsRoute.tsx"],
         rules: { "shadcn/no-inline-styles": "off" },

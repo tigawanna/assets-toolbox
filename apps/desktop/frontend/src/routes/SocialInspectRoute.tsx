@@ -47,6 +47,7 @@ export function SocialInspectRoute() {
         meta="Open Graph · favicons · previews"
         actions={
           <ToolHeaderButton
+            variant="primary"
             onClick={() =>
               document
                 .querySelector<HTMLInputElement>('input[aria-label="URL to inspect"]')

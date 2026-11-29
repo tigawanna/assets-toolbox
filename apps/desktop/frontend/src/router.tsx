@@ -31,6 +31,31 @@ function NotFoundPage() {
   return <ErrorPage status={404} message="This page could not be found." />;
 }
 
+/**
+ * Shared UI packages are rebuilt by watchers during `wails dev`. A route opened
+ * mid-rebuild can import a module that is briefly missing; Vite answers that
+ * request with index.html, producing "text/html is not a valid JavaScript MIME
+ * type". Retry once after the rebuild has had time to finish.
+ */
+function isTransientModuleError(error: unknown): boolean {
+  if (!(error instanceof Error)) return false;
+  return /JavaScript MIME type|Failed to fetch dynamically imported module|Importing a module script failed|Loading chunk .* failed/i.test(
+    error.message,
+  );
+}
+
+function lazyRoute(load: Parameters<typeof lazy>[0]) {
+  return lazy(async () => {
+    try {
+      return await load();
+    } catch (error) {
+      if (!isTransientModuleError(error)) throw error;
+      await new Promise<void>((resolve) => window.setTimeout(resolve, 500));
+      return load();
+    }
+  });
+}
+
 const rootRoute = createRootRoute({
   shellComponent: AppShell,
   errorComponent: RootError,
@@ -106,29 +131,29 @@ function PackageRoutePage() {
   return <PackagePlaceholderPage tool={tool} />;
 }
 
-const SvgComposeRoute = lazy(() =>
+const SvgComposeRoute = lazyRoute(() =>
   import("./routes/SvgComposeRoute").then((module) => ({ default: module.SvgComposeRoute })),
 );
-const ScreenshotStudioHomeRoute = lazy(() =>
+const ScreenshotStudioHomeRoute = lazyRoute(() =>
   import("./routes/ScreenshotStudioRoutes").then((module) => ({
     default: module.ScreenshotStudioHomeRoute,
   })),
 );
-const ScreenshotStudioBoardRoute = lazy(() =>
+const ScreenshotStudioBoardRoute = lazyRoute(() =>
   import("./routes/ScreenshotStudioRoutes").then((module) => ({
     default: module.ScreenshotStudioBoardRoutePage,
   })),
 );
-const CabraSoundRoute = lazy(() =>
+const CabraSoundRoute = lazyRoute(() =>
   import("./routes/CabraSoundRoute").then((module) => ({ default: module.CabraSoundRoute })),
 );
-const SocialInspectRoute = lazy(() =>
+const SocialInspectRoute = lazyRoute(() =>
   import("./routes/SocialInspectRoute").then((module) => ({ default: module.SocialInspectRoute })),
 );
-const ExpoAssetsRoute = lazy(() =>
+const ExpoAssetsRoute = lazyRoute(() =>
   import("./routes/ExpoAssetsRoute").then((module) => ({ default: module.ExpoAssetsRoute })),
 );
-const BrandAssetsRoute = lazy(() =>
+const BrandAssetsRoute = lazyRoute(() =>
   import("./routes/BrandAssetsRoute").then((module) => ({ default: module.BrandAssetsRoute })),
 );
 

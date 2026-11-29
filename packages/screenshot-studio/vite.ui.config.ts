@@ -15,6 +15,7 @@ const runtimeDependencies = [
   "lucide-react",
   "konva",
   "react-konva",
+  "react-zoom-pan-pinch",
   "class-variance-authority",
   "clsx",
   "tailwind-merge",
@@ -30,7 +31,10 @@ export default defineConfig({
   publicDir: false,
   build: {
     outDir: "dist",
-    emptyOutDir: true,
+    // Watching rebuilds must not clear dist while the desktop dev server may
+    // be importing these modules; a missing chunk gets an HTML fallback and
+    // looks like a MIME-type error in the browser.
+    emptyOutDir: !process.argv.includes("--watch"),
     target: "es2022",
     minify: false,
     cssCodeSplit: true,

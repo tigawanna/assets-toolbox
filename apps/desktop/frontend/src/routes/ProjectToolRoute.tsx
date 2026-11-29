@@ -3,7 +3,7 @@ import { useNavigate, useParams } from "@tanstack/react-router";
 import type { StudioSnapshot } from "@tigawanna/screenshot-studio/core";
 
 import { ProjectProvider } from "../lib/projects/context";
-import { setActiveProjectId } from "../lib/projects/client";
+import { getProjectClient, setActiveProjectId } from "../lib/projects/client";
 import { isProjectId, isToolId, type ToolId } from "../lib/projects/types";
 import { saveStudioTemplate } from "../lib/studio-templates";
 import { DesktopStudioProvider } from "../lib/studio/runtime";
@@ -37,7 +37,13 @@ export function ProjectToolRoutePage() {
   const { projectId, tool } = useParams({ from: "/projects/$projectId/$tool" });
 
   useEffect(() => {
-    if (isProjectId(projectId)) setActiveProjectId(projectId);
+    if (!isProjectId(projectId)) return;
+    setActiveProjectId(projectId);
+    void getProjectClient()
+      .openProject(projectId)
+      .catch(() => {
+        // Active-project bookkeeping must never block the tool route.
+      });
   }, [projectId]);
 
   if (!isProjectId(projectId)) {
@@ -101,8 +107,8 @@ function ProjectStudio({ projectId }: { projectId: `p_${string}` }) {
   const [templateReloadKey, setTemplateReloadKey] = useState(0);
 
   const onReady = useCallback(
-    (flush: (() => Promise<boolean>) | null) => register("studio", flush),
-    [register],
+    (flush: (() => Promise<boolean>) | null) => register("studio", flush, projectId),
+    [projectId, register],
   );
   const onHome = useCallback(() => {
     void navigate({ to: "/projects/$projectId", params: { projectId } });

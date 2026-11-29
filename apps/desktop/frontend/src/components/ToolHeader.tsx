@@ -21,6 +21,9 @@ function cn(...classes: Array<string | false | null | undefined>): string {
  *       <ToolHeaderButton variant="primary">Generate</ToolHeaderButton>
  *     </ToolHeaderActions>
  *   </ToolHeader>
+ *
+ * Convention: each workspace header has exactly one final action rendered with
+ * `variant="primary"`; every other control stays secondary, ghost or icon-only.
  * ----------------------------------------------------------------------------------------------- */
 
 export interface ToolHeaderProps extends Omit<React.ComponentPropsWithoutRef<"header">, "title"> {
