@@ -3,7 +3,7 @@
   "tasks": {
     "build": {
       "dependsOn": ["@assets-toolbox/desktop#build"],
-      "command": ["wails", "build", "-s", "-trimpath", "-ldflags", "-s -w"],
+      "command": ["wails3", "build"],
       "outputs": ["build/bin/**", "frontend/build/**"]
     },
     "dev": {
@@ -17,11 +17,11 @@
         "@assets-toolbox/desktop#test",
         "@assets-toolbox/desktop#typecheck"
       ],
-      "command": ["go", "test", "-tags=webkit2_41", "./..."]
+      "command": ["go", "test", "-tags=gtk3", "./..."]
     },
     "lint": {
       "dependsOn": ["@assets-toolbox/desktop#build", "@assets-toolbox/desktop#typecheck"],
-      "command": ["go", "vet", "-tags=webkit2_41", "./..."]
+      "command": ["go", "vet", "-tags=gtk3", "./..."]
     }
   }
 }

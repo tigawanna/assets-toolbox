@@ -1,0 +1,44 @@
+# Wails v3 project configuration (replaces the v2 wails.json).
+version: '3'
+
+info:
+  companyName: "Tigawanna"
+  productName: "Assets Toolbox"
+  productIdentifier: "com.tigawanna.assets-toolbox"
+  description: "Desktop toolkit for brand and store-listing assets"
+  copyright: "(c) 2026, Tigawanna"
+  comments: "Assets Toolbox desktop application"
+  version: "0.1.0"
+
+dev_mode:
+  root_path: .
+  log_level: warn
+  debounce: 1000
+  ignore:
+    dir:
+      - .git
+      - node_modules
+      - frontend
+      - bin
+    file:
+      - .DS_Store
+      - .gitignore
+      - .gitkeep
+      - "*_test.go"
+    watched_extension:
+      - "*.go"
+    git_ignore: true
+  executes:
+    # scripts/desktop.mjs already builds the shared packages, watches the UI
+    # packages and starts the Social Inspect API before invoking `wails3 dev`.
+    - cmd: wails3 build DEV=true
+      type: blocking
+    - cmd: pnpm --filter @assets-toolbox/desktop dev
+      type: background
+      readiness:
+        http: "http://localhost:6174/"
+        timeout: "60s"
+        interval: "200ms"
+    - cmd: wails3 task run
+      type: primary
+      exit_policy: shutdown

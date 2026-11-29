@@ -54,7 +54,7 @@ jobs:
             pkg-config
 
       - name: Install Wails
-        run: go install github.com/wailsapp/wails/v2/cmd/wails@v2.17.1
+        run: go install github.com/wailsapp/wails/v3/cmd/wails3@v3.0.0
 
       - name: Install workspace dependencies
         run: pnpm install --frozen-lockfile
@@ -64,7 +64,9 @@ jobs:
 
       - name: Build desktop app
         working-directory: apps/desktop
-        run: wails build -platform linux/amd64 -o assets-toolbox-linux-amd64 -trimpath -ldflags "-s -w"
+        env:
+          BINARY_NAME: assets-toolbox-linux-amd64
+        run: wails3 build
 
       - name: Package desktop app
         env:
@@ -102,7 +104,7 @@ jobs:
           cache: pnpm
 
       - name: Install Wails
-        run: go install github.com/wailsapp/wails/v2/cmd/wails@v2.17.1
+        run: go install github.com/wailsapp/wails/v3/cmd/wails3@v3.0.0
 
       - name: Install workspace dependencies
         run: pnpm install --frozen-lockfile
@@ -112,7 +114,10 @@ jobs:
 
       - name: Build desktop app
         working-directory: apps/desktop
-        run: wails build -platform windows/amd64 -o assets-toolbox-windows-amd64.exe -trimpath -ldflags "-s -w"
+        env:
+          CGO_ENABLED: "0"
+          BINARY_NAME: assets-toolbox-windows-amd64.exe
+        run: wails3 build
 
       - uses: actions/upload-artifact@v6
         with:
@@ -143,7 +148,7 @@ jobs:
           cache: pnpm
 
       - name: Install Wails
-        run: go install github.com/wailsapp/wails/v2/cmd/wails@v2.17.1
+        run: go install github.com/wailsapp/wails/v3/cmd/wails3@v3.0.0
 
       - name: Install workspace dependencies
         run: pnpm install --frozen-lockfile
@@ -151,9 +156,10 @@ jobs:
       - name: Build workspace packages
         run: pnpm run build
 
-      - name: Build desktop app
-        working-directory: apps/desktop
-        run: wails build -platform darwin/universal -trimpath -ldflags "-s -w"
+      - name: Build and package universal app bundle
+        env:
+          RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
+        run: node scripts/package-macos.mjs
 
       - name: Archive app bundle
         working-directory: apps/desktop/build/bin

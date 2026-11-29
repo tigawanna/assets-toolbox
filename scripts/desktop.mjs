@@ -15,7 +15,7 @@ const uiPackages = [
 const [command, ...args] = process.argv.slice(2);
 
 if (!command) {
-  console.error("Usage: node scripts/desktop.mjs <wails command> [arguments]");
+  console.error("Usage: node scripts/desktop.mjs <wails3 command> [arguments]");
   process.exit(1);
 }
 
@@ -38,6 +38,20 @@ function isPortInUse(address) {
 }
 
 const env = { ...process.env, ...ensureWailsSysroot() };
+
+// v3 bindings carry numeric method IDs generated from the Go services. They
+// must be refreshed whenever the service surface changes, including dev runs.
+if (env.SKIP_BINDINGS_GENERATION !== "1") {
+  const bindings = spawnSync("wails3", ["generate", "bindings", "-ts", "-i", "-clean=true"], {
+    cwd: desktopDirectory,
+    env,
+    stdio: "inherit",
+  });
+  if (bindings.error || bindings.status !== 0) {
+    console.error(bindings.error?.message ?? "Could not generate Wails bindings.");
+    process.exit(bindings.status ?? 1);
+  }
+}
 
 if (env.SKIP_ASSET_PACKAGE_BUILD !== "1") {
   const rootBin = path.join(repositoryRoot, "node_modules", ".bin");
@@ -130,7 +144,10 @@ for (const watcher of uiWatchers) {
   });
 }
 
-const child = spawn("wails", [command, ...args], {
+// The frontend dev server is fixed at 6174; wails3 uses that port for its
+// FRONTEND_DEVSERVER_URL and for the dev observer.
+const cliArgs = command === "dev" ? [command, "-port", "6174", ...args] : [command, ...args];
+const child = spawn("wails3", cliArgs, {
   cwd: desktopDirectory,
   env,
   stdio: "inherit",

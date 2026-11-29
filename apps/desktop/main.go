@@ -3,6 +3,7 @@ package main
 import (
 	"bufio"
 	"bytes"
+	"context"
 	"embed"
 	"fmt"
 	"io/fs"
@@ -12,11 +13,7 @@ import (
 	"os"
 
 	"github.com/tigawanna/assets-toolbox/apps/desktop/internal/socialinspect"
-	"github.com/wailsapp/wails/v2"
-	"github.com/wailsapp/wails/v2/pkg/options"
-	"github.com/wailsapp/wails/v2/pkg/options/assetserver"
-	"github.com/wailsapp/wails/v2/pkg/options/linux"
-	"github.com/wailsapp/wails/v2/pkg/options/mac"
+	"github.com/wailsapp/wails/v3/pkg/application"
 )
 
 //go:embed all:frontend/build
@@ -37,6 +34,12 @@ func main() {
 	app := NewApp()
 	socialHandler := socialinspect.NewHandler(http.DefaultClient)
 	apiRoutes := map[string]http.Handler{
+		// The frontend bridge uses this to tell a real Wails host apart from the
+		// browser preview (where /__desktop is answered by Vite's SPA fallback).
+		"/__desktop": http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+			_, _ = w.Write([]byte("wails"))
+		}),
 		"/mcp":             app.mcpHandler(),
 		"/api/mcp/log":     app.mcpLogHandler(),
 		"/api/workspace":   app.workspace.handler(),
@@ -52,7 +55,8 @@ func main() {
 
 	// Headless mode is for MCP contract tests and agents that cannot open a
 	// WebKit window. Native dialogs are unavailable; project assets are the
-	// only supported generation inputs.
+	// only supported generation inputs. Keep these paths ahead of
+	// application.New so no GUI runtime is started.
 	if addr := os.Getenv("ASSETS_TOOLBOX_MCP_HTTP"); addr != "" {
 		log.Fatal(http.ListenAndServe(addr, newProjectsModuleMiddleware(apiRoutes, http.NotFoundHandler())))
 	}
@@ -75,39 +79,44 @@ func main() {
 		return
 	}
 
-	err = wails.Run(&options.App{
-		Title:            appName,
-		Width:            1400,
-		Height:           900,
-		MinWidth:         1100,
-		MinHeight:        720,
-		BackgroundColour: &options.RGBA{R: 242, G: 240, B: 234, A: 1},
-		AssetServer: &assetserver.Options{
-			Assets:  frontend,
+	wailsApp := application.New(application.Options{
+		Name:  appName,
+		Icon:  appIcon,
+		Mac:   application.MacOptions{ApplicationShouldTerminateAfterLastWindowClosed: true},
+		Linux: application.LinuxOptions{ApplicationID: "com.tigawanna.assets-toolbox"},
+		Services: []application.Service{
+			application.NewService(app),
+		},
+		Assets: application.AssetOptions{
 			Handler: newSPAHandler(frontend),
 			Middleware: func(next http.Handler) http.Handler {
 				return newProjectsModuleMiddleware(apiRoutes, next)
 			},
 		},
-		OnStartup:     app.startup,
-		OnShutdown:    app.shutdown,
-		OnBeforeClose: app.beforeClose,
-		Bind:          []interface{}{app},
-		Linux: &linux.Options{
-			Icon: appIcon,
-			// Preserve the previous default: passing Linux options would
-			// otherwise switch GPU policy to "on demand".
-			WebviewGpuPolicy: linux.WebviewGpuPolicyNever,
-		},
-		Mac: &mac.Options{
-			About: &mac.AboutInfo{
-				Title: appName,
-				Icon:  appIcon,
-			},
-		},
-		SingleInstanceLock: singleInstanceLock(),
+		// v3 asks "should quit?"; the v2 OnBeforeClose callback answered
+		// "should veto close?", hence the inversion.
+		ShouldQuit:     func() bool { return !app.beforeClose(context.Background()) },
+		OnShutdown:     app.shutdown,
+		SingleInstance: singleInstanceLock(),
 	})
-	if err != nil {
+	app.bindRuntime(wailsApp)
+
+	wailsApp.Window.NewWithOptions(application.WebviewWindowOptions{
+		Title:            appName,
+		Width:            1400,
+		Height:           900,
+		MinWidth:         1100,
+		MinHeight:        720,
+		BackgroundColour: application.NewRGBA(242, 240, 234, 1),
+		URL:              "/",
+		Linux: application.LinuxWindow{
+			Icon: appIcon,
+			// Match the old WebKitGTK 4.1 policy (never use the GPU).
+			WebviewGpuPolicy: application.WebviewGpuPolicyNever,
+		},
+	})
+
+	if err := wailsApp.Run(); err != nil {
 		log.Fatal(err)
 	}
 }

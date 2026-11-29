@@ -24,7 +24,10 @@ import {
   hasNativeBackend,
   setActiveProjectId,
 } from "../lib/projects/client";
-import { ChooseProjectDirectory, OpenProjectFolder } from "../lib/wailsjs/go/main/App";
+import {
+  ChooseProjectDirectory,
+  OpenProjectFolder,
+} from "../../bindings/github.com/tigawanna/assets-toolbox/apps/desktop/app";
 import { THEME_LABELS, nextTheme, toggleTheme, useTheme } from "../lib/theme";
 import type { ProjectId, ProjectSummary } from "../lib/projects/types";
 import "./projects.css";

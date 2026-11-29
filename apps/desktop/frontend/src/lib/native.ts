@@ -1,3 +1,5 @@
+import { wailsBridgeReady } from "./v3-bridge";
+
 export interface NativeSystemInfo {
   appName: string;
   version: string;
@@ -28,6 +30,7 @@ const browserPreview: NativeSystemInfo = {
 
 export async function getSystemInfo(): Promise<NativeSystemInfo> {
   if (typeof window === "undefined") return browserPreview;
+  await wailsBridgeReady;
   const app = (window as WailsWindow).go?.main?.App;
   return app?.GetSystemInfo ? app.GetSystemInfo() : browserPreview;
 }

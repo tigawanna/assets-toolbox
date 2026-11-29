@@ -1,5 +1,6 @@
 import tailwindcss from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
+import wails from "@wailsio/runtime/plugins/vite";
 import { fileURLToPath } from "node:url";
 import { defineConfig } from "vite-plus";
 
@@ -8,7 +9,7 @@ const socialApiTarget =
   `http://${process.env.SOCIAL_INSPECT_API_ADDR ?? "127.0.0.1:4332"}`;
 
 export default defineConfig({
-  plugins: [react(), tailwindcss()],
+  plugins: [react(), tailwindcss(), wails("./bindings")],
   resolve: {
     dedupe: ["react", "react-dom", "@tanstack/db", "@tanstack/react-db"],
     alias: [

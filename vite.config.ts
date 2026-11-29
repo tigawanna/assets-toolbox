@@ -16,7 +16,7 @@ export default defineConfig({
       "MCP_PLAN.md",
       "PROJECTS_PLAN.md",
       "VERIFICATION.md",
-      "apps/desktop/frontend/src/lib/wailsjs/**",
+      "apps/desktop/frontend/bindings/**",
     ],
   },
   staged: {
@@ -29,7 +29,7 @@ export default defineConfig({
       "references/**",
       // Vendored agent skills ship their own style; don't lint them as app code.
       ".agents/**",
-      "apps/desktop/frontend/src/lib/wailsjs/**",
+      "apps/desktop/frontend/bindings/**",
     ],
     options: { typeAware: true, typeCheck: true },
     jsPlugins: ["@shadcn/lint"],

@@ -22,8 +22,8 @@ desktop/frontend/svg-compose/*
 !desktop/frontend/svg-compose/.gitkeep
 apps/desktop/build/*
 !apps/desktop/build/appicon.png
+!apps/desktop/build/config.yml
 apps/desktop/frontend/build/*
 !apps/desktop/frontend/build/.gitkeep
 apps/desktop/frontend/node_modules/
 apps/desktop/frontend/package.json.md5
-apps/desktop/frontend/src/lib/wailsjs/

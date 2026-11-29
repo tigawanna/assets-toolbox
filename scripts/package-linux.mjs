@@ -51,7 +51,7 @@ function run(command, commandArgs) {
 }
 
 if (!fs.existsSync(binaryPath)) {
-  throw new Error(`Built binary not found at ${binaryPath}. Run wails build first.`);
+  throw new Error(`Built binary not found at ${binaryPath}. Run wails3 build first.`);
 }
 if (!fs.existsSync(iconPath)) {
   throw new Error(`App icon not found at ${iconPath}.`);

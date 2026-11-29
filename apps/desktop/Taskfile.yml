@@ -1,0 +1,33 @@
+# Thin Wails v3 task adapter. The repo's pnpm/Turbo scripts remain the source
+# of truth for building shared packages and the frontend; scripts/desktop.mjs
+# handles those before invoking the CLI.
+version: "3"
+
+vars:
+  APP_NAME: assets-toolbox
+  BINARY_NAME: '{{.BINARY_NAME | default "assets-toolbox"}}'
+  TAGS: '{{.TAGS | default "gtk3"}}'
+
+tasks:
+  build:
+    summary: Builds the desktop binary (DEV=true keeps debug symbols and adds the dev tag)
+    cmds:
+      - >-
+        go build
+        {{if eq .DEV "true"}}-tags {{.TAGS}},dev{{else}}-tags {{.TAGS}},production -trimpath -ldflags "-s -w"{{end}}
+        -o build/bin/{{.BINARY_NAME}} .
+
+  run:
+    summary: Runs the built binary
+    cmds:
+      - ./build/bin/{{.BINARY_NAME}}
+
+  dev:
+    summary: Runs Wails in development mode
+    cmds:
+      - wails3 dev -config ./build/config.yml -port 6174
+
+  bindings:
+    summary: Regenerates the TypeScript bindings
+    cmds:
+      - wails3 generate bindings -ts -i -clean=true

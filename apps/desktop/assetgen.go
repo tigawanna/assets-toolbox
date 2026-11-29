@@ -13,7 +13,7 @@ import (
 	"strings"
 
 	"github.com/tigawanna/assets-toolbox/apps/desktop/internal/assetgen"
-	wailsruntime "github.com/wailsapp/wails/v2/pkg/runtime"
+	"github.com/wailsapp/wails/v3/pkg/application"
 )
 
 const maxAssetInputBytes = 8 << 20
@@ -151,13 +151,14 @@ func (a *App) SelectAssetImage(role string) (AssetInput, error) {
 		return AssetInput{}, fmt.Errorf("unknown image role %q", role)
 	}
 
-	selected, err := wailsruntime.OpenFileDialog(a.ctx, wailsruntime.OpenDialogOptions{
-		Title:            "Choose a source image",
-		DefaultDirectory: existingDirectory(a.directories.get(assetDialogKeyOpen)),
-		Filters: []wailsruntime.FileFilter{
+	selected, err := a.app.Dialog.OpenFileWithOptions(&application.OpenFileDialogOptions{
+		Title:          "Choose a source image",
+		Directory:      existingDirectory(a.directories.get(assetDialogKeyOpen)),
+		CanChooseFiles: true,
+		Filters: []application.FileFilter{
 			{DisplayName: "SVG or PNG", Pattern: "*.svg;*.png"},
 		},
-	})
+	}).PromptForSingleSelection()
 	if err != nil {
 		return AssetInput{}, err
 	}
@@ -390,11 +391,11 @@ func (a *App) SaveAssetArtifact(jobID, name string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	destination, err := wailsruntime.SaveFileDialog(a.ctx, wailsruntime.SaveDialogOptions{
-		Title:            "Save asset",
-		DefaultDirectory: existingDirectory(a.directories.get(assetDialogKeySave)),
-		DefaultFilename:  name,
-	})
+	destination, err := a.app.Dialog.SaveFileWithOptions(&application.SaveFileDialogOptions{
+		Title:     "Save asset",
+		Directory: existingDirectory(a.directories.get(assetDialogKeySave)),
+		Filename:  name,
+	}).PromptForSingleSelection()
 	if err != nil {
 		return "", err
 	}
@@ -421,14 +422,14 @@ func (a *App) SaveAssetSet(jobID, suggestedName string) (string, error) {
 	if suggestedName == "" {
 		suggestedName = "expo-assets.zip"
 	}
-	destination, err := wailsruntime.SaveFileDialog(a.ctx, wailsruntime.SaveDialogOptions{
-		Title:            "Save asset set",
-		DefaultDirectory: existingDirectory(a.directories.get(assetDialogKeySave)),
-		DefaultFilename:  suggestedName,
-		Filters: []wailsruntime.FileFilter{
+	destination, err := a.app.Dialog.SaveFileWithOptions(&application.SaveFileDialogOptions{
+		Title:     "Save asset set",
+		Directory: existingDirectory(a.directories.get(assetDialogKeySave)),
+		Filename:  suggestedName,
+		Filters: []application.FileFilter{
 			{DisplayName: "ZIP archive", Pattern: "*.zip"},
 		},
-	})
+	}).PromptForSingleSelection()
 	if err != nil {
 		return "", err
 	}
@@ -558,7 +559,10 @@ func (a *App) CopyAssetText(jobID, name string) error {
 	if err != nil {
 		return err
 	}
-	return wailsruntime.ClipboardSetText(a.ctx, string(contents))
+	if !a.app.Clipboard.SetText(string(contents)) {
+		return errors.New("clipboard unavailable")
+	}
+	return nil
 }
 
 func (a *App) CancelAssetGeneration(jobID string) bool {

@@ -19,6 +19,7 @@
     "@tigawanna/screenshot-studio": "workspace:*",
     "@tigawanna/social-inspect": "workspace:*",
     "@tigawanna/svg-compose": "workspace:*",
+    "@wailsio/runtime": "3.0.0",
     "lucide-react": "0.554.0",
     "radix-ui": "^1.4.3",
     "react": "19.2.5",

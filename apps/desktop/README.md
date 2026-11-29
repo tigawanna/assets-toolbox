@@ -9,7 +9,7 @@ the only desktop host.
 - Go 1.26+
 - Node.js 22.17+
 - pnpm 10.27+
-- Wails v2.17.1
+- Wails v3.0.0 (CLI: `wails3`)
 - Linux: GTK 3, WebKitGTK 4.1, libsoup 3, and pkg-config
 
 ## Develop
@@ -40,7 +40,7 @@ is used for shell and Screenshot Studio board routes; the Go asset server return
 pnpm run desktop:build
 pnpm --filter @assets-toolbox/desktop test
 pnpm --filter @assets-toolbox/desktop typecheck
-(cd apps/desktop && go test ./...)
+(cd apps/desktop && go test -tags gtk3 ./...)
 ```
 
 The executable is written to `apps/desktop/build/bin/assets-toolbox`.
@@ -119,10 +119,13 @@ keys, defaults and clamping in that script in sync with `src/lib/theme.ts`.
 
 The source artwork is `appicon.svg`. It is copied to
 `frontend/public/app-icon.svg` for the UI (sidebar brand mark and favicon), and
-`build/appicon.png` is the 512×512 raster Wails uses to generate the platform
-app icons during `wails build`. Keep the PNG in sync when the SVG changes.
-`main.go` also embeds that PNG for the Linux window icon and the macOS About
-dialog.
+`build/appicon.png` is the 512×512 raster embedded by `main.go` for the app icon,
+Linux window icon and macOS About box; the macOS release bundle also copies it
+into `Contents/Resources`. Keep the PNG in sync when the SVG changes.
+
+Wails v3 generates TypeScript bindings from the Go services. `desktop:dev` and
+`desktop:build` regenerate `frontend/bindings` automatically; run
+`wails3 generate bindings -ts -i` manually after changing a bound Go method.
 
 ## Persistence
 

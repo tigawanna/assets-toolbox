@@ -20,7 +20,7 @@ import (
 	"time"
 
 	"github.com/tigawanna/assets-toolbox/apps/desktop/internal/assetgen"
-	wailsruntime "github.com/wailsapp/wails/v2/pkg/runtime"
+	"github.com/wailsapp/wails/v3/pkg/application"
 )
 
 const (
@@ -40,8 +40,11 @@ type SystemInfo struct {
 	Desktop   bool   `json:"desktop"`
 }
 
-// App owns the Wails application lifecycle and native services.
+// App owns the desktop lifecycle and native services. It is registered as a
+// Wails v3 service; runtime access is injected via bindRuntime so tests can
+// construct it without starting a WebView.
 type App struct {
+	app               *application.App
 	ctx               context.Context
 	workspace         *workspaceStore
 	projects          *projectsStore
@@ -88,8 +91,8 @@ func NewApp() *App {
 		settings:          newSettingsStore(defaultSettingsPath()),
 		activeModules:     make(map[string]bool),
 		flushRequests:     make(map[string]flushRequest),
-		quit:              wailsruntime.Quit,
-		emit:              wailsruntime.EventsEmit,
+		quit:              func(context.Context) {},
+		emit:              func(context.Context, string, ...interface{}) {},
 		flushTimeout:      3 * time.Second,
 		assetManager:      newAssetManager(),
 		directories:       newDirectoryStore(defaultDirectoryStorePath()),
@@ -99,8 +102,18 @@ func NewApp() *App {
 	}
 }
 
-func (a *App) startup(ctx context.Context) {
-	a.ctx = ctx
+// bindRuntime injects the Wails v3 application and registers the event
+// listeners that used to live in the v2 OnStartup callback. The variadic
+// adapter keeps the rest of the service (and its tests) on the same
+// ...interface{} shapes that v2's runtime used.
+func (a *App) bindRuntime(app *application.App) {
+	a.app = app
+	a.ctx = app.Context()
+	a.quit = func(context.Context) { app.Quit() }
+	a.emit = func(_ context.Context, name string, data ...interface{}) {
+		app.Event.Emit(name, data...)
+	}
+
 	// The global data folder exists as soon as the app launches, not on the
 	// first write. See docs/plans/folder-scoped-project-storage-plan.md.
 	if a.templates != nil {
@@ -109,10 +122,12 @@ func (a *App) startup(ctx context.Context) {
 	if a.settings != nil {
 		_ = a.settings.ensure()
 	}
+
+	ctx := a.ctx
 	for _, module := range []string{"workspace", "studio", "projects", "mcp"} {
 		module := module
 		a.eventCleanup = append(a.eventCleanup,
-			wailsruntime.EventsOn(ctx, module+":active", func(...interface{}) {
+			app.Event.On(module+":active", func(_ *application.CustomEvent) {
 				a.closeMu.Lock()
 				a.activeModules[module] = true
 				restartClose := a.closing
@@ -121,18 +136,19 @@ func (a *App) startup(ctx context.Context) {
 					a.startCloseCycle(ctx)
 				}
 			}),
-			wailsruntime.EventsOn(ctx, module+":inactive", func(...interface{}) {
+			app.Event.On(module+":inactive", func(_ *application.CustomEvent) {
 				a.closeMu.Lock()
 				delete(a.activeModules, module)
 				a.closeMu.Unlock()
 			}),
-			wailsruntime.EventsOn(ctx, module+":flushed", func(data ...interface{}) {
-				a.acknowledgeFlush(module, data...)
+			app.Event.On(module+":flushed", func(event *application.CustomEvent) {
+				a.acknowledgeFlush(module, eventArgs(event)...)
 			}),
 		)
 	}
 	a.eventCleanup = append(a.eventCleanup,
-		wailsruntime.EventsOn(ctx, "mcp:response", func(data ...interface{}) {
+		app.Event.On("mcp:response", func(event *application.CustomEvent) {
+			data := eventArgs(event)
 			if len(data) < 2 {
 				return
 			}
@@ -156,6 +172,19 @@ func (a *App) startup(ctx context.Context) {
 			channel <- mcpBridgeResult{result: data[1], err: bridgeErr}
 		}),
 	)
+}
+
+// eventArgs restores v2's variadic event payloads from a v3 CustomEvent.
+// v3 packs multiple Emit arguments into a single []any in Data.
+func eventArgs(event *application.CustomEvent) []interface{} {
+	switch data := event.Data.(type) {
+	case nil:
+		return nil
+	case []any:
+		return data
+	default:
+		return []interface{}{data}
+	}
 }
 
 // mcpBridge asks the frontend to run a tool whose state still lives in the
@@ -184,7 +213,7 @@ func (a *App) mcpBridge(tool string, args map[string]any) (any, error) {
 	}
 }
 
-func (a *App) shutdown(ctx context.Context) {
+func (a *App) shutdown() {
 	if a.assetManager != nil {
 		a.assetManager.Close()
 	}
@@ -192,7 +221,6 @@ func (a *App) shutdown(ctx context.Context) {
 		cleanup()
 	}
 	a.eventCleanup = nil
-	a.ctx = ctx
 }
 
 func (a *App) acknowledgeFlush(module string, data ...interface{}) bool {
@@ -368,10 +396,12 @@ func (a *App) OpenProjectFolder(path string) error {
 // storage. The WebView only receives the chosen path; Go does all discovery
 // and writes, and never chooses a path on the WebView's behalf.
 func (a *App) ChooseProjectDirectory() (string, error) {
-	selected, err := wailsruntime.OpenDirectoryDialog(a.ctx, wailsruntime.OpenDialogOptions{
-		Title:            "Open a project folder",
-		DefaultDirectory: existingDirectory(a.directories.get(assetDialogKeyProject)),
-	})
+	selected, err := a.app.Dialog.OpenFileWithOptions(&application.OpenFileDialogOptions{
+		Title:                "Open a project folder",
+		Directory:            existingDirectory(a.directories.get(assetDialogKeyProject)),
+		CanChooseDirectories: true,
+		CanChooseFiles:       false,
+	}).PromptForSingleSelection()
 	if err != nil {
 		return "", err
 	}
@@ -416,8 +446,16 @@ func (a *App) SaveWorkspace(document WorkspaceDocument) (WorkspaceDocument, erro
 }
 
 // newSPAHandler serves the React SPA fallback for client-side routes such as
-// /packages/svg-compose. Requests for missing assets still return a real 404.
+// /packages/svg-compose while delegating real files to Wails' asset server.
+// Requests for missing assets still return a real 404.
 func newSPAHandler(frontend fs.FS) http.Handler {
+	files := application.AssetFileServerFS(frontend)
+	// In dev builds AssetFileServerFS is a reverse proxy to the Vite server.
+	// It must serve index.html too: the embedded copy is stale and points at
+	// bundled assets that the dev server does not have.
+	if os.Getenv("FRONTEND_DEVSERVER_URL") != "" {
+		return files
+	}
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodGet && r.Method != http.MethodHead {
 			w.Header().Set("Allow", http.MethodGet)
@@ -426,7 +464,7 @@ func newSPAHandler(frontend fs.FS) http.Handler {
 		}
 
 		if path.Ext(r.URL.Path) != "" {
-			http.NotFound(w, r)
+			files.ServeHTTP(w, r)
 			return
 		}
 
