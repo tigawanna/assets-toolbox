@@ -59,6 +59,12 @@ jobs:
       - name: Build workspace packages
         run: pnpm run build
 
+      # The root build excludes the desktop package, but main.go embeds
+      # frontend/build — build it here so the binary has a UI.
+      - name: Build desktop frontend
+        working-directory: apps/desktop/frontend
+        run: pnpm run build
+
       - name: Build desktop app
         working-directory: apps/desktop
         env:
@@ -101,6 +107,12 @@ jobs:
         run: pnpm install --frozen-lockfile
 
       - name: Build workspace packages
+        run: pnpm run build
+
+      # The root build excludes the desktop package, but main.go embeds
+      # frontend/build — build it here so the binary has a UI.
+      - name: Build desktop frontend
+        working-directory: apps/desktop/frontend
         run: pnpm run build
 
       - name: Build desktop app
@@ -148,6 +160,12 @@ jobs:
       - name: Build workspace packages
         run: pnpm run build
 
+      # The root build excludes the desktop package, but main.go embeds
+      # frontend/build — build it here so the binary has a UI.
+      - name: Build desktop frontend
+        working-directory: apps/desktop/frontend
+        run: pnpm run build
+
       - name: Build and package universal app bundle
         env:
           RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
@@ -188,6 +206,7 @@ jobs:
           generate_release_notes: true
           prerelease: ${{ contains(inputs.tag || github.ref_name, '-') }}
           fail_on_unmatched_files: true
+          overwrite_files: true
           files: |
             dist/assets-toolbox-linux-amd64
             dist/assets-toolbox-windows-amd64.exe
