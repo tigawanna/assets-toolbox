@@ -63,6 +63,13 @@ universal `.app` zip. The internal version is
 injected from the release tag (`v0.2.0` → `0.2.0`) by the
 build scripts; dev builds skip update checks entirely.
 
+No GitHub token is needed for a public repository (the unauthenticated API rate
+limit is ample for a six-hour poll). Only published, non-prerelease tags are
+offered. The first check happens six hours after launch, not immediately, and
+the staged update lives beside the running binary — so installs under
+`/usr/bin` (via the `.deb`) usually need root; prefer a user-writable location
+such as `~/.local/bin` if you want self-updates to work.
+
 Digest-only verification authenticates against GitHub's TLS plus the checksum
 file. For cryptographically signed payloads, generate a keypair with
 `wails3 updater genkey`, publish `wails3 updater sign` output alongside each
