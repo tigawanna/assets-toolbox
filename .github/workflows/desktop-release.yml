@@ -26,17 +26,17 @@ jobs:
       run:
         shell: bash
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
-      - uses: actions/setup-go@v5
+      - uses: actions/setup-go@v6
         with:
           go-version-file: apps/desktop/go.mod
           cache-dependency-path: |
             apps/desktop/go.sum
             go.work.sum
 
-      - uses: pnpm/action-setup@v4
-      - uses: actions/setup-node@v4
+      - uses: pnpm/action-setup@v5
+      - uses: actions/setup-node@v5
         with:
           node-version: 22.17.0
           cache: pnpm
@@ -71,7 +71,7 @@ jobs:
           RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
         run: node scripts/package-linux.mjs --binary apps/desktop/build/bin/assets-toolbox-linux-amd64
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         with:
           name: linux-amd64
           path: |
@@ -86,17 +86,17 @@ jobs:
       run:
         shell: bash
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
-      - uses: actions/setup-go@v5
+      - uses: actions/setup-go@v6
         with:
           go-version-file: apps/desktop/go.mod
           cache-dependency-path: |
             apps/desktop/go.sum
             go.work.sum
 
-      - uses: pnpm/action-setup@v4
-      - uses: actions/setup-node@v4
+      - uses: pnpm/action-setup@v5
+      - uses: actions/setup-node@v5
         with:
           node-version: 22.17.0
           cache: pnpm
@@ -114,7 +114,7 @@ jobs:
         working-directory: apps/desktop
         run: wails build -platform windows/amd64 -o assets-toolbox-windows-amd64.exe -trimpath -ldflags "-s -w"
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         with:
           name: windows-amd64
           path: apps/desktop/build/bin/assets-toolbox-windows-amd64.exe
@@ -127,17 +127,17 @@ jobs:
       run:
         shell: bash
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
-      - uses: actions/setup-go@v5
+      - uses: actions/setup-go@v6
         with:
           go-version-file: apps/desktop/go.mod
           cache-dependency-path: |
             apps/desktop/go.sum
             go.work.sum
 
-      - uses: pnpm/action-setup@v4
-      - uses: actions/setup-node@v4
+      - uses: pnpm/action-setup@v5
+      - uses: actions/setup-node@v5
         with:
           node-version: 22.17.0
           cache: pnpm
@@ -159,7 +159,7 @@ jobs:
         working-directory: apps/desktop/build/bin
         run: zip -qry ../../../../assets-toolbox-darwin-universal.zip assets-toolbox.app
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         with:
           name: darwin-universal
           path: assets-toolbox-darwin-universal.zip
@@ -172,7 +172,7 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v7
         with:
           path: dist
           merge-multiple: true
@@ -182,7 +182,7 @@ jobs:
         run: sha256sum * > SHA256SUMS
 
       - name: Publish release
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@v3
         with:
           tag_name: ${{ inputs.tag || github.ref_name }}
           name: Assets Toolbox ${{ inputs.tag || github.ref_name }}
