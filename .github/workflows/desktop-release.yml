@@ -66,10 +66,17 @@ jobs:
         working-directory: apps/desktop
         run: wails build -platform linux/amd64 -o assets-toolbox-linux-amd64 -trimpath -ldflags "-s -w"
 
+      - name: Package desktop app
+        env:
+          RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
+        run: node scripts/package-linux.mjs --binary apps/desktop/build/bin/assets-toolbox-linux-amd64
+
       - uses: actions/upload-artifact@v4
         with:
           name: linux-amd64
-          path: apps/desktop/build/bin/assets-toolbox-linux-amd64
+          path: |
+            apps/desktop/build/dist/assets-toolbox_*.deb
+            apps/desktop/build/dist/assets-toolbox-linux-amd64.tar.gz
           if-no-files-found: error
 
   windows:
@@ -183,7 +190,8 @@ jobs:
           prerelease: ${{ contains(inputs.tag || github.ref_name, '-') }}
           fail_on_unmatched_files: true
           files: |
-            dist/assets-toolbox-linux-amd64
+            dist/assets-toolbox_*.deb
+            dist/assets-toolbox-linux-amd64.tar.gz
             dist/assets-toolbox-windows-amd64.exe
             dist/assets-toolbox-darwin-universal.zip
             dist/SHA256SUMS

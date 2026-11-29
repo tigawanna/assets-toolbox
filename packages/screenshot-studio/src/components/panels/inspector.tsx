@@ -34,6 +34,7 @@ import {
 import { ShapePicker } from "@/components/ui/shape-picker";
 import { Textarea } from "@/components/ui/textarea";
 import { DEVICE_GROUPS, DEVICE_MODELS, type DeviceModelId } from "@/devices/catalog";
+import { useCopyDraft } from "@/hooks/use-copy-draft";
 import { spanLabel } from "@/lib/bands";
 import { storeLabel } from "@/lib/store-rules";
 import {
@@ -235,6 +236,7 @@ export function Inspector({
   onImport: (file: File, apply: "board" | "device" | "band" | "overlay") => void;
   onApplyStore: (store: StoreName) => void;
 }) {
+  const copy = useCopyDraft(node, onPatch);
   const fill = parseBoardFill(board.background);
   const showSpan = span !== null;
   const showBoard = !showSpan && (boardSelected || node === null);
@@ -601,11 +603,11 @@ export function Inspector({
                   </Label>
                   <Textarea
                     id="node-copy"
-                    value={node.text}
+                    value={copy.draft}
                     className="min-h-20 text-xs"
-                    onChange={(event) =>
-                      onPatch(node.id, { text: event.target.value }, "Edit copy")
-                    }
+                    onChange={(event) => copy.onChange(event.target.value)}
+                    onFocus={copy.onFocus}
+                    onBlur={copy.onBlur}
                   />
                   <Field
                     label="Size"

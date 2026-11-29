@@ -2,6 +2,7 @@ import { mount } from "svelte";
 import "./app.css";
 import App from "./App.svelte";
 
-const app = mount(App, { target: document.getElementById("app") });
+const savedTheme = localStorage.getItem("assets-toolbox-theme");
+document.documentElement.dataset.theme = savedTheme === "dark" ? "dark" : "light";
 
-export default app;
+mount(App, { target: document.getElementById("app")! });

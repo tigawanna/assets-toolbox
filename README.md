@@ -99,6 +99,36 @@ The publish step uses the `tag` input when the workflow is dispatched, and the
 pushed tag name otherwise. The tag should already exist so the release can be
 attached to it.
 
+Linux releases ship a `.deb` package for Debian/Ubuntu and a `.tar.gz` archive
+for other distributions. Both preserve the executable bit, so the app opens
+normally instead of showing a "no app installed for Executable files" dialog.
+
+```bash
+sudo apt install ./assets-toolbox_0.2.0_amd64.deb
+
+# Or run without installing:
+tar -xzf assets-toolbox-linux-amd64.tar.gz
+cd assets-toolbox-linux-amd64
+./assets-toolbox
+```
+
+## Website
+
+`apps/site` is the Svelte + TypeScript landing page, hosted at
+<https://tigawanna.github.io/assets-toolbox/>. It imports the desktop app icon from
+this repo and shows real screenshots from `apps/site/public/screenshots`.
+
+```bash
+pnpm --filter @assets-toolbox/site dev      # http://127.0.0.1:5173
+pnpm --filter @assets-toolbox/site check    # svelte-check
+pnpm --filter @assets-toolbox/site build
+```
+
+To deploy, set **Settings → Pages → Source: GitHub Actions**. The
+[`pages.yml`](./.github/workflows/pages.yml) workflow builds and publishes on
+pushes to `main`, and can also be started by hand. Set `GITHUB_PAGES=true` when
+building locally if you want the same `/assets-toolbox/` base path used on Pages.
+
 ## Quick use
 
 ```bash
