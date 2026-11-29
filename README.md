@@ -109,9 +109,32 @@ committed version already has a tag, the command does nothing. The publish step
 uses the `tag` input when the workflow is dispatched, and the pushed tag name
 otherwise.
 
-Each release ships one raw binary per platform (plus `SHA256SUMS`) so the
-built-in updater can swap it in place. See [`docs/install.md`](./docs/install.md)
-for download, checksum verification and platform-specific setup:
+## Install a release
+
+Downloads are on the
+[latest GitHub release](https://github.com/tigawanna/assets-toolbox/releases/latest).
+Each release ships one swappable asset per platform plus `SHA256SUMS`:
+`assets-toolbox-linux-amd64`, `assets-toolbox-windows-amd64.exe`, and
+`assets-toolbox-darwin-universal.zip`.
+
+Verify the download first (from the download folder):
+
+```bash
+curl -LO https://github.com/tigawanna/assets-toolbox/releases/latest/download/SHA256SUMS
+sha256sum -c --ignore-missing SHA256SUMS
+```
+
+### Linux (amd64)
+
+Install the WebKitGTK 4.1 runtime (Debian 12 / Ubuntu 23.04 / Zorin 18):
+
+```bash
+sudo apt update
+sudo apt install -y libgtk-3-0 libwebkit2gtk-4.1-0 \
+  libjavascriptcoregtk-4.1-0 libsoup-3.0-0 libayatana-appindicator3-1
+```
+
+Download the binary and put it somewhere writable:
 
 ```bash
 curl -LO https://github.com/tigawanna/assets-toolbox/releases/latest/download/assets-toolbox-linux-amd64
@@ -120,6 +143,49 @@ mkdir -p ~/.local/bin
 mv assets-toolbox-linux-amd64 ~/.local/bin/assets-toolbox
 ~/.local/bin/assets-toolbox
 ```
+
+Add `~/.local/bin` to `PATH` to launch it by name. Avoid `/usr/bin`: the updater
+stages updates beside the running binary, so a system-wide install needs root.
+Optional desktop entry (`~/.local/share/applications/assets-toolbox.desktop`):
+
+```ini
+[Desktop Entry]
+Type=Application
+Name=Assets Toolbox
+Exec=%h/.local/bin/assets-toolbox
+Icon=applications-graphics
+Terminal=false
+Categories=Graphics;Utility;
+```
+
+### macOS (universal)
+
+```bash
+curl -LO https://github.com/tigawanna/assets-toolbox/releases/latest/download/assets-toolbox-darwin-universal.zip
+unzip assets-toolbox-darwin-universal.zip
+mv assets-toolbox.app /Applications/
+open /Applications/assets-toolbox.app
+```
+
+The app is unsigned; on first launch use **Right-click → Open → Open** or allow
+it in **System Settings → Privacy & Security**.
+
+### Windows (amd64)
+
+Download `assets-toolbox-windows-amd64.exe` and run it. WebView2 is required
+(bundled with Windows 11, otherwise install the
+[WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/)).
+SmartScreen may warn because the executable is unsigned — verify the checksum
+with `Get-FileHash .\assets-toolbox-windows-amd64.exe -Algorithm SHA256` before
+choosing **More info → Run anyway**.
+
+### Updates
+
+Production builds check GitHub on launch (silently; the window opens only when
+an update exists) and every six hours. Choose **Install**, then
+**Restart & Apply**. If the install directory is not writable, download the new
+release manually with the steps above. More detail is in
+[`docs/install.md`](./docs/install.md).
 
 ## Website
 

@@ -1,6 +1,6 @@
 {
   "name": "assets-toolbox",
-  "version": "0.1.2",
+  "version": "0.2.0",
   "private": true,
   "description": "CLI and local-app tools for brand, social-preview, Expo, and store-listing assets.",
   "type": "module",
