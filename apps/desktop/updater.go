@@ -16,8 +16,8 @@ import (
 
 const updaterRepository = "tigawanna/assets-toolbox"
 
-//go:embed updater-window.css
-var updaterWindowCSS string
+//go:embed updater-window.html
+var updaterWindowHTML string
 
 // initUpdater wires the built-in v3 updater to GitHub Releases. Releases ship
 // SHA256SUMS, which the GitHub provider uses to digest-check the downloaded
@@ -38,7 +38,7 @@ func initUpdater(app *application.App, logger *slog.Logger) error {
 		Providers:      []updater.Provider{provider},
 		CheckInterval:  6 * time.Hour,
 		Window: &updater.BuiltinWindow{
-			CSS:     updaterWindowCSS,
+			HTML:    updaterWindowHTML,
 			Options: updater.WindowOptions{Title: "Assets Toolbox — Update"},
 		},
 	})

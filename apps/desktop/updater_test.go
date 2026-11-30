@@ -3,11 +3,31 @@
 package main
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/wailsapp/wails/v3/pkg/updater"
 	"github.com/wailsapp/wails/v3/pkg/updater/providers/github"
 )
+
+func TestUpdaterWindowTemplate(t *testing.T) {
+	for _, needle := range []string{
+		"wails:updater:error",
+		"wails:updater:user:install",
+		"wails:updater:user:cancel",
+		"wails:updater:window:ready",
+		"wails:runtime:ready",
+		"Something went sideways.",
+		"Try that again",
+	} {
+		if !strings.Contains(updaterWindowHTML, needle) {
+			t.Errorf("updater template is missing %q", needle)
+		}
+	}
+	if strings.Contains(updaterWindowHTML, "<script src=") {
+		t.Error("updater template must not depend on external scripts")
+	}
+}
 
 func TestMatchReleaseAsset(t *testing.T) {
 	assets := []github.ReleaseAsset{

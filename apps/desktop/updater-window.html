@@ -1,0 +1,409 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Assets Toolbox — Update</title>
+<style>
+:root {
+  --bg: #f2f0ea;
+  --surface: #faf9f5;
+  --surface-2: #eceae3;
+  --ink: #252922;
+  --muted: #666a60;
+  --faint: #85897d;
+  --line: #dcdad1;
+  --accent: #b65e37;
+  --accent-ink: #f3f1e9;
+  --accent-soft: rgba(182, 94, 55, 0.14);
+  --good: #4f7a4d;
+  --bad: #a33a2a;
+  --bad-soft: rgba(163, 58, 42, 0.10);
+  --radius: 12px;
+  --font: -apple-system, BlinkMacSystemFont, "Segoe UI Variable", "Segoe UI", Roboto, "Noto Sans", Ubuntu, Cantarell, "Helvetica Neue", Arial, sans-serif;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #1c1e1b;
+    --surface: #252922;
+    --surface-2: #2d322a;
+    --ink: #f3f1e9;
+    --muted: #b4b8ad;
+    --faint: #8d9287;
+    --line: #3c4138;
+    --accent: #d07a4f;
+    --accent-ink: #1c1e1b;
+    --accent-soft: rgba(208, 122, 79, 0.16);
+    --good: #7cae72;
+    --bad: #e57963;
+    --bad-soft: rgba(229, 121, 99, 0.12);
+  }
+}
+* { box-sizing: border-box; }
+html, body { min-height: 100%; margin: 0; }
+body {
+  background: var(--bg);
+  color: var(--ink);
+  font: 13px/1.5 var(--font);
+  -webkit-font-smoothing: antialiased;
+}
+.up {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-height: 100vh;
+  max-height: 100vh;
+  overflow: auto;
+  padding: 20px;
+  background:
+    radial-gradient(circle at 105% -10%, var(--accent-soft), transparent 42%),
+    radial-gradient(circle at -15% 110%, var(--accent-soft), transparent 38%),
+    var(--bg);
+}
+.up__hero { display: flex; align-items: flex-start; gap: 12px; }
+.up__icon {
+  flex: 0 0 auto;
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 11px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-size: 21px;
+  font-weight: 700;
+  line-height: 1;
+  user-select: none;
+}
+.up[data-state="up-to-date"] .up__icon,
+.up[data-state="ready"] .up__icon { background: rgba(79, 122, 77, 0.14); color: var(--good); }
+.up[data-state="error"] .up__icon { background: var(--bad-soft); color: var(--bad); }
+.up__head { flex: 1; min-width: 0; }
+.up__kicker {
+  margin: 0 0 3px;
+  color: var(--accent);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+.up__title { margin: 0; font-size: 16px; font-weight: 650; line-height: 1.25; }
+.up[data-state="error"] .up__title { color: var(--bad); }
+.up__subtitle { margin-top: 4px; color: var(--muted); font-size: 11.5px; overflow-wrap: anywhere; }
+.up__ver-from { color: var(--faint); text-decoration: line-through; }
+.up__ver-arrow { color: var(--faint); margin: 0 5px; }
+.up__ver-to { color: var(--ink); font-weight: 650; font-variant-numeric: tabular-nums; }
+.up__size { color: var(--faint); margin-left: 6px; }
+
+.up [data-show] { display: none; }
+.up[data-state="checking"] [data-show~="checking"],
+.up[data-state="verifying"] [data-show~="verifying"],
+.up[data-state="installing"] [data-show~="installing"],
+.up[data-state="available"] [data-show~="available"],
+.up[data-state="downloading"] [data-show~="downloading"],
+.up[data-state="ready"] [data-show~="ready"],
+.up[data-state="up-to-date"] [data-show~="up-to-date"],
+.up[data-state="error"] [data-show~="error"] { display: flex; }
+.up[data-state="available"] .up__notes[data-show~="available"],
+.up[data-state="ready"] .up__notes[data-show~="ready"] { display: block; }
+.up .up__btn[data-show] { display: none; }
+.up[data-state="available"] .up__btn[data-show~="available"],
+.up[data-state="downloading"] .up__btn[data-show~="downloading"],
+.up[data-state="ready"] .up__btn[data-show~="ready"],
+.up[data-state="up-to-date"] .up__btn[data-show~="up-to-date"],
+.up[data-state="error"] .up__btn[data-show~="error"] { display: inline-flex; }
+
+.up__spinner { align-items: center; gap: 10px; color: var(--muted); font-size: 11.5px; }
+.up__spinner::before {
+  content: "";
+  width: 15px; height: 15px;
+  border-radius: 50%;
+  border: 2px solid var(--surface-2);
+  border-top-color: var(--accent);
+  animation: up-spin 0.9s linear infinite;
+}
+@keyframes up-spin { to { transform: rotate(360deg); } }
+
+.up__notes {
+  min-height: 60px;
+  max-height: 190px;
+  overflow: auto;
+  padding: 11px 13px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface);
+  font-size: 12px;
+  line-height: 1.5;
+}
+.up__notes:empty::before { content: "No release notes in this update."; color: var(--faint); }
+.up__notes p { margin: 0 0 8px; }
+.up__notes p:last-child { margin-bottom: 0; }
+.up__notes code { padding: 1px 4px; border-radius: 4px; background: var(--surface-2); font-size: 11px; }
+.up__notes pre { overflow: auto; padding: 8px; border-radius: 6px; background: var(--surface-2); }
+.up__notes pre code { padding: 0; background: none; }
+.up__notes h1, .up__notes h2, .up__notes h3 { margin: 10px 0 5px; font-size: 12.5px; }
+.up__notes ul, .up__notes ol { margin: 4px 0 8px; padding-left: 20px; }
+.up__notes a { color: var(--accent); }
+.up__notes table { width: 100%; border-collapse: collapse; }
+.up__notes th, .up__notes td { padding: 4px 6px; border: 1px solid var(--line); text-align: left; }
+
+.up__progress { flex-direction: column; gap: 7px; }
+.up__progress-row { display: flex; justify-content: space-between; gap: 8px; color: var(--muted); font-size: 11.5px; }
+.up__progress-row span:last-child { color: var(--faint); }
+.up__bar { width: 100%; height: 7px; accent-color: var(--accent); }
+
+.up__oops {
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 0 2px;
+  text-align: center;
+}
+.up__mascot { width: 104px; height: 88px; color: var(--accent); animation: up-tilt 3.2s ease-in-out infinite; transform-origin: 50% 80%; }
+@keyframes up-tilt { 0%, 100% { transform: rotate(-2deg); } 50% { transform: rotate(2deg); } }
+.up__reassure { max-width: 34ch; margin: 0; color: var(--muted); font-size: 11.5px; }
+.up__details {
+  width: 100%;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface);
+  font-size: 11.5px;
+}
+.up__details summary { padding: 8px 11px; color: var(--muted); cursor: pointer; }
+.up__details pre {
+  max-height: 96px;
+  margin: 0;
+  overflow: auto;
+  padding: 0 11px 10px;
+  color: var(--ink);
+  font: 11px/1.5 var(--font);
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+.up__footer { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 8px; margin-top: auto; padding-top: 2px; }
+.up__btn {
+  align-items: center;
+  justify-content: center;
+  min-height: 32px;
+  padding: 6px 13px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+  font-size: 11.5px;
+  cursor: pointer;
+}
+.up__btn:hover { border-color: var(--accent); }
+.up__btn--primary { border-color: var(--accent); background: var(--accent); color: var(--accent-ink); font-weight: 650; }
+.up[data-state="error"] .up__btn--primary { border-color: var(--bad); background: var(--bad); color: #fff; }
+</style>
+</head>
+<body>
+<main class="up" id="root" data-state="checking">
+  <header class="up__hero">
+    <div class="up__icon" id="state-icon" aria-hidden="true">↻</div>
+    <div class="up__head">
+      <p class="up__kicker" data-show="error">Well, that&rsquo;s awkward</p>
+      <h1 class="up__title" id="title">Checking for Updates&hellip;</h1>
+      <div class="up__subtitle" id="subtitle"></div>
+    </div>
+  </header>
+
+  <div class="up__spinner" data-show="checking verifying installing" id="spinner-text">Contacting the update server&hellip;</div>
+
+  <div class="up__notes" data-show="available ready" id="notes"></div>
+
+  <div class="up__progress" data-show="downloading">
+    <div class="up__progress-row">
+      <span id="progress-state">Downloading&hellip;</span>
+      <span id="progress-rate"></span>
+    </div>
+    <progress class="up__bar" id="bar" max="100" value="0"></progress>
+  </div>
+
+  <div class="up__oops" data-show="error">
+    <svg class="up__mascot" viewBox="0 0 120 96" fill="none" aria-hidden="true">
+      <path d="M18 34c0-5 4-9 9-9h66c5 0 9 4 9 9v46c0 5-4 9-9 9H27c-5 0-9-4-9-9V34Z" fill="currentColor" opacity=".12"/>
+      <path d="M18 34c0-5 4-9 9-9h66c5 0 9 4 9 9v46c0 5-4 9-9 9H27c-5 0-9-4-9-9V34Z" stroke="currentColor" stroke-width="2.5" stroke-linejoin="round"/>
+      <path d="M14 32h92l-9-13c-1-2-3-3-5-3H28c-2 0-4 1-5 3l-9 13Z" stroke="currentColor" stroke-width="2.5" stroke-linejoin="round"/>
+      <path d="M27 32v-8c0-14 12-20 33-20s33 6 33 20v8" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/>
+      <path d="M44 58c2-4 6-6 10-6s8 2 10 6" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/>
+      <path d="M76 52v12M70 58h12" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/>
+      <path d="M38 76c5 3 11 4 16 1" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/>
+      <path d="M96 14l10-8M102 24l12-3" stroke="currentColor" stroke-width="2" stroke-linecap="round" opacity=".5"/>
+    </svg>
+    <p class="up__reassure">The update didn&rsquo;t finish. Your installed app is still exactly as it was &mdash; no half-updated files, no drama.</p>
+    <details class="up__details">
+      <summary>What went wrong</summary>
+      <pre id="error-text">An unexpected error occurred.</pre>
+    </details>
+  </div>
+
+  <footer class="up__footer">
+    <button class="up__btn" data-show="available" id="btn-skip" type="button">Skip this version</button>
+    <button class="up__btn" data-show="available" id="btn-remind" type="button">Remind me later</button>
+    <button class="up__btn" data-show="available downloading ready up-to-date" id="btn-cancel" type="button">Close</button>
+    <button class="up__btn up__btn--primary" data-show="available" id="btn-install" type="button">Install update</button>
+    <button class="up__btn up__btn--primary" data-show="ready" id="btn-restart" type="button">Restart &amp; apply</button>
+    <button class="up__btn up__btn--primary" data-show="error" id="btn-retry" type="button">Try that again</button>
+  </footer>
+</main>
+<script>
+(function () {
+  var Events = window.wails.Events;
+  var els = {
+    root: document.getElementById("root"),
+    icon: document.getElementById("state-icon"),
+    title: document.getElementById("title"),
+    subtitle: document.getElementById("subtitle"),
+    notes: document.getElementById("notes"),
+    spinner: document.getElementById("spinner-text"),
+    progress: document.getElementById("bar"),
+    progressState: document.getElementById("progress-state"),
+    progressRate: document.getElementById("progress-rate"),
+    error: document.getElementById("error-text"),
+    retry: document.getElementById("btn-retry"),
+    cancel: document.getElementById("btn-cancel"),
+    install: document.getElementById("btn-install"),
+    skip: document.getElementById("btn-skip"),
+    remind: document.getElementById("btn-remind"),
+    restart: document.getElementById("btn-restart"),
+  };
+  var ICONS = { checking: "↻", available: "↓", downloading: "↓", verifying: "✓", installing: "↓", ready: "✓", "up-to-date": "✓", error: "!" };
+  var RANK = { "": 0, checking: 1, available: 2, downloading: 3, verifying: 4, installing: 5, ready: 6, "up-to-date": 6, error: 99 };
+  var rank = 0, errored = false, currentVersion = "", currentRelease = null;
+
+  function setState(name) {
+    if (errored && name !== "error") return false;
+    if (name === "error") errored = true;
+    else {
+      if ((RANK[name] || 0) < rank) return false;
+      rank = RANK[name] || 0;
+    }
+    els.root.setAttribute("data-state", name);
+    els.icon.textContent = ICONS[name] || "";
+    return true;
+  }
+  function data(e) { return e && e.data != null ? e.data : e; }
+  function fmtBytes(n) {
+    if (!n || n < 0) return "";
+    var units = ["B", "KB", "MB", "GB"], i = Math.min(units.length - 1, Math.floor(Math.log(n) / Math.log(1024)));
+    return (n / Math.pow(1024, i)).toFixed(i === 0 ? 0 : 1) + " " + units[i];
+  }
+  function subtitle(rel) {
+    els.subtitle.textContent = "";
+    if (currentVersion) {
+      var from = document.createElement("span"); from.className = "up__ver-from"; from.textContent = currentVersion;
+      var arr = document.createElement("span"); arr.className = "up__ver-arrow"; arr.textContent = "→";
+      els.subtitle.appendChild(from); els.subtitle.appendChild(arr);
+    }
+    if (rel && rel.version) {
+      var to = document.createElement("span"); to.className = "up__ver-to"; to.textContent = "v" + rel.version;
+      els.subtitle.appendChild(to);
+    }
+    var size = rel && rel.artifact && rel.artifact.size;
+    if (size) {
+      var s = document.createElement("span"); s.className = "up__size"; s.textContent = "· " + fmtBytes(size);
+      els.subtitle.appendChild(s);
+    }
+  }
+  function markdown(src) {
+    if (!src) return "";
+    var escaped = String(src).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+    return escaped.split(/\r?\n/).map(function (line) {
+      if (!line.trim()) return "";
+      if (/^#{1,6}\s/.test(line)) return "<strong>" + line.replace(/^#{1,6}\s/, "") + "</strong>";
+      return "<p>" + line + "</p>";
+    }).join("");
+  }
+
+  Events.On("wails:updater:meta", function (e) {
+    var m = data(e);
+    if (m && typeof m.currentVersion === "string") currentVersion = m.currentVersion;
+  });
+  Events.On("wails:updater:check-started", function () {
+    if (!setState("checking")) return;
+    els.title.textContent = "Checking for Updates…";
+    els.spinner.textContent = "Contacting the update server…";
+  });
+  Events.On("wails:updater:update-available", function (e) {
+    currentRelease = data(e);
+    if (!setState("available")) return;
+    els.title.textContent = "Update Available";
+    subtitle(currentRelease);
+    els.notes.innerHTML = markdown(currentRelease && currentRelease.notes);
+  });
+  Events.On("wails:updater:no-update", function () {
+    if (!setState("up-to-date")) return;
+    els.title.textContent = "You're Up to Date";
+    els.subtitle.textContent = currentVersion ? "v" + currentVersion : "";
+  });
+  Events.On("wails:updater:download-started", function (e) {
+    if (!setState("downloading")) return;
+    els.title.textContent = "Downloading Update";
+    els.progressState.textContent = "Starting download…";
+    els.progressRate.textContent = "";
+    els.progress.removeAttribute("value");
+  });
+  Events.On("wails:updater:download-progress", function (e) {
+    var p = data(e);
+    if (!p || rank !== RANK.downloading) return;
+    if (p.total > 0) {
+      els.progress.max = p.total;
+      els.progress.value = p.written;
+      els.progressState.textContent = Math.round((p.written / p.total) * 100) + "% · " + fmtBytes(p.written) + " of " + fmtBytes(p.total);
+    } else {
+      els.progressState.textContent = "Downloaded " + fmtBytes(p.written);
+    }
+    els.progressRate.textContent = p.rate ? fmtBytes(p.rate) + "/s" : "";
+  });
+  Events.On("wails:updater:verifying", function () {
+    if (!setState("verifying")) return;
+    els.title.textContent = "Verifying Update";
+    els.spinner.textContent = "Checking the checksum…";
+  });
+  Events.On("wails:updater:installing", function () {
+    if (!setState("installing")) return;
+    els.title.textContent = "Installing Update";
+    els.spinner.textContent = "Unpacking and staging…";
+  });
+  Events.On("wails:updater:update-ready", function () {
+    if (!setState("ready")) return;
+    els.title.textContent = "Update Ready";
+    if (currentRelease) subtitle(currentRelease);
+    els.notes.innerHTML = markdown(currentRelease && currentRelease.notes);
+  });
+  Events.On("wails:updater:error", function (e) {
+    var info = data(e);
+    setState("error");
+    els.title.textContent = "Something went sideways.";
+    var msg = info && info.message ? info.message : "An unexpected error occurred.";
+    if (info && info.stage) msg = "During " + info.stage + ": " + msg;
+    els.error.textContent = msg;
+    var details = els.error.parentNode;
+    if (details && details.open) details.open = true;
+  });
+
+  function emit(name) { return function () { Events.Emit(name); }; }
+  els.install.addEventListener("click", emit("wails:updater:user:install"));
+  els.retry.addEventListener("click", emit("wails:updater:user:install"));
+  els.skip.addEventListener("click", emit("wails:updater:user:skip"));
+  els.remind.addEventListener("click", emit("wails:updater:user:remind"));
+  els.cancel.addEventListener("click", emit("wails:updater:user:cancel"));
+  els.restart.addEventListener("click", emit("wails:updater:user:restart"));
+
+  (function announce() {
+    if (window._wails && typeof window._wails.invoke === "function") {
+      window._wails.invoke("wails:runtime:ready");
+      Events.Emit("wails:updater:window:ready");
+    } else {
+      setTimeout(announce, 30);
+    }
+  })();
+})();
+</script>
+</body>
+</html>
