@@ -1,0 +1,121 @@
+/* Theme layered on top of Wails v3's built-in updater template.
+   Keeps its markup and event wiring; overrides palette, spacing and the
+   compact error layout so long messages wrap/scroll instead of clipping. */
+:root {
+  --bg: #f2f0ea;
+  --surface: #faf9f5;
+  --surface-2: #eceae3;
+  --fg: #252922;
+  --fg-dim: #666a60;
+  --fg-faint: #85897d;
+  --border: #dcdad1;
+  --accent: #b65e37;
+  --accent-fg: #f3f1e9;
+  --accent-dim: rgba(182, 94, 55, 0.14);
+  --success: #4f7a4d;
+  --error: #a33a2a;
+  --warning: #a86a2b;
+  --radius: 11px;
+  --radius-sm: 8px;
+  --pad: 16px;
+  --gap: 10px;
+  --font: -apple-system, BlinkMacSystemFont, "Segoe UI Variable", "Segoe UI", Roboto,
+    "Noto Sans", Ubuntu, Cantarell, "Helvetica Neue", Arial, sans-serif;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #1c1e1b;
+    --surface: #252922;
+    --surface-2: #2d322a;
+    --fg: #f3f1e9;
+    --fg-dim: #b4b8ad;
+    --fg-faint: #8d9287;
+    --border: #3c4138;
+    --accent: #d07a4f;
+    --accent-fg: #1c1e1b;
+    --accent-dim: rgba(208, 122, 79, 0.16);
+    --success: #7cae72;
+    --error: #e57963;
+    --warning: #d8a45e;
+  }
+}
+
+html,
+body {
+  height: auto;
+  min-height: 100%;
+}
+
+body {
+  overflow: auto;
+  font-size: 12.5px;
+  line-height: 1.45;
+}
+
+.u {
+  min-height: 100%;
+  height: auto;
+  padding: var(--pad);
+  gap: var(--gap);
+}
+
+.u__hero {
+  gap: 11px;
+}
+
+.u__icon {
+  width: 38px;
+  height: 38px;
+  border-radius: 10px;
+  font-size: 21px;
+}
+
+.u__title {
+  font-size: 15px;
+  line-height: 1.25;
+}
+
+.u__subtitle,
+.u__spinner,
+.u__progress-state,
+.u__progress-rate {
+  font-size: 11.5px;
+  overflow-wrap: anywhere;
+}
+
+.u__notes {
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.u__error {
+  font-size: 11.5px;
+  line-height: 1.45;
+  padding: 9px 11px;
+  max-height: 82px;
+  overflow-y: auto;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+  white-space: normal;
+  flex: 0 1 auto;
+}
+
+.u__error::-webkit-scrollbar {
+  width: 8px;
+}
+
+.u__error::-webkit-scrollbar-thumb {
+  background: var(--border);
+  border-radius: 4px;
+}
+
+.u__btn {
+  font-size: 11.5px;
+  padding: 7px 12px;
+  border-radius: var(--radius-sm);
+}
+
+.u__footer {
+  flex-wrap: wrap;
+}
