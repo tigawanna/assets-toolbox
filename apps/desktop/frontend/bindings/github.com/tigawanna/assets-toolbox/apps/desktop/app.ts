@@ -80,11 +80,25 @@ export function GetSystemInfo(): $CancellablePromise<$models.SystemInfo> {
 }
 
 /**
+ * ListLogFiles returns the available daily logs, newest first.
+ */
+export function ListLogFiles(): $CancellablePromise<$models.LogFile[] | null> {
+    return $Call.ByID(2963318464);
+}
+
+/**
  * LoadWorkspace and SaveWorkspace keep persistence available while Wails is
  * serving the React SPA from an external development server.
  */
 export function LoadWorkspace(): $CancellablePromise<$models.WorkspaceDocument | null> {
     return $Call.ByID(3689398994);
+}
+
+/**
+ * LogFolder is the directory where daily log files are written.
+ */
+export function LogFolder(): $CancellablePromise<string> {
+    return $Call.ByID(2522162025);
 }
 
 /**
@@ -94,6 +108,20 @@ export function LoadWorkspace(): $CancellablePromise<$models.WorkspaceDocument |
  */
 export function OpenProjectFolder(path: string): $CancellablePromise<void> {
     return $Call.ByID(3943372674, path);
+}
+
+/**
+ * ReadLogFile returns (the tail of) a dated log file for inspection in settings.
+ */
+export function ReadLogFile(name: string): $CancellablePromise<string> {
+    return $Call.ByID(1213777519, name);
+}
+
+/**
+ * RecentLogs returns log lines from the last hour, for attaching to bug reports.
+ */
+export function RecentLogs(): $CancellablePromise<string> {
+    return $Call.ByID(2546983805);
 }
 
 /**

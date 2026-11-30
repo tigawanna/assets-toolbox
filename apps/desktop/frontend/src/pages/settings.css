@@ -827,6 +827,114 @@
   line-height: 1.5;
 }
 
+.logs-body {
+  display: grid;
+  gap: 12px;
+}
+
+.logs-folder {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: calc(11px * var(--text-scale, 1));
+  color: var(--text-muted);
+}
+
+.logs-folder code {
+  min-width: 0;
+  overflow-x: auto;
+  color: var(--text-subtle);
+  white-space: nowrap;
+}
+
+.logs-refresh,
+.logs-actions button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 11px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--surface-muted);
+  color: var(--text);
+  font: inherit;
+  font-size: calc(11px * var(--text-scale, 1));
+  cursor: pointer;
+}
+
+.logs-refresh:hover,
+.logs-actions button:hover {
+  border-color: var(--line-strong);
+}
+
+.logs-layout {
+  display: grid;
+  grid-template-columns: minmax(140px, 200px) minmax(0, 1fr);
+  gap: 10px;
+  min-height: 180px;
+}
+
+.logs-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  max-height: 220px;
+  overflow-y: auto;
+  padding-right: 4px;
+}
+
+.logs-file {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 7px 8px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--text-muted);
+  font: inherit;
+  font-size: calc(11px * var(--text-scale, 1));
+  text-align: left;
+  cursor: pointer;
+}
+
+.logs-file:hover,
+.logs-file.selected {
+  border-color: var(--line);
+  background: var(--surface-muted);
+  color: var(--text);
+}
+
+.logs-file-name {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.logs-file-size,
+.logs-empty {
+  color: var(--text-subtle);
+  font-size: calc(10px * var(--text-scale, 1));
+}
+
+.logs-view {
+  max-height: 220px;
+  margin: 0;
+  overflow: auto;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--surface-muted);
+  color: var(--text);
+  font-family: var(--font-mono);
+  font-size: calc(10px * var(--text-scale, 1));
+  line-height: 1.5;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
 @media (max-width: 860px) {
   .settings-accent-card {
     grid-template-columns: minmax(0, 1fr);
@@ -842,7 +950,8 @@
 
 @media (max-width: 760px) {
   .settings-grid,
-  .settings-color-grid {
+  .settings-color-grid,
+  .logs-layout {
     grid-template-columns: minmax(0, 1fr);
   }
 }

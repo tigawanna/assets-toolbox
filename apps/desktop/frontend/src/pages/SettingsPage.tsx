@@ -36,6 +36,7 @@ import {
   useCustomThemes,
 } from "../lib/custom-themes";
 
+import { LogBrowser } from "../components/LogBrowser";
 import { ProjectIdChip } from "../components/ProjectIdChip";
 import { ToolHeader, ToolHeaderButton } from "../components/ToolHeader";
 import { isProjectId } from "../lib/projects/types";
@@ -668,6 +669,8 @@ function SettingsView({ back, projectId }: { back: ReactNode; projectId?: string
             </p>
           </div>
         </section>
+
+        <LogBrowser />
       </div>
     </section>
   );

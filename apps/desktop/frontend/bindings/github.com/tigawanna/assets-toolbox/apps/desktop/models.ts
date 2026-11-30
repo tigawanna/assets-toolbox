@@ -55,6 +55,15 @@ export interface ExpoGenerateRequest {
 }
 
 /**
+ * LogFile describes one dated log file for the settings browser.
+ */
+export interface LogFile {
+    "name": string;
+    "size": number;
+    "modified": string;
+}
+
+/**
  * SystemInfo is the small native bridge used by the desktop shell.
  * The catalog itself stays in TypeScript so package UI can be mounted without
  * changing the Go API.

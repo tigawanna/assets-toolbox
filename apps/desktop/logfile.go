@@ -1,12 +1,15 @@
 package main
 
 import (
+	"fmt"
 	"io"
 	"log"
 	"log/slog"
 	"os"
 	"path/filepath"
+	"regexp"
 	"sort"
+	"strings"
 	"time"
 )
 
@@ -92,4 +95,128 @@ func pruneOldLogs(dir string) {
 	for _, name := range names[:len(names)-maxLogFiles] {
 		_ = os.Remove(filepath.Join(dir, name))
 	}
+}
+
+var logFileNamePattern = regexp.MustCompile(`^\d{4}-\d{2}-\d{2}\.log$`)
+
+func defaultLogDir() string {
+	configDir, err := os.UserConfigDir()
+	if err != nil || configDir == "" {
+		return ""
+	}
+	return filepath.Join(configDir, "assets-toolbox", "logs")
+}
+
+// LogFolder is the directory where daily log files are written.
+func (a *App) LogFolder() string {
+	return defaultLogDir()
+}
+
+// LogFile describes one dated log file for the settings browser.
+type LogFile struct {
+	Name     string `json:"name"`
+	Size     int64  `json:"size"`
+	Modified string `json:"modified"`
+}
+
+// ListLogFiles returns the available daily logs, newest first.
+func (a *App) ListLogFiles() []LogFile {
+	dir := defaultLogDir()
+	if dir == "" {
+		return []LogFile{}
+	}
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return []LogFile{}
+	}
+	result := make([]LogFile, 0, len(entries))
+	for _, entry := range entries {
+		if entry.IsDir() || !logFileNamePattern.MatchString(entry.Name()) {
+			continue
+		}
+		info, err := entry.Info()
+		if err != nil {
+			continue
+		}
+		result = append(result, LogFile{
+			Name:     entry.Name(),
+			Size:     info.Size(),
+			Modified: info.ModTime().UTC().Format(time.RFC3339),
+		})
+	}
+	sort.Slice(result, func(i, j int) bool { return result[i].Name > result[j].Name })
+	return result
+}
+
+// ReadLogFile returns (the tail of) a dated log file for inspection in settings.
+func (a *App) ReadLogFile(name string) (string, error) {
+	if !logFileNamePattern.MatchString(name) {
+		return "", fmt.Errorf("invalid log file name")
+	}
+	dir := defaultLogDir()
+	if dir == "" {
+		return "", fmt.Errorf("log directory unavailable")
+	}
+	return readLogTail(filepath.Join(dir, name), 2<<20)
+}
+
+// RecentLogs returns log lines from the last hour, for attaching to bug reports.
+func (a *App) RecentLogs() (string, error) {
+	dir := defaultLogDir()
+	if dir == "" {
+		return "", fmt.Errorf("log directory unavailable")
+	}
+	files := a.ListLogFiles()
+	if len(files) == 0 {
+		return "", nil
+	}
+	// An hour can straddle midnight, so include the two newest daily files.
+	if len(files) > 2 {
+		files = files[:2]
+	}
+	cutoff := time.Now().Add(-time.Hour)
+	var lines []string
+	for _, file := range files {
+		contents, err := readLogTail(filepath.Join(dir, file.Name), 2<<20)
+		if err != nil {
+			continue
+		}
+		for _, line := range strings.Split(contents, "\n") {
+			if line == "" {
+				continue
+			}
+			fields := strings.Fields(line)
+			if len(fields) > 0 && strings.HasPrefix(fields[0], "time=") {
+				stamp, err := time.Parse(time.RFC3339, strings.TrimPrefix(fields[0], "time="))
+				if err == nil && stamp.Before(cutoff) {
+					continue
+				}
+			}
+			lines = append(lines, line)
+		}
+	}
+	return strings.Join(lines, "\n"), nil
+}
+
+func readLogTail(path string, maxBytes int64) (string, error) {
+	file, err := os.Open(path)
+	if err != nil {
+		return "", err
+	}
+	defer func() { _ = file.Close() }()
+
+	info, err := file.Stat()
+	if err != nil {
+		return "", err
+	}
+	if info.Size() > maxBytes {
+		if _, err := file.Seek(info.Size()-maxBytes, io.SeekStart); err != nil {
+			return "", err
+		}
+	}
+	contents, err := io.ReadAll(io.LimitReader(file, maxBytes))
+	if err != nil {
+		return "", err
+	}
+	return string(contents), nil
 }

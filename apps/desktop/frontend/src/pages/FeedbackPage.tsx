@@ -13,6 +13,7 @@ import { useState, type FormEvent } from "react";
 
 import { ToolHeader, ToolHeaderButton } from "../components/ToolHeader";
 import { buildIssueUrl, ISSUES_URL, NEW_PULL_URL, openExternal, PULLS_URL } from "../lib/github";
+import { recentLogs } from "../lib/logs";
 import { formatPlatform, getSystemInfo } from "../lib/native";
 import "./feedback.css";
 
@@ -35,6 +36,7 @@ export function FeedbackPage() {
   const [title, setTitle] = useState("");
   const [details, setDetails] = useState("");
   const [includeInfo, setIncludeInfo] = useState(true);
+  const [includeLogs, setIncludeLogs] = useState(true);
   const [opened, setOpened] = useState(false);
 
   async function submit(event: FormEvent<HTMLFormElement>) {
@@ -51,6 +53,27 @@ export function FeedbackPage() {
         body = [body, `---\n${parts.join(" · ")}`].filter(Boolean).join("\n\n");
       } catch {
         // System details are a nice-to-have; never block the report.
+      }
+    }
+
+    if (includeLogs) {
+      try {
+        const logs = await recentLogs();
+        if (logs.trim()) {
+          const block = [
+            "---",
+            "<details><summary>Logs from the last hour</summary>",
+            "",
+            "```text",
+            logs.slice(-12000),
+            "```",
+            "",
+            "</details>",
+          ].join("\n");
+          body = [body, block].filter(Boolean).join("\n\n");
+        }
+      } catch {
+        // Logs are a nice-to-have; never block the report.
       }
     }
 
@@ -142,6 +165,20 @@ export function FeedbackPage() {
             />
             <span>Include app version and platform</span>
           </label>
+
+          <label className="feedback-check">
+            <input
+              type="checkbox"
+              checked={includeLogs}
+              onChange={(event) => setIncludeLogs(event.target.checked)}
+            />
+            <span>Attach logs from the last hour</span>
+          </label>
+          {includeLogs ? (
+            <p className="feedback-note">
+              Local logs are added to the issue body — review or remove them before posting.
+            </p>
+          ) : null}
 
           <div className="feedback-submit-row">
             <button className="feedback-submit" disabled={!title.trim()} type="submit">

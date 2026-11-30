@@ -33,6 +33,39 @@ func TestAppLoggerWritesToConfigDir(t *testing.T) {
 	}
 }
 
+func TestLogBindings(t *testing.T) {
+	root := t.TempDir()
+	t.Setenv("XDG_CONFIG_HOME", root)
+	logger := newAppLogger()
+	defer logger.Close()
+	app := NewApp()
+
+	logger.Slog().Info("recent event")
+	files := app.ListLogFiles()
+	if len(files) != 1 {
+		t.Fatalf("files = %d, want 1", len(files))
+	}
+	if files[0].Name != filepath.Base(logger.path) {
+		t.Fatalf("file name = %q", files[0].Name)
+	}
+
+	recent, err := app.RecentLogs()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(recent, "recent event") {
+		t.Fatalf("recent logs missing event: %q", recent)
+	}
+
+	contents, err := app.ReadLogFile(files[0].Name)
+	if err != nil || !strings.Contains(contents, "recent event") {
+		t.Fatalf("ReadLogFile = %q, %v", contents, err)
+	}
+	if _, err := app.ReadLogFile("../secrets.txt"); err == nil {
+		t.Fatal("path traversal was accepted")
+	}
+}
+
 func TestPruneOldLogsKeepsNewestSeven(t *testing.T) {
 	dir := t.TempDir()
 	for i := 1; i <= 9; i++ {

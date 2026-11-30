@@ -10,6 +10,7 @@ export type {
     AssetInput,
     BrandGenerateRequest,
     ExpoGenerateRequest,
+    LogFile,
     SystemInfo,
     WorkspaceDocument,
     WorkspaceViewport
