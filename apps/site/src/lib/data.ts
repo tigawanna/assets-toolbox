@@ -36,7 +36,7 @@ export const tools = [
     name: "Screenshot Studio",
     package: "@tigawanna/screenshot-studio",
     blurb:
-      "A local canvas for Play and App Store listings. Clone scene strips, edit them side by side, export PNGs.",
+      "A free Play Store and App Store screenshot generator. Clone scene strips, edit them side by side, export PNGs.",
     meta: "MCP · SQLite · PNG",
     icon: studioIcon,
     color: "#bef264",
@@ -48,7 +48,8 @@ export const tools = [
   {
     name: "Brand Assets",
     package: "@tigawanna/brand-assets",
-    blurb: "Favicons, touch icons, a web manifest, and an OG image from one SVG icon.",
+    blurb:
+      "A free favicon and OG image generator: touch icons, a web manifest, and an OG card from one SVG.",
     meta: "FAVICON · OG",
     icon: brandIcon,
     color: "#c4b5fd",
@@ -61,7 +62,7 @@ export const tools = [
     name: "Expo Assets",
     package: "@tigawanna/expo-assets",
     blurb:
-      "App icons, Android adaptive and monochrome icons, splash, and an app.json fragment from one logo.",
+      "A free Expo icon and splash screen generator: app icons, Android adaptive and monochrome icons, and an app.json fragment from one logo.",
     meta: "EXPO · ANDROID · IOS",
     icon: expoIcon,
     color: "#fdba74",
@@ -87,7 +88,7 @@ export const tools = [
     name: "SVG Compose",
     package: "@tigawanna/svg-compose",
     blurb:
-      "Import SVG into the live DOM, flatten it into editable shapes, reshape nodes, and export clean SVG or PNG.",
+      "A free icon editor: import SVG into the live DOM, reshape nodes, and export clean SVG or PNG.",
     meta: "SVG · NODES · PNG",
     icon: composeIcon,
     color: "#fda4af",
@@ -101,7 +102,7 @@ export const tools = [
     name: "Cabra Sound",
     package: "@tigawanna/cabra-sound",
     blurb:
-      "182 procedurally generated UI sounds with gesture unlock, persistent mute, and 16-bit WAV export.",
+      "A free UI sound generator with 182 procedurally generated sounds, persistent mute, and 16-bit WAV export.",
     meta: "WEB AUDIO · WAV",
     icon: soundIcon,
     color: "#5eead4",

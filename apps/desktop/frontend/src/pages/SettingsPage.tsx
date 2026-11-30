@@ -6,12 +6,13 @@ import {
   type FormEvent,
   type ReactNode,
 } from "react";
-import { useNavigate, useParams } from "@tanstack/react-router";
+import { Link, useNavigate, useParams } from "@tanstack/react-router";
 import {
   ArrowLeft,
   ArrowRight,
   Check,
   Eclipse,
+  HardDrive,
   Maximize2,
   Monitor,
   Moon,
@@ -19,6 +20,7 @@ import {
   Pencil,
   Plus,
   RotateCcw,
+  ScrollText,
   SlidersHorizontal,
   Sun,
   Trash2,
@@ -36,7 +38,6 @@ import {
   useCustomThemes,
 } from "../lib/custom-themes";
 
-import { LogBrowser } from "../components/LogBrowser";
 import { ProjectIdChip } from "../components/ProjectIdChip";
 import { ToolHeader, ToolHeaderButton } from "../components/ToolHeader";
 import { isProjectId } from "../lib/projects/types";
@@ -176,6 +177,50 @@ function ScaleControl({
         <span>{Math.round(SCALE_MAX * 100)}%</span>
       </div>
     </div>
+  );
+}
+
+function SystemLink({
+  kind,
+  projectId,
+  icon,
+  title,
+  description,
+}: {
+  kind: "logs" | "storage";
+  projectId?: string;
+  icon: ReactNode;
+  title: string;
+  description: string;
+}) {
+  const body = (
+    <>
+      <span className="settings-system-icon" aria-hidden="true">
+        {icon}
+      </span>
+      <span className="settings-system-copy">
+        <strong>{title}</strong>
+        <small>{description}</small>
+      </span>
+      <ArrowRight size={15} strokeWidth={1.8} aria-hidden="true" />
+    </>
+  );
+
+  if (projectId !== undefined && isProjectId(projectId)) {
+    return (
+      <Link
+        to={kind === "logs" ? "/projects/$projectId/logs" : "/projects/$projectId/storage"}
+        params={{ projectId }}
+        className="settings-system-link"
+      >
+        {body}
+      </Link>
+    );
+  }
+  return (
+    <Link to={kind === "logs" ? "/logs" : "/storage"} className="settings-system-link">
+      {body}
+    </Link>
   );
 }
 
@@ -657,20 +702,32 @@ function SettingsView({ back, projectId }: { back: ReactNode; projectId?: string
           </div>
         </section>
 
-        <section className="settings-card">
+        <section className="settings-card settings-system-card">
           <div className="settings-card-head">
-            <p className="settings-eyebrow">Storage</p>
-            <h2>Where things are saved</h2>
+            <p className="settings-eyebrow">On this device</p>
+            <h2>Storage &amp; diagnostics</h2>
             <p>
-              Preferences and global templates live in a JSON folder next to the app's other
-              settings. Each project's assets live in its own <code>.assets-toolbox</code> folder
-              inside that project's directory — plain JSON and image files, so you can commit them
-              to git or copy the folder to your own backup. The app never uploads anything.
+              These deserve more room than a settings card. Each opens as its own screen: a full log
+              viewer with a collapsible file list, and a clear map of where your files live.
             </p>
           </div>
+          <div className="settings-system-links">
+            <SystemLink
+              kind="logs"
+              projectId={projectId}
+              icon={<ScrollText size={17} strokeWidth={1.8} />}
+              title="Logs"
+              description="Browse daily logs, filter errors and copy a bug report."
+            />
+            <SystemLink
+              kind="storage"
+              projectId={projectId}
+              icon={<HardDrive size={17} strokeWidth={1.8} />}
+              title="Storage"
+              description="See what is saved globally, what lives with a project and how to back it up."
+            />
+          </div>
         </section>
-
-        <LogBrowser />
       </div>
     </section>
   );

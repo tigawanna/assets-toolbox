@@ -7,6 +7,7 @@ import (
 	"encoding/hex"
 	"fmt"
 	"io/fs"
+	"log/slog"
 	"math"
 	"net/http"
 	"os"
@@ -70,6 +71,13 @@ type App struct {
 	mcpBridgeSeq      uint64
 	mcpLogMu          sync.Mutex
 	mcpLog            []mcpLogEntry
+	logger            *slog.Logger
+}
+
+// setLogger attaches the daily-file logger. It is injected after NewApp so
+// tests can construct an App without touching the user's config directory.
+func (a *App) setLogger(logger *slog.Logger) {
+	a.logger = logger
 }
 
 type mcpBridgeResult struct {
@@ -394,10 +402,14 @@ func (a *App) OpenProjectFolder(path string) error {
 
 // ChooseProjectDirectory opens a native folder picker for project-scoped
 // storage. The WebView only receives the chosen path; Go does all discovery
-// and writes, and never chooses a path on the WebView's behalf.
-func (a *App) ChooseProjectDirectory() (string, error) {
+// and writes, and never chooses a path on the WebView's behalf. Callers pass a
+// title so the dialog explains why it is asking for a folder.
+func (a *App) ChooseProjectDirectory(title string) (string, error) {
+	if title == "" {
+		title = "Open a project folder"
+	}
 	selected, err := a.app.Dialog.OpenFileWithOptions(&application.OpenFileDialogOptions{
-		Title:                "Open a project folder",
+		Title:                title,
 		Directory:            existingDirectory(a.directories.get(assetDialogKeyProject)),
 		CanChooseDirectories: true,
 		CanChooseFiles:       false,

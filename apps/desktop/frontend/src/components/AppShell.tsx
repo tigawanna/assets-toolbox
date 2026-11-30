@@ -4,11 +4,13 @@ import {
   CircleHelp,
   Eclipse,
   FolderOpen,
+  HardDrive,
   LayoutGrid,
   List,
   MessageSquareText,
   Moon,
   PanelLeft,
+  ScrollText,
   SlidersHorizontal,
   Sparkles,
   Sun,
@@ -84,9 +86,13 @@ export function AppShell({ children }: { children: ReactNode }) {
   };
   const currentPackage = findPackage(toolPackagesBySlug[currentSlug] ?? currentSlug);
   const onSettings = location.pathname === "/settings" || location.pathname.endsWith("/settings");
+  const onLogs = location.pathname === "/logs" || location.pathname.endsWith("/logs");
+  const onStorage = location.pathname === "/storage" || location.pathname.endsWith("/storage");
   const onWhatsNew = location.pathname === "/whats-new";
   let currentLabel = currentPackage?.name ?? (pathParts[0] === "projects" ? "Project" : "Projects");
   if (onSettings) currentLabel = "Settings";
+  else if (onLogs) currentLabel = "Logs";
+  else if (onStorage) currentLabel = "Storage";
   else if (onWhatsNew) currentLabel = "What's new";
   // Only real tool workspaces use the edge-to-edge editor layout. A help guide
   // such as /help/compose shares the slug but must keep normal page padding and
@@ -118,8 +124,9 @@ export function AppShell({ children }: { children: ReactNode }) {
       current = false;
     };
   }, [projectId]);
-  // Keep the project's tool links reachable when jumping out to settings.
-  const inProject = projectId !== null && (pathParts[0] === "projects" || onSettings);
+  // Keep the project's tool links reachable when jumping out to a system screen.
+  const inProject =
+    projectId !== null && (pathParts[0] === "projects" || onSettings || onLogs || onStorage);
   const platform = systemInfo ? formatPlatform(systemInfo) : "Connecting";
   let backendLabel = "Connecting to Go";
   if (systemInfo) backendLabel = systemInfo.desktop ? "Go backend connected" : "Browser preview";
@@ -424,28 +431,74 @@ export function AppShell({ children }: { children: ReactNode }) {
               <span>Feedback</span>
             </ShellLink>
             {inProject && projectId ? (
-              <Link
-                to="/projects/$projectId/settings"
-                params={{ projectId }}
-                className="nav-link"
-                aria-label="Settings"
-                title="Settings"
-                aria-current={onSettings ? "page" : undefined}
-              >
-                <SlidersHorizontal size={17} strokeWidth={1.8} aria-hidden="true" />
-                <span>Settings</span>
-              </Link>
+              <>
+                <Link
+                  to="/projects/$projectId/logs"
+                  params={{ projectId }}
+                  className="nav-link"
+                  aria-label="Logs"
+                  title="Daily logs and captured errors"
+                  aria-current={onLogs ? "page" : undefined}
+                >
+                  <ScrollText size={17} strokeWidth={1.8} aria-hidden="true" />
+                  <span>Logs</span>
+                </Link>
+                <Link
+                  to="/projects/$projectId/storage"
+                  params={{ projectId }}
+                  className="nav-link"
+                  aria-label="Storage"
+                  title="Where files are saved"
+                  aria-current={onStorage ? "page" : undefined}
+                >
+                  <HardDrive size={17} strokeWidth={1.8} aria-hidden="true" />
+                  <span>Storage</span>
+                </Link>
+                <Link
+                  to="/projects/$projectId/settings"
+                  params={{ projectId }}
+                  className="nav-link"
+                  aria-label="Settings"
+                  title="Settings"
+                  aria-current={onSettings ? "page" : undefined}
+                >
+                  <SlidersHorizontal size={17} strokeWidth={1.8} aria-hidden="true" />
+                  <span>Settings</span>
+                </Link>
+              </>
             ) : (
-              <ShellLink
-                to="/settings"
-                className="nav-link"
-                aria-label="Settings"
-                title="Settings"
-                aria-current={onSettings ? "page" : undefined}
-              >
-                <SlidersHorizontal size={17} strokeWidth={1.8} aria-hidden="true" />
-                <span>Settings</span>
-              </ShellLink>
+              <>
+                <Link
+                  to="/logs"
+                  className="nav-link"
+                  aria-label="Logs"
+                  title="Daily logs and captured errors"
+                  aria-current={onLogs ? "page" : undefined}
+                >
+                  <ScrollText size={17} strokeWidth={1.8} aria-hidden="true" />
+                  <span>Logs</span>
+                </Link>
+                <Link
+                  to="/storage"
+                  className="nav-link"
+                  aria-label="Storage"
+                  title="Where files are saved"
+                  aria-current={onStorage ? "page" : undefined}
+                >
+                  <HardDrive size={17} strokeWidth={1.8} aria-hidden="true" />
+                  <span>Storage</span>
+                </Link>
+                <ShellLink
+                  to="/settings"
+                  className="nav-link"
+                  aria-label="Settings"
+                  title="Settings"
+                  aria-current={onSettings ? "page" : undefined}
+                >
+                  <SlidersHorizontal size={17} strokeWidth={1.8} aria-hidden="true" />
+                  <span>Settings</span>
+                </ShellLink>
+              </>
             )}
           </div>
         </nav>

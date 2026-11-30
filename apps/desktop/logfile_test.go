@@ -66,6 +66,63 @@ func TestLogBindings(t *testing.T) {
 	}
 }
 
+func TestReportFrontendErrorWritesToDailyLog(t *testing.T) {
+	root := t.TempDir()
+	t.Setenv("XDG_CONFIG_HOME", root)
+	logger := newAppLogger()
+	defer logger.Close()
+	app := NewApp()
+	app.setLogger(logger.Slog())
+
+	app.ReportFrontendError(FrontendError{
+		Kind:    "unhandledrejection",
+		Message: "render exploded",
+		Stack:   "TypeError: boom\n  at Render",
+		URL:     "http://localhost:6174/projects/demo",
+	})
+
+	contents, err := os.ReadFile(logger.path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	text := string(contents)
+	for _, want := range []string{"level=ERROR", "frontend error", "render exploded", "unhandledrejection"} {
+		if !strings.Contains(text, want) {
+			t.Fatalf("daily log missing %q: %s", want, text)
+		}
+	}
+
+	recent, err := app.RecentLogs()
+	if err != nil || !strings.Contains(recent, "render exploded") {
+		t.Fatalf("recent logs missing frontend error: %q, %v", recent, err)
+	}
+}
+
+func TestReportFrontendErrorClipsLongFields(t *testing.T) {
+	root := t.TempDir()
+	t.Setenv("XDG_CONFIG_HOME", root)
+	logger := newAppLogger()
+	defer logger.Close()
+	app := NewApp()
+	app.setLogger(logger.Slog())
+
+	app.ReportFrontendError(FrontendError{
+		Kind:    "error",
+		Message: strings.Repeat("x", maxFrontendErrorField*2),
+	})
+
+	contents, err := os.ReadFile(logger.path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(contents) > maxFrontendErrorField*2 {
+		t.Fatalf("log grew beyond the clipped field size: %d bytes", len(contents))
+	}
+	if !strings.Contains(string(contents), "…") {
+		t.Fatalf("long message was not truncated: %s", contents)
+	}
+}
+
 func TestPruneOldLogsKeepsNewestSeven(t *testing.T) {
 	dir := t.TempDir()
 	for i := 1; i <= 9; i++ {

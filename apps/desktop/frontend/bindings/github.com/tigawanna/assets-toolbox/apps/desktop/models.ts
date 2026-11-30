@@ -55,6 +55,19 @@ export interface ExpoGenerateRequest {
 }
 
 /**
+ * FrontendError is a structured error captured in the WebView. Mirroring these
+ * into the daily file means a crash that only happens in the UI still shows up
+ * beside the Go and Wails diagnostics in the same log viewer.
+ */
+export interface FrontendError {
+    "kind": string;
+    "message": string;
+    "stack"?: string;
+    "source"?: string;
+    "url"?: string;
+}
+
+/**
  * LogFile describes one dated log file for the settings browser.
  */
 export interface LogFile {

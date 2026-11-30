@@ -10,13 +10,25 @@ shows the released entries below, so an update can explain itself without openin
 
 ## [Unreleased]
 
+## [0.2.2] - 2026-11-30
+
 ### Added
 
+- Static **Privacy Policy** and **Terms of Service** pages on the website, linked from the footer.
+  They document that the tools collect no data, need no account and keep assets on your device.
 - In-app **What's new** page with an unread badge after an update, plus links to GitHub Releases.
 - Right-click context menu on the Icon Compose canvas: Duplicate, Lock/Unlock, Hide/Show,
   Bring to front, Send to back and Delete. Locked items stay out of the selection until unlocked.
+- Dedicated **Logs** and **Storage** screens. The log viewer gives most of the window to log text,
+  with a collapsible file list, line filtering and an errors-only view.
+- WebView errors (uncaught exceptions, rejected promises and render-boundary failures) are written
+  to the daily log file, so bug reports copied from the viewer include UI failures.
 
-### Fixed
+### Changed
+
+- Settings no longer squeezes logging and storage into cards; it links to their own screens.
+- The native folder picker now explains why it is open: New Project asks for "Select a folder for
+  your new project", and the button tooltip spells out that assets land in `.assets-toolbox`.
 
 - Expo Assets source artwork rows no longer blow up when a logo is selected; labels and buttons
   stay readable in narrow windows.
@@ -57,7 +69,8 @@ shows the released entries below, so an update can explain itself without openin
   and named custom themes.
 - Copyable development error reports with stack traces.
 
-[Unreleased]: https://github.com/tigawanna/assets-toolbox/compare/v0.2.0...HEAD
+[Unreleased]: https://github.com/tigawanna/assets-toolbox/compare/v0.2.2...HEAD
+[0.2.2]: https://github.com/tigawanna/assets-toolbox/releases/tag/v0.2.2
 [0.2.0]: https://github.com/tigawanna/assets-toolbox/releases/tag/v0.2.0
 [0.1.2]: https://github.com/tigawanna/assets-toolbox/releases/tag/v0.1.2
 [0.1.1]: https://github.com/tigawanna/assets-toolbox/releases/tag/v0.1.1

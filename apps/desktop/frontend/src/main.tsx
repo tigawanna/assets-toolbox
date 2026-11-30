@@ -13,10 +13,13 @@ import "./cards.css";
 import "./pages.css";
 import { ToastViewport } from "./components/ToastViewport";
 import { reloadCustomThemesFromStorage } from "./lib/custom-themes";
+import { installFrontendErrorLogging } from "./lib/error-logging";
 import { DesktopFlushProvider } from "./lib/flush";
 import { applyGlobalSettings, loadGlobalSettings } from "./lib/settings";
 import { reloadAppearanceFromStorage } from "./lib/theme";
 import { router } from "./router";
+
+installFrontendErrorLogging();
 
 // The JSON settings file is the source of truth after the first run. Replay
 // it into the localStorage mirror before the app starts using preferences.

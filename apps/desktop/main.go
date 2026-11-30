@@ -36,6 +36,7 @@ func main() {
 	}
 
 	app := NewApp()
+	app.setLogger(logger.Slog())
 	socialHandler := socialinspect.NewHandler(http.DefaultClient)
 	apiRoutes := map[string]http.Handler{
 		// The frontend bridge uses this to tell a real Wails host apart from the

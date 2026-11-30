@@ -135,7 +135,7 @@ export function ProjectHome() {
     }
     setChoosingFolder(true);
     try {
-      const path = await ChooseProjectDirectory();
+      const path = await ChooseProjectDirectory("Select a folder for your new project");
       if (!path) return;
       const info = await getProjectClient().discoverProject(path);
       if (info.registered) {
@@ -188,7 +188,7 @@ export function ProjectHome() {
     setOpening(true);
     try {
       const client = getProjectClient();
-      const path = await ChooseProjectDirectory();
+      const path = await ChooseProjectDirectory("Open a project folder");
       if (!path) return;
       const info = await client.discoverProject(path);
       if (!info.registered) {
@@ -212,7 +212,7 @@ export function ProjectHome() {
     async (project: ProjectSummary) => {
       setError("");
       try {
-        const path = await ChooseProjectDirectory();
+        const path = await ChooseProjectDirectory("Select the folder with the project's toolbox");
         if (!path) return;
         const info = await getProjectClient().discoverProject(path);
         if (!info.exists) {
@@ -235,7 +235,7 @@ export function ProjectHome() {
     async (project: ProjectSummary) => {
       setError("");
       try {
-        const path = await ChooseProjectDirectory();
+        const path = await ChooseProjectDirectory("Select the destination folder for this project");
         if (!path) return;
         const confirmed = window.confirm(
           `Move this project's toolbox data into ${path}/.assets-toolbox? Other files in that folder are left alone.`,
@@ -422,6 +422,7 @@ export function ProjectHome() {
           <button
             type="button"
             className="launch-action"
+            title="Choose a folder for your new project. Its assets will be saved in a .assets-toolbox folder inside it."
             disabled={choosingFolder}
             onClick={() => void startCreate()}
           >
@@ -432,6 +433,7 @@ export function ProjectHome() {
             <button
               type="button"
               className="launch-action"
+              title="Choose the folder that holds a project's .assets-toolbox"
               disabled={opening}
               onClick={() => void openFolder()}
             >

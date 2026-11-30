@@ -88,8 +88,8 @@
       <div class="shell hero-panel-inner">
         <h1>Every <span class="accent">asset</span> your product needs.</h1>
         <p>
-          Brand kits, Expo icons, store screenshots, social previews, SVG editing, and UI sounds.
-          Run them locally or in the desktop app.
+          A free app store and Play Store screenshot generator, icon editor, Expo icon and splash
+          screen generator, and UI sound generator. Six local tools, no subscription.
         </p>
         <div class="hero-actions">
           <a class="btn btn-solid" href="#tools">
@@ -262,6 +262,8 @@
         <a href={links.desktopGuide} target="_blank" rel="noreferrer">Docs</a>
         <a href={links.issues} target="_blank" rel="noreferrer">Feedback</a>
         <a href={links.pulls} target="_blank" rel="noreferrer">Contribute</a>
+        <a href={`${import.meta.env.BASE_URL}privacy/`}>Privacy</a>
+        <a href={`${import.meta.env.BASE_URL}terms/`}>Terms</a>
         <a href="#top">Back to top ↑</a>
       </nav>
     </div>

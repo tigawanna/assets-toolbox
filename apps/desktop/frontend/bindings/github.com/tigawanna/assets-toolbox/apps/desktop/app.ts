@@ -27,10 +27,11 @@ export function CancelAssetGeneration(jobID: string): $CancellablePromise<boolea
 /**
  * ChooseProjectDirectory opens a native folder picker for project-scoped
  * storage. The WebView only receives the chosen path; Go does all discovery
- * and writes, and never chooses a path on the WebView's behalf.
+ * and writes, and never chooses a path on the WebView's behalf. Callers pass a
+ * title so the dialog explains why it is asking for a folder.
  */
-export function ChooseProjectDirectory(): $CancellablePromise<string> {
-    return $Call.ByID(1721784944);
+export function ChooseProjectDirectory(title: string): $CancellablePromise<string> {
+    return $Call.ByID(1721784944, title);
 }
 
 /**
@@ -130,6 +131,15 @@ export function RecentLogs(): $CancellablePromise<string> {
  */
 export function ReplaceAssetArtifact(jobID: string, name: string, base64Data: string): $CancellablePromise<void> {
     return $Call.ByID(1671784731, jobID, name, base64Data);
+}
+
+/**
+ * ReportFrontendError is called fire-and-forget from the WebView's global error
+ * handlers. It writes a structured error to the same daily file as everything
+ * else, so "Copy logs from the last hour" includes UI failures in bug reports.
+ */
+export function ReportFrontendError(entry: $models.FrontendError): $CancellablePromise<void> {
+    return $Call.ByID(2540117199, entry);
 }
 
 /**

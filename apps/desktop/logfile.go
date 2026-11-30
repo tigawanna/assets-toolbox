@@ -160,6 +160,42 @@ func (a *App) ReadLogFile(name string) (string, error) {
 	return readLogTail(filepath.Join(dir, name), 2<<20)
 }
 
+// FrontendError is a structured error captured in the WebView. Mirroring these
+// into the daily file means a crash that only happens in the UI still shows up
+// beside the Go and Wails diagnostics in the same log viewer.
+type FrontendError struct {
+	Kind    string `json:"kind"`
+	Message string `json:"message"`
+	Stack   string `json:"stack,omitempty"`
+	Source  string `json:"source,omitempty"`
+	URL     string `json:"url,omitempty"`
+}
+
+const maxFrontendErrorField = 8 << 10
+
+func clipLogField(value string) string {
+	if len(value) > maxFrontendErrorField {
+		return value[:maxFrontendErrorField] + "…"
+	}
+	return value
+}
+
+// ReportFrontendError is called fire-and-forget from the WebView's global error
+// handlers. It writes a structured error to the same daily file as everything
+// else, so "Copy logs from the last hour" includes UI failures in bug reports.
+func (a *App) ReportFrontendError(entry FrontendError) {
+	if a.logger == nil {
+		return
+	}
+	a.logger.Error("frontend error",
+		"kind", clipLogField(entry.Kind),
+		"message", clipLogField(entry.Message),
+		"stack", clipLogField(entry.Stack),
+		"source", clipLogField(entry.Source),
+		"url", clipLogField(entry.URL),
+	)
+}
+
 // RecentLogs returns log lines from the last hour, for attaching to bug reports.
 func (a *App) RecentLogs() (string, error) {
 	dir := defaultLogDir()

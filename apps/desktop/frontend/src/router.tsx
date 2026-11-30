@@ -10,6 +10,7 @@ import {
 
 import { AppShell } from "./components/AppShell";
 import { findPackage } from "./lib/catalog";
+import { reportFrontendError } from "./lib/error-logging";
 import { legacyBoardPath } from "./lib/legacy-route";
 import { getActiveProjectId } from "./lib/projects/client";
 import { ChangelogPage } from "./pages/ChangelogPage";
@@ -17,14 +18,22 @@ import { ErrorPage } from "./pages/ErrorPage";
 import { FeedbackPage } from "./pages/FeedbackPage";
 import { HelpPage } from "./pages/HelpPage";
 import { HelpToolPage } from "./pages/HelpToolPage";
+import { LogsPage, ProjectLogsPage } from "./pages/LogsPage";
 import { McpPage } from "./pages/McpPage";
 import { PackagePlaceholderPage } from "./pages/PackagePlaceholderPage";
 import { ProjectDashboard } from "./pages/ProjectDashboard";
 import { ProjectSettingsPage, SettingsPage } from "./pages/SettingsPage";
 import { ProjectHome, projectToolSlug } from "./pages/ProjectHome";
+import { StoragePage, ProjectStoragePage } from "./pages/StoragePage";
 import { ProjectToolRoutePage } from "./routes/ProjectToolRoute";
 
 function RootError({ error, info }: ErrorComponentProps) {
+  reportFrontendError({
+    kind: "boundary",
+    message: error instanceof Error ? error.message : "This page could not be opened.",
+    stack: error instanceof Error ? error.stack : undefined,
+    source: info?.componentStack,
+  });
   const message = error instanceof Error ? error.message : "This page could not be opened.";
   return <ErrorPage message={message} error={error} componentStack={info?.componentStack} />;
 }
@@ -91,6 +100,18 @@ const projectRoute = createRoute({
   component: ProjectDashboard,
 });
 
+const projectLogsRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "projects/$projectId/logs",
+  component: ProjectLogsPage,
+});
+
+const projectStorageRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "projects/$projectId/storage",
+  component: ProjectStoragePage,
+});
+
 const projectSettingsRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "projects/$projectId/settings",
@@ -134,6 +155,18 @@ const feedbackRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "feedback",
   component: FeedbackPage,
+});
+
+const logsRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "logs",
+  component: LogsPage,
+});
+
+const storageRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "storage",
+  component: StoragePage,
 });
 
 const settingsRoute = createRoute({
@@ -239,9 +272,13 @@ export const routeTree = rootRoute.addChildren([
   helpToolRoute,
   changelogRoute,
   feedbackRoute,
+  logsRoute,
+  storageRoute,
   settingsRoute,
   mcpRoute,
   projectRoute,
+  projectLogsRoute,
+  projectStorageRoute,
   projectSettingsRoute,
   projectToolRoute,
   svgComposeRoute,
