@@ -7,6 +7,7 @@ import (
 	"encoding/hex"
 	"fmt"
 	"io/fs"
+	"log"
 	"log/slog"
 	"math"
 	"net/http"
@@ -345,10 +346,19 @@ func (a *App) finishClose(ctx context.Context, closeSequence uint64, requests ma
 			if a.closeSequence == closeSequence {
 				a.cancelFlushRequestsLocked()
 				a.closing = false
+				a.quitApproved = true
 				a.closeMu.Unlock()
 				for module := range requests {
 					a.emit(ctx, module+":flush-timeout", closeSequence)
 				}
+				// A stalled frontend must not leave a hidden process holding the
+				// single-instance lock after the user asked the app to close.
+				if a.logger != nil {
+					a.logger.Warn("flush timed out; quitting anyway", "modules", len(requests))
+				} else {
+					log.Printf("flush timed out; quitting anyway (%d modules)", len(requests))
+				}
+				a.quit(ctx)
 				return
 			}
 			a.closeMu.Unlock()

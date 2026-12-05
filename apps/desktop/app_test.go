@@ -117,7 +117,7 @@ func TestFailedFlushKeepsWindowOpen(t *testing.T) {
 	}
 }
 
-func TestFlushTimeoutAllowsRetry(t *testing.T) {
+func TestFlushTimeoutStillQuits(t *testing.T) {
 	app := NewApp()
 	app.activeModules["workspace"] = true
 	app.flushTimeout = 5 * time.Millisecond
@@ -125,7 +125,8 @@ func TestFlushTimeoutAllowsRetry(t *testing.T) {
 	app.emit = func(_ context.Context, event string, _ ...interface{}) {
 		timeouts <- event
 	}
-	app.quit = func(context.Context) { t.Error("timed-out flush must not quit") }
+	quitCalled := make(chan struct{}, 1)
+	app.quit = func(context.Context) { quitCalled <- struct{}{} }
 
 	if !app.beforeClose(context.Background()) {
 		t.Fatal("first close should request a flush")
@@ -148,6 +149,11 @@ func TestFlushTimeoutAllowsRetry(t *testing.T) {
 	}
 	if app.closing {
 		t.Fatal("timeout should reset the close state")
+	}
+	select {
+	case <-quitCalled:
+	case <-time.After(time.Second):
+		t.Fatal("timeout must still quit so no hidden process keeps the lock")
 	}
 }
 
