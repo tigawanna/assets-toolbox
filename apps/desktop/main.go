@@ -106,7 +106,8 @@ func main() {
 			app.shutdown()
 			logger.Slog().Info("shutting down")
 		},
-		SingleInstance: singleInstanceLock(),
+		PostShutdown:   func() { logger.Slog().Info("process exited") },
+		SingleInstance: singleInstanceLock(logger.Slog()),
 	})
 	app.bindRuntime(wailsApp)
 	if err := initUpdater(wailsApp, logger.Slog()); err != nil {
