@@ -1,6 +1,6 @@
 {
   "name": "@tigawanna/brand-assets",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Generate a complete favicon set and OG image from a single SVG icon path, with pluggable React components.",
   "keywords": [
     "cli",

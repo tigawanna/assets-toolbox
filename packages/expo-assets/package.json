@@ -1,6 +1,6 @@
 {
   "name": "@tigawanna/expo-assets",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Generate the complete Expo icon, adaptive icon and splash screen set from one SVG or PNG.",
   "keywords": [
     "adaptive-icon",

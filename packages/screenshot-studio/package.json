@@ -1,6 +1,6 @@
 {
   "name": "@tigawanna/screenshot-studio",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Local TanStack Start canvas for placing Play and App Store screenshot frames. Edits are an event log the Node server can read.",
   "keywords": [
     "app-store",

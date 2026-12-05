@@ -1,6 +1,6 @@
 {
   "name": "@tigawanna/svg-compose",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "Local SVG compositor: import, flatten, edit and export small SVG assets.",
   "license": "MIT",
   "author": "tigawanna <tigawanna@gmail.com>",
