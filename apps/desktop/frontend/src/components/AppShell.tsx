@@ -83,6 +83,7 @@ export function AppShell({ children }: { children: ReactNode }) {
     expo: "expo-assets",
     brand: "brand-assets",
     inspect: "social-inspect",
+    ai: "ai-generate",
   };
   const currentPackage = findPackage(toolPackagesBySlug[currentSlug] ?? currentSlug);
   const onSettings = location.pathname === "/settings" || location.pathname.endsWith("/settings");

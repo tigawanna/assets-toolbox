@@ -21,6 +21,7 @@ import {
   RedoIcon,
   ScaleIcon,
   RotateIcon,
+  SparkleIcon,
   TextIcon,
   UndoIcon,
 } from "./icons";
@@ -34,6 +35,8 @@ type ToolRailProps = {
   canRedo: boolean;
   onImportFiles: (files: File[]) => void;
   onImportFromProject?: () => void;
+  /** Opens the host's AI generator; its result comes back through `ai.takePendingImports`. */
+  onGenerateWithAi?: () => void;
   onUndo: () => void;
   onRedo: () => void;
   onFit: () => void;
@@ -106,6 +109,7 @@ export function ToolRail({
   canRedo,
   onImportFiles,
   onImportFromProject,
+  onGenerateWithAi,
   onUndo,
   onRedo,
   onFit,
@@ -186,6 +190,14 @@ export function ToolRail({
               icon={<FolderIcon />}
               expanded={expanded}
               onClick={onImportFromProject}
+            />
+          ) : null}
+          {onGenerateWithAi ? (
+            <RailButton
+              label="Generate with AI"
+              icon={<SparkleIcon />}
+              expanded={expanded}
+              onClick={onGenerateWithAi}
             />
           ) : null}
         </div>

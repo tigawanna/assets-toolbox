@@ -1,4 +1,4 @@
-export type ToolId = "compose" | "brand" | "expo" | "studio" | "sound" | "inspect";
+export type ToolId = "compose" | "brand" | "expo" | "studio" | "sound" | "inspect" | "ai";
 export type ProjectId = `p_${string}`;
 export type AssetId = `a_${string}`;
 
@@ -9,6 +9,7 @@ export const TOOL_IDS: readonly ToolId[] = [
   "studio",
   "sound",
   "inspect",
+  "ai",
 ];
 
 export interface ProjectSummary {

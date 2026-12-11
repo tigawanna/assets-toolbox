@@ -537,6 +537,7 @@ const PROJECT_TOOL_ROUTE: Record<string, string> = {
   "expo-assets": "expo",
   "brand-assets": "brand",
   "social-inspect": "inspect",
+  "ai-generate": "ai",
 };
 
 export function projectToolSlug(toolId: string): string {

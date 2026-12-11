@@ -47,13 +47,25 @@ const sanitize = (text: string) =>
     FORBID_ATTR: ["onload", "onclick", "onerror"],
   });
 
-export function parseSvg(text: string): ParsedSvg {
+function parseClean(text: string): SVGSVGElement {
   const clean = sanitize(text);
   const doc = new DOMParser().parseFromString(clean, "image/svg+xml");
   if (doc.querySelector("parsererror")) throw new Error("Not a valid SVG file");
   const root = doc.documentElement as unknown as SVGSVGElement;
   if (root.nodeName.toLowerCase() !== "svg") throw new Error("Not an SVG file");
+  return root;
+}
 
+/**
+ * Clean untrusted SVG text with the same rules as an import and return it as
+ * markup. Hosts use this before storing SVG they did not draw (AI output).
+ */
+export function sanitizeSvgMarkup(text: string): string {
+  return new XMLSerializer().serializeToString(parseClean(text));
+}
+
+export function parseSvg(text: string): ParsedSvg {
+  const root = parseClean(text);
   const box = readViewBox(root);
   assignIds(root);
   return { root, box };

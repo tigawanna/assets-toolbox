@@ -406,6 +406,22 @@ export default function App({
     [notify],
   );
 
+  // Import whatever the host's AI generator handed back, after the saved
+  // workspace is restored so the import lands on top of it.
+  useEffect(() => {
+    const ai = capabilitiesRef.current.ai;
+    if (!ai?.takePendingImports) return;
+    let cancelled = false;
+    void (hydrationRef.current ?? Promise.resolve()).then(() => {
+      if (cancelled) return;
+      const files = ai.takePendingImports?.(projectId) ?? [];
+      if (files.length) void importFiles(files);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [importFiles, projectId]);
+
   const importFromProject = useCallback(async () => {
     const picked = await capabilitiesRef.current.files?.pickSvgFiles?.();
     if (picked?.length) await importFiles(picked);
@@ -774,6 +790,7 @@ export default function App({
           onImportFromProject={
             capabilities.files?.pickSvgFiles ? () => void importFromProject() : undefined
           }
+          onGenerateWithAi={capabilities.ai ? () => capabilities.ai?.open() : undefined}
           onUndo={() => {
             stageRef.current?.undo();
             notify("Undo", "⌘Z");

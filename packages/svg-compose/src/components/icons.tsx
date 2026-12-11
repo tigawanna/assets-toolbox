@@ -231,6 +231,14 @@ export const ImportIcon = () => (
   </Glyph>
 );
 
+/** Four-point sparkle, like lucide Sparkles: marks AI generation. */
+export const SparkleIcon = () => (
+  <Glyph>
+    <path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z" />
+    <path d="M19 15v4m-2-2h4" />
+  </Glyph>
+);
+
 export const FolderIcon = () => (
   <Glyph>
     <path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" />

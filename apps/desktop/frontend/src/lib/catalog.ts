@@ -1,12 +1,20 @@
 export type PackageCategory = "Create" | "Inspect" | "Prepare" | "Audio";
-export type PackageIconName = "shapes" | "scan" | "swatchbook" | "device" | "frame" | "waveform";
+export type PackageIconName =
+  | "shapes"
+  | "scan"
+  | "swatchbook"
+  | "device"
+  | "frame"
+  | "waveform"
+  | "sparkles";
 export type ToolId =
   | "svg-compose"
   | "social-inspect"
   | "brand-assets"
   | "expo-assets"
   | "screenshot-studio"
-  | "cabra-sound";
+  | "cabra-sound"
+  | "ai-generate";
 export type ToolRoute = `/packages/${ToolId}`;
 
 export interface ToolPackage {
@@ -104,6 +112,20 @@ const packageSeed = [
     source: "packages/cabra-sound",
     stack: "Web Audio",
     mount: "React interface using the procedural Web Audio engine",
+    mounted: true,
+  },
+  {
+    id: "ai-generate",
+    name: "AI Generate",
+    shortName: "AI Generate",
+    description:
+      "Describe an icon or image and generate it with your own Gemini or OpenRouter key.",
+    category: "Create",
+    icon: "sparkles",
+    tags: ["AI", "SVG", "Images"],
+    source: "apps/desktop/frontend/src/routes/AiGenerateRoute.tsx",
+    stack: "TanStack AI + Go key proxy",
+    mount: "Desktop-only screen; keys stay in the OS keychain",
     mounted: true,
   },
 ] satisfies readonly Omit<ToolPackage, "route">[];

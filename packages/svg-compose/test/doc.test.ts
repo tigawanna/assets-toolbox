@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vite-plus/test";
 
 import { serializeDocument, safeBBox, documentBox } from "../src/doc/export";
-import { importIntoDocument, parseSvg } from "../src/doc/import";
+import { importIntoDocument, parseSvg, sanitizeSvgMarkup } from "../src/doc/import";
 
 const BOX_PLUS_CIRCLE = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
   <rect x="4" y="4" width="56" height="56" rx="6" fill="#e2e8f0" stroke="#0f172a" stroke-width="2"/>
@@ -37,6 +37,15 @@ describe("parseSvg (sanitize)", () => {
     // The innocent geometry survives.
     expect(root.querySelector("rect")).toBeTruthy();
     expect(root.querySelector("circle")).toBeTruthy();
+  });
+
+  it("sanitizes SVG markup for storage", () => {
+    const clean = sanitizeSvgMarkup(
+      `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 4 4" onload="x()"><script>x()</script><rect width="4" height="4"/></svg>`,
+    );
+    expect(clean).toContain("<rect");
+    expect(clean).not.toMatch(/script|onload/);
+    expect(() => sanitizeSvgMarkup("<html></html>")).toThrow();
   });
 
   it("drops references that would fetch from outside the document", () => {

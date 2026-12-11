@@ -37,4 +37,14 @@ export type SvgComposeCapabilities = {
   files?: {
     pickSvgFiles?(): Promise<File[] | null>;
   };
+  /** Optional AI generator owned by the host (the editor only links to it). */
+  ai?: {
+    /** Leave the editor and open the host's generator. */
+    open(): void;
+    /**
+     * Files the generator handed back for this project. The editor imports them
+     * once its saved work is restored; each call empties the queue.
+     */
+    takePendingImports?(projectId?: string): File[];
+  };
 };

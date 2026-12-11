@@ -13,6 +13,15 @@ import type {
 } from "./types";
 import { isProjectId } from "./types";
 
+export interface AddAssetInput {
+  name: string;
+  mime: string;
+  base64: string;
+  kind?: AssetRecord["kind"];
+  origin?: AssetRecord["origin"];
+  tags?: string[];
+}
+
 export interface ProjectClient {
   listProjects(): Promise<ProjectSummary[]>;
   openProject(id: ProjectId): Promise<void>;
@@ -29,10 +38,7 @@ export interface ProjectClient {
   getDocument<T>(projectId: ProjectId, tool: ToolId): Promise<ModuleRecord<T> | null>;
   saveDocument<T>(projectId: ProjectId, tool: ToolId, data: T): Promise<ModuleRecord<T>>;
   listAssets(projectId: ProjectId): Promise<AssetRecord[]>;
-  addAsset(
-    projectId: ProjectId,
-    input: { name: string; mime: string; base64: string },
-  ): Promise<AssetRecord>;
+  addAsset(projectId: ProjectId, input: AddAssetInput): Promise<AssetRecord>;
   getAssetBlob(projectId: ProjectId, assetId: AssetId): Promise<string>;
   deleteAsset(projectId: ProjectId, assetId: AssetId): Promise<void>;
   moveAssets(projectId: ProjectId, request: AssetMoveRequest): Promise<AssetRecord[]>;

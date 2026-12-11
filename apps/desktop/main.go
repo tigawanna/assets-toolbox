@@ -85,6 +85,10 @@ func main() {
 		return
 	}
 
+	// AI Generate is only served to the app's own window, never by the headless
+	// server above: its proxy spends the user's API credit.
+	aiHandler := newAIService(newAIKeyStore(defaultAIKeysFallbackPath()), logger.Slog()).handler()
+
 	wailsApp := application.New(application.Options{
 		Name:   appName,
 		Icon:   appIcon,
@@ -97,7 +101,7 @@ func main() {
 		Assets: application.AssetOptions{
 			Handler: newSPAHandler(frontend),
 			Middleware: func(next http.Handler) http.Handler {
-				return newProjectsModuleMiddleware(apiRoutes, next)
+				return withAIRoutes(aiHandler, newProjectsModuleMiddleware(apiRoutes, next))
 			},
 		},
 		// v3 asks "should quit?"; the v2 OnBeforeClose callback answered

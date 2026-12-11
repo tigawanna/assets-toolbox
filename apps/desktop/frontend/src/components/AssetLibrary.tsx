@@ -28,6 +28,7 @@ const TOOL_LABELS: Record<string, string> = {
   compose: "Icon Compose",
   sound: "Cabra Sound",
   inspect: "Social Inspect",
+  ai: "AI Generate",
   source: "Source artwork",
 };
 

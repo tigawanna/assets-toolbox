@@ -12,7 +12,10 @@
     "check": "tsc --noEmit"
   },
   "dependencies": {
-    "@tanstack/react-router": "1.170.41",
+    "@tanstack/ai": "1.13.1",
+    "@tanstack/ai-gemini": "1.5.0",
+    "@tanstack/ai-openrouter": "1.2.0",
+    "@tanstack/react-router": "1.171.0",
     "@tigawanna/brand-assets": "workspace:*",
     "@tigawanna/cabra-sound": "workspace:*",
     "@tigawanna/expo-assets": "workspace:*",

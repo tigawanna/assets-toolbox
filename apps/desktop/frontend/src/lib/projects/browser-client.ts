@@ -306,8 +306,9 @@ export function createBrowserProjectClient(): ProjectClient {
         mime: input.mime,
         bytes: bytes.length,
         hash,
-        kind: "source" as AssetKind,
-        tags: [],
+        kind: input.kind ?? ("source" as AssetKind),
+        ...(input.origin ? { origin: input.origin } : {}),
+        tags: input.tags ?? [],
         refs: [],
         createdAt: new Date().toISOString(),
       };

@@ -42,6 +42,7 @@ var projectsToolIDs = map[string]bool{
 	"studio":  true,
 	"sound":   true,
 	"inspect": true,
+	"ai":      true,
 }
 
 // ProjectSummary is the lightweight entry stored in projects.json.

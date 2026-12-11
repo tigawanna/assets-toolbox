@@ -27,6 +27,9 @@ const SocialInspectRoute = lazy(() =>
 const SvgComposeRoute = lazy(() =>
   import("./SvgComposeRoute").then((module) => ({ default: module.SvgComposeRoute })),
 );
+const AiGenerateRoute = lazy(() =>
+  import("./AiGenerateRoute").then((module) => ({ default: module.AiGenerateRoute })),
+);
 const Studio = lazy(() =>
   import("@tigawanna/screenshot-studio/ui").then((module) => ({
     default: module.Studio,
@@ -96,6 +99,8 @@ function ProjectTool({ tool, projectId }: { tool: ToolId; projectId: `p_${string
       );
     case "studio":
       return <ProjectStudio projectId={projectId} />;
+    case "ai":
+      return <AiGenerateRoute />;
     default:
       return <ErrorPage message="Unknown project tool." />;
   }

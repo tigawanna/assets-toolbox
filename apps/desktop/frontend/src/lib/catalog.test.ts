@@ -4,7 +4,7 @@ import { filterPackages, findPackage, toolPackages } from "./catalog";
 
 describe("desktop catalog", () => {
   it("registers every tool with a stable TanStack route", () => {
-    expect(toolPackages).toHaveLength(6);
+    expect(toolPackages).toHaveLength(7);
     for (const tool of toolPackages) {
       expect(tool.route).toBe(`/packages/${tool.id}`);
       expect(findPackage(tool.id)).toBe(tool);

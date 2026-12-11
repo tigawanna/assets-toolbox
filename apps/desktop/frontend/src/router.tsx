@@ -123,6 +123,8 @@ const projectToolRoute = createRoute({
   path: "projects/$projectId/$tool",
   validateSearch: (search: Record<string, unknown>) => ({
     replayTour: typeof search.replayTour === "string" ? search.replayTour : undefined,
+    // AI Generate: where to send the result ("compose" opens it in Icon Compose).
+    returnTo: typeof search.returnTo === "string" ? search.returnTo : undefined,
   }),
   component: ProjectToolRoutePage,
 });

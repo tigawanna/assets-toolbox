@@ -5,6 +5,7 @@ import {
   Scan,
   Shapes,
   Smartphone,
+  Sparkles,
   type LucideIcon,
 } from "lucide-react";
 
@@ -17,6 +18,7 @@ const icons: Record<PackageIconName, LucideIcon> = {
   device: Smartphone,
   frame: Frame,
   waveform: AudioWaveform,
+  sparkles: Sparkles,
 };
 
 export function PackageIcon({ name, size = 24 }: { name: PackageIconName; size?: number }) {

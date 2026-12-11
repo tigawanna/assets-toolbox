@@ -8,3 +8,4 @@ export {
   saveWorkspaceToLocal,
 } from "../lib/workspace";
 export type { WorkspaceDocument, WorkspaceInput } from "../lib/workspace";
+export { sanitizeSvgMarkup } from "../doc/import";
