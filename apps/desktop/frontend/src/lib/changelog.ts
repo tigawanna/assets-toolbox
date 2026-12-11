@@ -27,6 +27,8 @@ export const CHANGELOG: ChangelogRelease[] = [
           "AI Generate tool: create assets with Gemini or OpenRouter and send them straight into Icon Compose.",
           "Dropping image files onto the app imports them; unsupported files are skipped.",
           "On Linux the app installs its own menu entry and icon, so a downloaded binary works without the install script.",
+          "New Project fills in the project name from the folder you pick.",
+          "Project folders include a README and a link to the app, so anyone who finds them knows what opens them.",
         ],
       },
       {
@@ -37,6 +39,8 @@ export const CHANGELOG: ChangelogRelease[] = [
           "Icon Compose: clicking or double-clicking a neighbouring icon switches to it instead of staying stuck until Escape.",
           "Brand Assets social-card editor: undo and redo work after using its sliders and colour pickers.",
           "Linux: the dock shows the app icon instead of a generic one.",
+          "Linux: Ctrl+Z and Ctrl+Shift+Z now undo and redo in the editors, not just in text fields.",
+          "Icon Compose: the tool buttons respond to clicks again.",
         ],
       },
     ],

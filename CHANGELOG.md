@@ -18,6 +18,9 @@ shows the released entries below, so an update can explain itself without openin
 - Dropping image files onto the desktop app imports them; unsupported files are skipped.
 - On Linux the app installs its own menu entry and icon on first launch, so a binary downloaded
   from the releases page works without the install script.
+- New Project fills in the project name from the chosen folder's name.
+- Project folders explain themselves: `.assets-toolbox/` gets a README linking to the download
+  page, and `project.json` names the app and its homepage.
 
 ### Fixed
 
@@ -29,6 +32,10 @@ shows the released entries below, so an update can explain itself without openin
   first visible shape, so the resize handles show.
 - Brand Assets social-card editor: undo/redo work after using its sliders and colour pickers.
 - Linux: the dock shows the app icon instead of a generic one.
+- Linux: Ctrl+Z and Ctrl+Shift+Z reach the editors. Wails intercepted them and only undid typing
+  in text fields, so Icon Compose, the social-card editor and Screenshot Studio never saw them.
+- Icon Compose: the tool buttons respond to clicks again. A hidden Import SVG control covered the
+  whole tool panel and caught every click.
 
 ## [0.2.2] - 2026-11-30
 
