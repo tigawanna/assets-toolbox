@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState, type JSX } from "react";
 import { createPortal } from "react-dom";
-import { ChevronLeft, ChevronRight, Minus, Plus, RotateCcw, X } from "lucide-react";
+import { ChevronLeft, ChevronRight, Minus, Plus, RotateCcw, Trash2, X } from "lucide-react";
 import {
   TransformComponent,
   TransformWrapper,
@@ -21,6 +21,8 @@ export interface PreviewGalleryDialogProps {
   onClose: () => void;
   actionLabel?: string;
   onAction?: () => void;
+  /** Shows a delete button (and the Delete key) that removes the image at this index. */
+  onDelete?: (index: number) => Promise<void> | void;
 }
 
 function isTypingTarget(target: EventTarget | null): boolean {
@@ -41,6 +43,12 @@ export function PreviewGalleryDialog(props: PreviewGalleryDialogProps): JSX.Elem
   const indexRef = useRef(0);
   const countRef = useRef(items.length);
   const stepRef = useRef<(delta: number) => void>(() => {});
+  const [confirmingDelete, setConfirmingDelete] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState("");
+  const canDelete = typeof props.onDelete === "function";
+  const canDeleteRef = useRef(canDelete);
+  canDeleteRef.current = canDelete;
 
   closeHandlerRef.current = onClose;
   indexHandlerRef.current = onIndexChange;
@@ -62,7 +70,23 @@ export function PreviewGalleryDialog(props: PreviewGalleryDialogProps): JSX.Elem
   // A fresh wrapper per image resets pan/zoom when navigating the gallery.
   useEffect(() => {
     setZoomPercent(100);
+    setConfirmingDelete(false);
+    setDeleteError("");
   }, [index]);
+
+  async function deleteActive(): Promise<void> {
+    if (!props.onDelete || deleting) return;
+    setDeleting(true);
+    setDeleteError("");
+    try {
+      await props.onDelete(indexRef.current);
+      setConfirmingDelete(false);
+    } catch (cause) {
+      setDeleteError(cause instanceof Error ? cause.message : "Could not delete this file.");
+    } finally {
+      setDeleting(false);
+    }
+  }
 
   useEffect(() => {
     if (!hasItems) return;
@@ -76,6 +100,11 @@ export function PreviewGalleryDialog(props: PreviewGalleryDialogProps): JSX.Elem
       if (event.key === "Escape") {
         event.preventDefault();
         closeHandlerRef.current();
+        return;
+      }
+      if (event.key === "Delete" && canDeleteRef.current && countRef.current > 0) {
+        event.preventDefault();
+        setConfirmingDelete(true);
         return;
       }
       if (countRef.current === 0) return;
@@ -179,6 +208,39 @@ export function PreviewGalleryDialog(props: PreviewGalleryDialogProps): JSX.Elem
                 <RotateCcw size={13} aria-hidden="true" />
               </button>
             </div>
+            {canDelete && confirmingDelete ? (
+              <div className="preview-gallery-confirm" role="group" aria-label="Confirm delete">
+                <span>{deleteError || "Delete this file?"}</span>
+                <button
+                  type="button"
+                  className="preview-gallery-action"
+                  onClick={() => setConfirmingDelete(false)}
+                  disabled={deleting}
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  className="preview-gallery-action preview-gallery-danger"
+                  onClick={() => void deleteActive()}
+                  disabled={deleting}
+                  autoFocus
+                >
+                  {deleting ? "Deleting…" : "Delete"}
+                </button>
+              </div>
+            ) : null}
+            {canDelete && !confirmingDelete ? (
+              <button
+                type="button"
+                className="preview-gallery-icon-button preview-gallery-delete"
+                aria-label="Delete this file"
+                title="Delete this file (Delete)"
+                onClick={() => setConfirmingDelete(true)}
+              >
+                <Trash2 size={14} aria-hidden="true" />
+              </button>
+            ) : null}
             {props.actionLabel ? (
               <button
                 type="button"

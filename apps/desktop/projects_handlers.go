@@ -7,6 +7,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -92,7 +93,7 @@ func (s *projectsStore) handleProjectsCollection(w http.ResponseWriter, r *http.
 			writeProjectsStoreError(w, err)
 			return
 		}
-		if err := os.MkdirAll(scope.blobsDir(), 0o755); err != nil {
+		if err := os.MkdirAll(scope.assetsDir(), 0o755); err != nil {
 			writeProjectsStoreError(w, err)
 			return
 		}
@@ -343,6 +344,10 @@ func (s *projectsStore) handleProjectAssets(w http.ResponseWriter, r *http.Reque
 			writeProjectsError(w, http.StatusNotFound, errProjectNotFound.Error())
 			return
 		}
+		if err := s.migrateLegacyAssetsLocked(projectID); err != nil {
+			// The old layout keeps working; the move is retried next session.
+			fmt.Fprintf(os.Stderr, "assets-toolbox: asset layout migration: %v\n", err)
+		}
 		index, err := s.loadAssetIndexLocked(projectID)
 		if err != nil {
 			writeProjectsStoreError(w, err)
@@ -429,13 +434,8 @@ func (s *projectsStore) handleProjectAssets(w http.ResponseWriter, r *http.Reque
 			return
 		}
 		scope := s.scopePath(projectID)
-		blobPath := scope.blobPath(hash)
-		if _, err := os.Stat(blobPath); errors.Is(err, os.ErrNotExist) {
-			if err := s.writeBlob(scope, hash, contents); err != nil {
-				writeProjectsStoreError(w, err)
-				return
-			}
-		} else if err != nil {
+		placed, err := placeAssetFile(scope, assetFolderFor(payload.Origin), name, mime, contents)
+		if err != nil {
 			writeProjectsStoreError(w, err)
 			return
 		}
@@ -449,6 +449,7 @@ func (s *projectsStore) handleProjectAssets(w http.ResponseWriter, r *http.Reque
 			Width:     payload.Width,
 			Height:    payload.Height,
 			Hash:      hash,
+			Path:      placed,
 			Kind:      kind,
 			Origin:    payload.Origin,
 			Tags:      tags,

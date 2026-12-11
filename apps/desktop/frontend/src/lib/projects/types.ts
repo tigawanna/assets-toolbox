@@ -60,6 +60,8 @@ export interface AssetRecord {
   width?: number;
   height?: number;
   hash: string;
+  /** Where the file lives inside the project, e.g. "assets/brand-assets/favicon-32x32.png". */
+  path?: string;
   kind: AssetKind;
   origin?: { tool: ToolId; derivedFrom?: AssetId };
   tags: string[];

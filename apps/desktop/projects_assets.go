@@ -55,11 +55,12 @@ func (s *projectsStore) handleAssetBlob(w http.ResponseWriter, r *http.Request, 
 		writeProjectsError(w, http.StatusNotFound, errAssetNotFound.Error())
 		return
 	}
-	if !validProjectsHash(record.Hash) {
-		writeProjectsError(w, http.StatusInternalServerError, "invalid asset hash")
+	file, err := assetFilePath(s.scopePath(projectID), *record)
+	if err != nil {
+		writeProjectsError(w, http.StatusInternalServerError, err.Error())
 		return
 	}
-	contents, err := os.ReadFile(s.blobPath(projectID, record.Hash))
+	contents, err := os.ReadFile(file)
 	if errors.Is(err, os.ErrNotExist) {
 		writeProjectsError(w, http.StatusNotFound, "asset blob not found")
 		return
@@ -92,16 +93,16 @@ func (s *projectsStore) handleProjectAsset(w http.ResponseWriter, r *http.Reques
 		writeProjectsStoreError(w, err)
 		return
 	}
-	var hash string
+	var removed *AssetRecord
 	remaining := make([]AssetRecord, 0, len(index.Assets))
 	for _, asset := range index.Assets {
 		if asset.ID == assetID {
-			hash = asset.Hash
+			removed = &asset
 			continue
 		}
 		remaining = append(remaining, asset)
 	}
-	if hash == "" {
+	if removed == nil {
 		writeProjectsError(w, http.StatusNotFound, errAssetNotFound.Error())
 		return
 	}
@@ -110,9 +111,7 @@ func (s *projectsStore) handleProjectAsset(w http.ResponseWriter, r *http.Reques
 		writeProjectsStoreError(w, err)
 		return
 	}
-	if validProjectsHash(hash) && !indexHasHash(index, hash) {
-		_ = os.Remove(s.blobPath(projectID, hash))
-	}
+	removeAssetFileIfUnused(s.scopePath(projectID), *removed, remaining)
 	if err := s.touchProjectLocked(projectID); err != nil {
 		writeProjectsStoreError(w, err)
 		return
@@ -239,25 +238,21 @@ func (s *projectsStore) handleAssetMove(w http.ResponseWriter, r *http.Request, 
 	idMap := make(map[string]string, len(ordered))
 	created := make([]AssetRecord, 0, len(ordered))
 	for _, asset := range ordered {
-		if !validProjectsHash(asset.Hash) {
-			writeProjectsStoreError(w, errors.New("invalid asset hash"))
-			return
-		}
+		targetPath := asset.Path
 		if sourceID != targetID {
-			sourceScope := s.scopePath(sourceID)
-			targetScope := s.scopePath(targetID)
-			targetBlob := targetScope.blobPath(asset.Hash)
-			if _, err := os.Stat(targetBlob); errors.Is(err, os.ErrNotExist) {
-				contents, err := os.ReadFile(sourceScope.blobPath(asset.Hash))
-				if err != nil {
-					writeProjectsStoreError(w, err)
-					return
-				}
-				if err := s.writeBlob(targetScope, asset.Hash, contents); err != nil {
-					writeProjectsStoreError(w, err)
-					return
-				}
-			} else if err != nil {
+			source, err := assetFilePath(s.scopePath(sourceID), asset)
+			if err != nil {
+				writeProjectsStoreError(w, err)
+				return
+			}
+			contents, err := os.ReadFile(source)
+			if err != nil {
+				writeProjectsStoreError(w, err)
+				return
+			}
+			targetPath, err = placeAssetFile(s.scopePath(targetID), assetFolderFor(asset.Origin),
+				asset.Name, asset.Mime, contents)
+			if err != nil {
 				writeProjectsStoreError(w, err)
 				return
 			}
@@ -277,6 +272,7 @@ func (s *projectsStore) handleAssetMove(w http.ResponseWriter, r *http.Request, 
 		copyRecord.Refs = append([]ModuleRef(nil), asset.Refs...)
 		copyRecord.ID = assetID
 		copyRecord.ProjectID = targetID
+		copyRecord.Path = targetPath
 		idMap[asset.ID] = assetID
 		created = append(created, copyRecord)
 	}
@@ -314,9 +310,7 @@ func (s *projectsStore) handleAssetMove(w http.ResponseWriter, r *http.Request, 
 				return
 			}
 			for _, asset := range ordered {
-				if !indexHasHash(sourceIndex, asset.Hash) && validProjectsHash(asset.Hash) {
-					_ = os.Remove(s.blobPath(sourceID, asset.Hash))
-				}
+				removeAssetFileIfUnused(s.scopePath(sourceID), asset, sourceIndex.Assets)
 			}
 			if err := s.touchProjectLocked(sourceID); err != nil {
 				writeProjectsStoreError(w, err)

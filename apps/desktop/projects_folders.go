@@ -219,7 +219,7 @@ func (s *projectsStore) handleOpenProjectPath(w http.ResponseWriter, r *http.Req
 			writeProjectsStoreError(w, err)
 			return
 		}
-		if err := os.MkdirAll(scope.blobsDir(), 0o755); err != nil {
+		if err := os.MkdirAll(scope.assetsDir(), 0o755); err != nil {
 			writeProjectsStoreError(w, err)
 			return
 		}

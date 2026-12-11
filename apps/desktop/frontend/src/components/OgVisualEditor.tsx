@@ -29,6 +29,8 @@ import {
   X,
 } from "lucide-react";
 import { copyText } from "../lib/dev-error-report";
+import { pickProjectFiles } from "../lib/project-files";
+import { hasNativeBackend } from "../lib/projects/client";
 import { deleteTemplate, listTemplates, saveTemplate } from "../lib/templates/client";
 import { type TemplateRecord } from "../lib/templates/types";
 import { Checkbox } from "./ui/checkbox";
@@ -304,17 +306,9 @@ export function OgVisualEditor(props: OgVisualEditorProps): JSX.Element {
     );
   }, [props.description, props.siteLabel, props.title, pushHistory]);
 
-  const openFilePicker = useCallback((targetId: string | null) => {
-    fileTargetRef.current = targetId;
-    fileRef.current?.click();
-  }, []);
-
-  const handleFile = useCallback(
-    async (event: ChangeEvent<HTMLInputElement>) => {
-      const input = event.currentTarget;
-      const file = input.files?.[0];
-      input.value = "";
-      if (!file || !file.type.startsWith("image/")) return;
+  const addImageFile = useCallback(
+    async (file: File) => {
+      if (!file.type.startsWith("image/")) return;
       setError("");
       try {
         const src = await readFileAsDataUrl(file);
@@ -355,6 +349,38 @@ export function OgVisualEditor(props: OgVisualEditorProps): JSX.Element {
       }
     },
     [addLayer, designHeight, designWidth, layers, updateLayer],
+  );
+
+  // On desktop, images come through the shared picker so the project's saved
+  // assets are one click away; the browser build keeps the plain file dialog.
+  const openFilePicker = useCallback(
+    (targetId: string | null) => {
+      fileTargetRef.current = targetId;
+      if (!hasNativeBackend()) {
+        fileRef.current?.click();
+        return;
+      }
+      void pickProjectFiles({
+        title: targetId ? "Choose a background image" : "Add an image",
+        accept: "images",
+        multiple: false,
+      }).then((files) => {
+        const file = files?.[0];
+        if (file) void addImageFile(file);
+        else fileTargetRef.current = null;
+      });
+    },
+    [addImageFile],
+  );
+
+  const handleFile = useCallback(
+    (event: ChangeEvent<HTMLInputElement>) => {
+      const input = event.currentTarget;
+      const file = input.files?.[0];
+      input.value = "";
+      if (file) void addImageFile(file);
+    },
+    [addImageFile],
   );
 
   const handleLayerPointerDown = useCallback(
@@ -1405,7 +1431,7 @@ export function OgVisualEditor(props: OgVisualEditorProps): JSX.Element {
           className="og-editor-file-input"
           type="file"
           accept="image/*"
-          onChange={(event) => void handleFile(event)}
+          onChange={handleFile}
           aria-label="Choose an image file"
           tabIndex={-1}
         />

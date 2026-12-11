@@ -110,7 +110,7 @@ func TestStudioSQLiteAppendStateAndAssets(t *testing.T) {
 	if err := db.db.QueryRow(`SELECT assets FROM studio_state WHERE id = 'studio'`).Scan(&storedState); err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(storedState, "assets/blobs/") || strings.Contains(storedState, "data:image") {
+	if !strings.Contains(storedState, "assets/screenshot-studio/canvas/icon.svg") || strings.Contains(storedState, "data:image") {
 		t.Fatalf("studio_state assets = %q", storedState)
 	}
 	var boards, nodes int

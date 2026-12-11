@@ -170,9 +170,24 @@ export function AssetLibrary() {
   const galleryAssets = galleryTool
     ? (groups.find(([tool]) => tool === galleryTool)?.[1] ?? [])
     : [];
-  const galleryItems: PreviewGalleryItem[] = galleryAssets
-    .filter((asset) => thumbs[asset.id])
-    .map((asset) => ({ title: asset.name, src: thumbs[asset.id] }));
+  const galleryShown = galleryAssets.filter((asset) => thumbs[asset.id]);
+  const galleryItems: PreviewGalleryItem[] = galleryShown.map((asset) => ({
+    title: asset.name,
+    src: thumbs[asset.id],
+  }));
+
+  const deleteFromGallery = async (index: number) => {
+    const asset = galleryShown[index];
+    if (!asset) return;
+    await remove(asset.id);
+    setSelected((current) => current.filter((id) => id !== asset.id));
+    if (galleryShown.length <= 1) {
+      setGalleryTool(null);
+      return;
+    }
+    // Stay on the same slot so the next image slides in; step back from the end.
+    setGalleryIndex(Math.min(index, galleryShown.length - 2));
+  };
 
   const toggle = (id: AssetId) => {
     setSelected((current) =>
@@ -470,6 +485,7 @@ export function AssetLibrary() {
           index={galleryIndex}
           onIndexChange={setGalleryIndex}
           onClose={() => setGalleryTool(null)}
+          onDelete={deleteFromGallery}
           actionLabel={galleryToolId ? `Open in ${TOOL_LABELS[galleryToolId]}` : undefined}
           onAction={() => {
             if (galleryToolId) {

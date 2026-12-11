@@ -115,14 +115,17 @@ type ModuleRef struct {
 }
 
 type AssetRecord struct {
-	ID        string       `json:"id"`
-	ProjectID string       `json:"projectId"`
-	Name      string       `json:"name"`
-	Mime      string       `json:"mime"`
-	Bytes     int64        `json:"bytes"`
-	Width     int          `json:"width,omitempty"`
-	Height    int          `json:"height,omitempty"`
-	Hash      string       `json:"hash"`
+	ID        string `json:"id"`
+	ProjectID string `json:"projectId"`
+	Name      string `json:"name"`
+	Mime      string `json:"mime"`
+	Bytes     int64  `json:"bytes"`
+	Width     int    `json:"width,omitempty"`
+	Height    int    `json:"height,omitempty"`
+	Hash      string `json:"hash"`
+	// Path is the file under the toolbox root (assets/<tool>/<name>.<ext>).
+	// Empty for assets saved before the readable layout; see asset_files.go.
+	Path      string       `json:"path,omitempty"`
 	Kind      string       `json:"kind"`
 	Origin    *AssetOrigin `json:"origin,omitempty"`
 	Tags      []string     `json:"tags"`
@@ -170,6 +173,8 @@ type projectPatchRequest struct {
 type projectsStore struct {
 	mu   sync.Mutex
 	root string
+	// Projects whose assets were moved to the readable layout this session.
+	assetLayoutDone map[string]bool
 }
 
 // projectScope describes where one project's files actually live. A

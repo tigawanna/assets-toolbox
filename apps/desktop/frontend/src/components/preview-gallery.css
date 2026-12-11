@@ -321,3 +321,23 @@
     transition: none;
   }
 }
+
+.preview-gallery-confirm {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--text-muted);
+  font-size: calc(11px * var(--text-scale, 1));
+}
+
+.preview-gallery-delete:hover,
+.preview-gallery-danger,
+.preview-gallery-danger:hover {
+  border-color: var(--danger, #e5484d);
+  color: var(--danger, #e5484d);
+}
+
+.preview-gallery-action:disabled {
+  cursor: default;
+  opacity: 0.6;
+}

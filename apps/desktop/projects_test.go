@@ -170,7 +170,6 @@ func TestProjectsFolderBackedLifecycle(t *testing.T) {
 		filepath.Join(toolbox, toolboxReadmeName),
 		filepath.Join(toolbox, "documents"),
 		filepath.Join(toolbox, "assets", "index.json"),
-		filepath.Join(toolbox, "assets", "blobs"),
 	} {
 		if _, err := os.Stat(path); err != nil {
 			t.Fatalf("missing %s: %v", path, err)
@@ -185,7 +184,10 @@ func TestProjectsFolderBackedLifecycle(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(toolbox, "documents", "compose.json")); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := os.Stat(filepath.Join(toolbox, "assets", "blobs", asset.Hash[:2], asset.Hash)); err != nil {
+	if asset.Path != "assets/imported/icon.png" {
+		t.Fatalf("asset path = %q", asset.Path)
+	}
+	if _, err := os.Stat(filepath.Join(toolbox, filepath.FromSlash(asset.Path))); err != nil {
 		t.Fatal(err)
 	}
 
@@ -417,7 +419,7 @@ func TestProjectsMoveLegacyToFolder(t *testing.T) {
 		filepath.Join(toolbox, "project.json"),
 		filepath.Join(toolbox, "documents", "compose.json"),
 		filepath.Join(toolbox, "assets", "index.json"),
-		filepath.Join(toolbox, "assets", "blobs", asset.Hash[:2], asset.Hash),
+		filepath.Join(toolbox, filepath.FromSlash(asset.Path)),
 		filepath.Join(toolbox, toolboxReadmeName),
 	} {
 		if _, err := os.Stat(path); err != nil {
@@ -619,26 +621,29 @@ func TestProjectsAssetAddBlobAndDedupe(t *testing.T) {
 		t.Fatalf("dedupe metadata = %+v / %+v", first, second)
 	}
 
-	blobPath := store.blobPath(project.ID, first.Hash)
-	info, err := os.Stat(blobPath)
+	// Files are readable and named after the asset; the same bytes under the
+	// same name reuse one file, a different file with that name gets a suffix.
+	if first.Path != "assets/imported/logo.png" || second.Path != "assets/imported/logo-copy.png" {
+		t.Fatalf("paths = %q / %q", first.Path, second.Path)
+	}
+	projectRoot := filepath.Join(store.root, "projects", project.ID)
+	info, err := os.Stat(filepath.Join(projectRoot, filepath.FromSlash(first.Path)))
 	if err != nil {
 		t.Fatal(err)
 	}
 	if info.Mode().Perm() != 0o600 {
-		t.Fatalf("blob mode = %o, want 600", info.Mode().Perm())
+		t.Fatalf("asset file mode = %o, want 600", info.Mode().Perm())
 	}
-	blobRoot := filepath.Join(store.root, "projects", project.ID, "assets", "blobs")
-	blobCount := 0
-	if err := filepath.Walk(blobRoot, func(_ string, entry os.FileInfo, err error) error {
-		if err == nil && !entry.IsDir() {
-			blobCount++
-		}
-		return err
-	}); err != nil {
-		t.Fatal(err)
+	again := addTestAsset(t, handler, project.ID, "logo.png", []byte("hello"), "")
+	if again.Path != first.Path {
+		t.Fatalf("same bytes and name should reuse %q, got %q", first.Path, again.Path)
 	}
-	if blobCount != 1 {
-		t.Fatalf("blob count = %d, want 1", blobCount)
+	other := addTestAsset(t, handler, project.ID, "logo.png", []byte("other"), "")
+	if other.Path != "assets/imported/logo-1.png" {
+		t.Fatalf("a different logo.png should become logo-1.png, got %q", other.Path)
+	}
+	if _, err := os.Stat(filepath.Join(projectRoot, "assets", "blobs")); !os.IsNotExist(err) {
+		t.Fatalf("new assets must not use the legacy blobs folder (err=%v)", err)
 	}
 
 	recorder := serveProjects(t, handler, http.MethodGet,
@@ -655,7 +660,7 @@ func TestProjectsAssetAddBlobAndDedupe(t *testing.T) {
 	}
 
 	assets := listTestAssets(t, handler, project.ID)
-	if len(assets) != 2 {
+	if len(assets) != 4 {
 		t.Fatalf("assets = %+v", assets)
 	}
 
@@ -665,16 +670,21 @@ func TestProjectsAssetAddBlobAndDedupe(t *testing.T) {
 		"/api/projects/"+project.ID+"/assets", fmt.Sprintf(`{"name":"big","base64":%q}`,
 			base64.StdEncoding.EncodeToString(make([]byte, maxProjectsAssetBytes+1)))), http.StatusRequestEntityTooLarge)
 
-	requireProjectsStatus(t, serveProjects(t, handler, http.MethodDelete,
-		"/api/projects/"+project.ID+"/assets/"+first.ID, ""), http.StatusOK)
-	if _, err := os.Stat(blobPath); err != nil {
-		t.Fatalf("shared blob was removed too early: %v", err)
+	shared := filepath.Join(projectRoot, filepath.FromSlash(first.Path))
+	deleteAsset := func(id string) {
+		requireProjectsStatus(t, serveProjects(t, handler, http.MethodDelete,
+			"/api/projects/"+project.ID+"/assets/"+id, ""), http.StatusOK)
 	}
-	requireProjectsStatus(t, serveProjects(t, handler, http.MethodDelete,
-		"/api/projects/"+project.ID+"/assets/"+second.ID, ""), http.StatusOK)
-	if _, err := os.Stat(blobPath); !os.IsNotExist(err) {
-		t.Fatalf("orphaned blob still exists: %v", err)
+	deleteAsset(first.ID)
+	if _, err := os.Stat(shared); err != nil {
+		t.Fatalf("file shared with another record was removed too early: %v", err)
 	}
+	deleteAsset(again.ID)
+	if _, err := os.Stat(shared); !os.IsNotExist(err) {
+		t.Fatalf("orphaned file still exists: %v", err)
+	}
+	deleteAsset(second.ID)
+	deleteAsset(other.ID)
 	if assets := listTestAssets(t, handler, project.ID); len(assets) != 0 {
 		t.Fatalf("assets after delete = %+v", assets)
 	}
@@ -725,8 +735,12 @@ func TestProjectsMoveAndCopyWithDerivedAssets(t *testing.T) {
 		t.Fatal("copy removed source assets")
 	}
 	for _, asset := range copied.Assets {
-		if _, err := os.Stat(store.blobPath(target.ID, asset.Hash)); err != nil {
-			t.Fatalf("target blob missing for %s: %v", asset.Name, err)
+		file, err := assetFilePath(store.scopePath(target.ID), asset)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := os.Stat(file); err != nil {
+			t.Fatalf("target file missing for %s: %v", asset.Name, err)
 		}
 	}
 

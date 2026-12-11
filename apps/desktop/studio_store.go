@@ -2,10 +2,8 @@ package main
 
 import (
 	"context"
-	"crypto/sha256"
 	"database/sql"
 	"encoding/base64"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -223,8 +221,9 @@ func (s *studioStore) loadState(ctx context.Context, eventLimit int) (studioStat
 }
 
 // externalizeAssets moves inline data URLs out of the snapshot into the
-// project's content-addressed blob files and replaces them with a relative
-// link. This keeps the SQLite file small and git-friendly; the JSON handed to
+// project's readable asset files (assets/screenshot-studio/canvas/) and
+// replaces them with a relative link. Older snapshots point at
+// assets/blobs/<xx>/<hash>; hydrateAssets reads either. This keeps the SQLite file small and git-friendly; the JSON handed to
 // the editor is hydrated again on read.
 func (s *studioStore) externalizeAssets(ctx context.Context, state *studioState) error {
 	var assets []map[string]any
@@ -244,12 +243,16 @@ func (s *studioStore) externalizeAssets(ctx context.Context, state *studioState)
 		if err != nil {
 			continue
 		}
-		sum := sha256.Sum256(contents)
-		hash := hex.EncodeToString(sum[:])
-		if err := s.writeBlob(hash, contents); err != nil {
+		name, _ := asset["name"].(string)
+		mime, _ := asset["mime"].(string)
+		if mime == "" {
+			mime = strings.TrimSuffix(strings.TrimPrefix(data[:comma], "data:"), ";base64")
+		}
+		placed, err := placeAssetFile(s.scope, studioCanvasFolder, name, mime, contents)
+		if err != nil {
 			return err
 		}
-		asset["data"] = filepath.ToSlash(filepath.Join("assets", "blobs", hash[:2], hash))
+		asset["data"] = placed
 	}
 	encoded, err := json.Marshal(assets)
 	if err != nil {
@@ -257,11 +260,6 @@ func (s *studioStore) externalizeAssets(ctx context.Context, state *studioState)
 	}
 	state.Assets = encoded
 	return nil
-}
-
-func (s *studioStore) writeBlob(hash string, contents []byte) error {
-	path := s.scope.blobPath(hash)
-	return atomicProjectsWriteMode(path, contents, projectsFileMode(s.scope))
 }
 
 func (s *studioStore) hydrateAssets(ctx context.Context, state *studioState) error {
