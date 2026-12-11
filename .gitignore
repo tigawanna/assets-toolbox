@@ -12,6 +12,10 @@ dist
 *.sqlite
 .svg-compose/
 routeTree.gen.ts
+# Social Inspect's route tree is committed: CI type-checks the app without
+# running the TanStack Start build that regenerates it (TanStack recommends
+# committing it anyway).
+!packages/social-inspect/app/src/routeTree.gen.ts
 store/
 references
 
