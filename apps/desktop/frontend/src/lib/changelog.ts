@@ -17,6 +17,26 @@ export type ChangelogRelease = {
 
 export const CHANGELOG: ChangelogRelease[] = [
   {
+    version: "0.2.5",
+    date: "2026-12-11",
+    headline: "Saved assets you can find",
+    groups: [
+      {
+        title: "Changed",
+        items: [
+          "Saved assets are grouped by tool in the project folder (brand-assets, icon-compose, ai-generate…) and keep readable names like favicon-32x32.png. Existing projects move over automatically.",
+        ],
+      },
+      {
+        title: "Added",
+        items: [
+          "Delete a file straight from the project assets preview, with a confirmation step.",
+          "The social-card editor can place an image from your project's assets.",
+        ],
+      },
+    ],
+  },
+  {
     version: "0.2.4",
     date: "2026-12-11",
     headline: "AI Generate, and undo you can rely on",

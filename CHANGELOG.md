@@ -10,6 +10,21 @@ shows the released entries below, so an update can explain itself without openin
 
 ## [Unreleased]
 
+## [0.2.5] - 2026-12-11
+
+### Changed
+
+- Saved assets are now easy to find in the project folder: `.assets-toolbox/assets/` has one
+  folder per tool (`brand-assets/`, `icon-compose/`, `ai-generate/`, …, plus `imported/` for
+  files you added yourself), and each file keeps the name its tool gave it, such as
+  `favicon-32x32.png`. A different file with the same name gets `-1`, `-2`, and so on.
+  Existing projects move to the new layout the first time their assets are listed.
+
+### Added
+
+- The project assets preview has a Delete button (and the Delete key), with a confirmation step.
+- The Brand Assets social-card editor can place an image from the project's assets.
+
 ## [0.2.4] - 2026-12-11
 
 ### Added
