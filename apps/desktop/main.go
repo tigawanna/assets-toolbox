@@ -14,6 +14,7 @@ import (
 
 	"github.com/tigawanna/assets-toolbox/apps/desktop/internal/socialinspect"
 	"github.com/wailsapp/wails/v3/pkg/application"
+	"github.com/wailsapp/wails/v3/pkg/events"
 )
 
 //go:embed all:frontend/build
@@ -114,7 +115,7 @@ func main() {
 		logger.Slog().Error("updater unavailable", "error", err)
 	}
 
-	wailsApp.Window.NewWithOptions(application.WebviewWindowOptions{
+	mainWindow := wailsApp.Window.NewWithOptions(application.WebviewWindowOptions{
 		Title:            appName,
 		Width:            1400,
 		Height:           900,
@@ -122,11 +123,23 @@ func main() {
 		MinHeight:        720,
 		BackgroundColour: application.NewRGBA(242, 240, 234, 1),
 		URL:              "/",
+		// Without this, Wails' GTK layer swallows every OS file drop (to stop
+		// WebKit navigating to the file), so HTML dropzones never fire. With it,
+		// drops arrive as paths on WindowFilesDropped and are forwarded below.
+		EnableFileDrop: true,
 		Linux: application.LinuxWindow{
 			Icon: appIcon,
 			// Match the old WebKitGTK 4.1 policy (never use the GPU).
 			WebviewGpuPolicy: application.WebviewGpuPolicyNever,
 		},
+	})
+
+	mainWindow.OnWindowEvent(events.Common.WindowFilesDropped, func(event *application.WindowEvent) {
+		x, y := 0, 0
+		if target := event.Context().DropTargetDetails(); target != nil {
+			x, y = target.X, target.Y
+		}
+		wailsApp.Event.Emit(filesDroppedEvent, readDroppedFiles(event.Context().DroppedFiles(), x, y))
 	})
 
 	checkForUpdatesOnLaunch(wailsApp, logger.Slog())

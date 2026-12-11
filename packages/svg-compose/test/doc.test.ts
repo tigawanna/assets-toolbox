@@ -39,6 +39,31 @@ describe("parseSvg (sanitize)", () => {
     expect(root.querySelector("circle")).toBeTruthy();
   });
 
+  it("drops references that would fetch from outside the document", () => {
+    const { root } =
+      parseSvg(`<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 10 10">
+      <image href="https://tracker.example/a.png"/>
+      <image xlink:href="https://tracker.example/b.png"/>
+      <feImage href="https://tracker.example/f.png"/>
+      <use href="https://tracker.example/s.svg#x"/>
+      <rect fill="url(https://tracker.example/p.svg#g)" style="fill:url(https://tracker.example/c.png)"/>
+    </svg>`);
+    expect(root.outerHTML).not.toContain("tracker.example");
+  });
+
+  it("keeps local references and inline raster images", () => {
+    const { root } = parseSvg(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10">
+      <defs><linearGradient id="g"><stop offset="0"/></linearGradient><path id="shape" d="M0 0h4v4z"/></defs>
+      <use href="#shape"/>
+      <rect fill="url(#g)" width="2" height="2"/>
+      <image href="data:image/png;base64,AAAA" width="1" height="1"/>
+    </svg>`);
+    const html = root.outerHTML;
+    expect(html).toContain('href="#shape"');
+    expect(html).toContain('fill="url(#g)"');
+    expect(html).toContain('href="data:image/png;base64,AAAA"');
+  });
+
   it("keeps SVG structure and reads the viewBox", () => {
     const { root, box } = parseSvg(BOX_PLUS_CIRCLE);
     expect(box).toEqual({ x: 0, y: 0, width: 64, height: 64 });

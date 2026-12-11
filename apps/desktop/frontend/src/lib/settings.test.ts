@@ -1,10 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 
-import {
-  applyGlobalSettings,
-  loadGlobalSettings,
-  SETTINGS_APPLIED_EVENT,
-} from "./settings";
+import { applyGlobalSettings, loadGlobalSettings, SETTINGS_APPLIED_EVENT } from "./settings";
 
 beforeEach(() => {
   (window as Window & { go?: unknown }).go = { main: { App: {} } };

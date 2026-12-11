@@ -403,7 +403,8 @@
     overflow: hidden;
   }
 
-  .canvas-area.dropping {
+  .canvas-area.dropping,
+  .canvas-area.file-drop-target-active {
     outline: 2px dashed var(--svg-accent);
     outline-offset: -8px;
   }

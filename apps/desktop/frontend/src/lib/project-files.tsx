@@ -12,7 +12,8 @@ export type FileEntry = {
   size?: number;
   mime?: string;
 };
-export type PickedFile = { name: string; mime: string; dataUrl: string };
+// Matches the Go JSON key in readImageFile (files.go).
+export type PickedFile = { name: string; mime: string; dataURL: string };
 export type PickFilesOptions = {
   title?: string;
   accept?: "images" | "svg";
@@ -50,7 +51,7 @@ export async function readFile(root: string, path: string): Promise<PickedFile> 
 
 export function toFiles(picked: PickedFile[]): File[] {
   return picked.map((file) => {
-    const base64 = file.dataUrl.slice(file.dataUrl.indexOf(",") + 1);
+    const base64 = file.dataURL.slice(file.dataURL.indexOf(",") + 1);
     const binary = atob(base64);
     const bytes = new Uint8Array(binary.length);
     for (let index = 0; index < binary.length; index += 1) {

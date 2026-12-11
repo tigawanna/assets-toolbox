@@ -15,9 +15,34 @@ export type ParsedSvg = {
   box: ImportBox;
 };
 
+/**
+ * Imported SVGs render live on the canvas and travel into exports, so any
+ * reference that leaves the document is dropped: a remote <image>, <use> or
+ * url(...) would fetch from a third party on every render (tracking, broken
+ * offline exports). Local "#id" references and inline raster images stay.
+ */
+const LOCAL_REF = /^\s*#/;
+const INLINE_RASTER = /^\s*data:image\/(png|jpe?g|gif|webp|avif);base64,/i;
+const EXTERNAL_URL = /url\(\s*(?!['"]?\s*#)/i;
+
+// A private instance keeps these hooks off the global DOMPurify.
+const purifier = DOMPurify();
+purifier.addHook("uponSanitizeAttribute", (_node, data) => {
+  const name = data.attrName.toLowerCase();
+  const value = data.attrValue;
+  if (name === "href" || name === "xlink:href") {
+    if (!LOCAL_REF.test(value) && !INLINE_RASTER.test(value)) data.keepAttr = false;
+    return;
+  }
+  if (EXTERNAL_URL.test(value)) data.keepAttr = false;
+});
+
 const sanitize = (text: string) =>
-  DOMPurify.sanitize(text, {
+  purifier.sanitize(text, {
     USE_PROFILES: { svg: true, svgFilters: true },
+    // DOMPurify drops <use> by default; with hrefs limited to "#id" it is safe
+    // and common in exported icon sets.
+    ADD_TAGS: ["use"],
     FORBID_TAGS: ["script", "foreignObject", "style"],
     FORBID_ATTR: ["onload", "onclick", "onerror"],
   });

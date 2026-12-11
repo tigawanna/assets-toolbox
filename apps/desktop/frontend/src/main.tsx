@@ -14,6 +14,7 @@ import "./pages.css";
 import { ToastViewport } from "./components/ToastViewport";
 import { reloadCustomThemesFromStorage } from "./lib/custom-themes";
 import { installFrontendErrorLogging } from "./lib/error-logging";
+import { installFileDropBridge } from "./lib/file-drop-bridge";
 import { DesktopFlushProvider } from "./lib/flush";
 import { applyGlobalSettings, loadGlobalSettings } from "./lib/settings";
 import { reloadAppearanceFromStorage } from "./lib/theme";
@@ -30,8 +31,10 @@ void loadGlobalSettings().then((values) => {
   if (applied.customThemes) reloadCustomThemesFromStorage();
 });
 
-// WebKit navigates away from the app when a file is dropped on the page. Block
-// that default everywhere; tool-specific dropzones still receive their events.
+// Native OS drops are consumed by Wails (EnableFileDrop) and replayed as DOM
+// drop events by the bridge. The guard below stays as a second line of defence
+// against WebKit navigating to a dropped file if the native layer misses one.
+installFileDropBridge();
 for (const type of ["dragenter", "dragover", "drop"]) {
   window.addEventListener(
     type,

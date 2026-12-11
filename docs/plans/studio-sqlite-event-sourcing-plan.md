@@ -74,14 +74,14 @@ CREATE INDEX events_kind_ts_idx ON events(kind, ts);
 
 Under `/api/projects/:id/studio/`:
 
-| Endpoint | Behaviour |
-| --- | --- |
-| `GET /state` | Return the materialized `state` row + bounded event window (default last 50). |
-| `POST /events` | Insert a batch of deltas in one transaction; replay only new events over current state; upsert `state`; write a keyframe every N events (e.g. 200). |
-| `POST /compact` | Pick the newest keyframe, squash everything older into it, `DELETE FROM events WHERE seq <= ?` in the same transaction, `VACUUM` optional/offline. |
-| `GET /events?after=&limit=` | Indexed window for history UI / undo. Never loads the full log. |
-| `POST /restore` / `POST /undo` | Server-side: rebuild from nearest keyframe + replay to target seq; truncate later events (matching `restoreToSeq` semantics). |
-| `PUT /state` | Whole-state replacement for templates/MCP `templates.apply` and `studio.put_board`. |
+| Endpoint                       | Behaviour                                                                                                                                           |
+| ------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET /state`                   | Return the materialized `state` row + bounded event window (default last 50).                                                                       |
+| `POST /events`                 | Insert a batch of deltas in one transaction; replay only new events over current state; upsert `state`; write a keyframe every N events (e.g. 200). |
+| `POST /compact`                | Pick the newest keyframe, squash everything older into it, `DELETE FROM events WHERE seq <= ?` in the same transaction, `VACUUM` optional/offline.  |
+| `GET /events?after=&limit=`    | Indexed window for history UI / undo. Never loads the full log.                                                                                     |
+| `POST /restore` / `POST /undo` | Server-side: rebuild from nearest keyframe + replay to target seq; truncate later events (matching `restoreToSeq` semantics).                       |
+| `PUT /state`                   | Whole-state replacement for templates/MCP `templates.apply` and `studio.put_board`.                                                                 |
 
 The existing `GET/PUT /api/projects/:id/documents/studio` remains as a compatibility
 materialization only until `documents.get/put`, MCP and templates are moved over. Then
@@ -105,7 +105,7 @@ materialization only until `documents.get/put`, MCP and templates are moved over
   history drawer and export keep working.
 - Add async replay on load; populate a client-side data-URL cache so the synchronous
   `assetUrl` (`studio.ts:190-193`) and the five consumers keep their current shape.
-- Change the consumers that currently require a snapshot on *every* event:
+- Change the consumers that currently require a snapshot on _every_ event:
   `restoreToSeq` / `restoreSnapshot`, `undoLast` / `undoEvent`,
   `ensurePreviousSnapshot` / `ensureLastSnapshot`, history-drawer restorability
   (`history-drawer.tsx:46-77`), and delete the desktop rename rewrite

@@ -130,11 +130,14 @@ interval plus a silent check on launch that only opens the window when an upgrad
 `-X main.appVersion=<tag without v>` in `Taskfile.yml` and `package-macos.mjs`; headless modes
 return before updater init.
 
-Not implemented (upgrade path): signature verification. `wails3 updater genkey` +
-`wails3 updater sign` can produce ed25519ph signatures, but the in-tree GitHub provider only
-populates a `sha256` digest. Adding `Config.PublicKey` today would fail closed, so the current
-setup is digest-only. To upgrade, add a provider wrapper that fetches a per-asset signature JSON
-from the release, populate `Release.Verification`, and embed the `.pub` key.
+Signature verification (implemented): `updater_signed.go` wraps the GitHub provider, fetches
+`<asset>.sig` (base64 Ed25519ph over the asset's SHA-512) and sets `Config.PublicKey` from the
+embedded `updater-public-key.txt`, so unsigned or tampered releases are rejected. The release job
+signs artifacts with `go run ./cmd/release-sign sign` using the `UPDATER_SIGNING_KEY` secret and
+fails if the secret is missing. Versions up to 0.2.3 have no key and ignore `.sig` assets, so they
+keep updating on the SHA256SUMS digest. To rotate the key, run `release-sign keygen`, commit the new
+public key and update the secret; installed copies only trust releases signed with the key they
+were built with, so ship one release signed with the old key that contains the new public key.
 
 Release artifacts were simplified to the swappable assets only: the Linux `.deb` and
 multi-entry `.tar.gz` (and `scripts/package-linux.mjs`) were removed from the release pipeline;

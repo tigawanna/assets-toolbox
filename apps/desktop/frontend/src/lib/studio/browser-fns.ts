@@ -43,11 +43,7 @@ import {
 
 import { getProjectClient } from "../projects/client";
 import type { ProjectId } from "../projects/types";
-import {
-  appendStudioEvents,
-  loadStudioStore,
-  replaceStudioState,
-} from "./sqlite-api";
+import { appendStudioEvents, loadStudioStore, replaceStudioState } from "./sqlite-api";
 import {
   deleteProject as deleteStoredProject,
   isStudioSnapshot,

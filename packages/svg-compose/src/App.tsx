@@ -391,6 +391,7 @@ export default function App({
       if (!stage) return;
       for (const file of files) {
         if (!(file.type === "image/svg+xml" || file.name.toLowerCase().endsWith(".svg"))) {
+          notify(`Skipped ${file.name}: only SVG files can be imported`);
           continue;
         }
         try {
@@ -801,6 +802,9 @@ export default function App({
         <section
           className={dropping ? "canvas-area dropping" : "canvas-area"}
           ref={containerRef}
+          // Desktop hosts deliver OS file drops natively; this marks the canvas
+          // as the drop target so it gets the hover highlight there too.
+          data-file-drop-target=""
           onContextMenu={(event) => {
             event.preventDefault();
             const stage = stageRef.current;

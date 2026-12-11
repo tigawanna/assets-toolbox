@@ -1,0 +1,48 @@
+{
+  "dropped": {
+    "event": "files:dropped",
+    "payload": {
+      "files": [
+        {
+          "dataURL": "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciLz4=",
+          "mime": "image/svg+xml",
+          "name": "logo.svg"
+        }
+      ],
+      "skipped": ["notes.txt"],
+      "x": 12,
+      "y": 34
+    }
+  },
+  "list": {
+    "entries": [
+      {
+        "mime": "image/svg+xml",
+        "name": "logo.svg",
+        "path": "logo.svg",
+        "size": 41,
+        "type": "file"
+      }
+    ],
+    "path": ""
+  },
+  "read": {
+    "dataURL": "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciLz4=",
+    "mime": "image/svg+xml",
+    "name": "logo.svg"
+  },
+  "roots": {
+    "roots": [
+      {
+        "id": "pictures",
+        "label": "Pictures",
+        "path": "$HOME/Pictures"
+      },
+      {
+        "id": "downloads",
+        "label": "Downloads",
+        "path": "$HOME/Downloads"
+      }
+    ]
+  }
+}

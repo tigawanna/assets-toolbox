@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -115,5 +116,50 @@ func TestMCPFilesListDefaultsToPictures(t *testing.T) {
 	entries, ok := value["entries"].([]fileEntry)
 	if !ok || len(entries) != 1 || entries[0].Name != "shot.png" {
 		t.Fatalf("entries = %+v", value["entries"])
+	}
+}
+
+func TestReadDroppedFilesKeepsImagesAndSkipsTheRest(t *testing.T) {
+	dir := t.TempDir()
+	svg := filepath.Join(dir, "logo.svg")
+	text := filepath.Join(dir, "notes.txt")
+	if err := os.WriteFile(svg, []byte(`<svg xmlns="http://www.w3.org/2000/svg"/>`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(text, []byte("hi"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	payload := readDroppedFiles([]string{svg, text, filepath.Join(dir, "missing.png")}, 12, 34)
+
+	files := payload["files"].([]map[string]any)
+	if len(files) != 1 || files[0]["name"] != "logo.svg" || files[0]["mime"] != "image/svg+xml" {
+		t.Fatalf("files = %#v", files)
+	}
+	if !strings.HasPrefix(files[0]["dataURL"].(string), "data:image/svg+xml;base64,") {
+		t.Fatalf("dataURL = %v", files[0]["dataURL"])
+	}
+	skipped := payload["skipped"].([]string)
+	if len(skipped) != 2 || payload["x"] != 12 || payload["y"] != 34 {
+		t.Fatalf("payload = %#v", payload)
+	}
+}
+
+func TestReadDroppedFilesCapsCount(t *testing.T) {
+	dir := t.TempDir()
+	paths := []string{}
+	for i := 0; i < maxDroppedFiles+3; i++ {
+		path := filepath.Join(dir, fmt.Sprintf("icon-%d.svg", i))
+		if err := os.WriteFile(path, []byte("<svg/>"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		paths = append(paths, path)
+	}
+	payload := readDroppedFiles(paths, 0, 0)
+	if got := len(payload["files"].([]map[string]any)); got != maxDroppedFiles {
+		t.Fatalf("kept %d files", got)
+	}
+	if got := len(payload["skipped"].([]string)); got != 3 {
+		t.Fatalf("skipped %d files", got)
 	}
 }

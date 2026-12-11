@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { ArrowLeft, Check, FileCode2, Folder, Image as ImageIcon, X } from "lucide-react";
 
-import type { FileEntry, FileRoot, PickFilesOptions } from "../../lib/project-files";
+import type { FileEntry, FileRoot, PickedFile, PickFilesOptions } from "../../lib/project-files";
 import { listFiles, listRoots, readFile } from "../../lib/project-files";
 
 import "./project-file-picker.css";
@@ -13,7 +13,7 @@ export function ProjectFilePicker({
 }: {
   options: PickFilesOptions;
   onCancel: () => void;
-  onPick: (files: { name: string; mime: string; dataUrl: string }[]) => void;
+  onPick: (files: PickedFile[]) => void;
 }) {
   const [roots, setRoots] = useState<FileRoot[]>([]);
   const [rootId, setRootId] = useState("");

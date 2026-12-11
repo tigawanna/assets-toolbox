@@ -54,9 +54,7 @@ if (JSON.parse(headVersion).version !== version) {
   throw new Error("Commit the package.json version before tagging.");
 }
 
-const tags = git("tag", "-l", "v*", "--sort=-v:refname")
-  .split("\n")
-  .filter(Boolean);
+const tags = git("tag", "-l", "v*", "--sort=-v:refname").split("\n").filter(Boolean);
 
 if (tags.includes(tag)) {
   console.log(`${tag} already exists.`);

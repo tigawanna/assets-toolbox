@@ -164,6 +164,32 @@ export function ToolRail({
           />
         </div>
 
+        {/* Import stays visible when the host hides the other actions (the
+            desktop shell embeds the editor), so SVGs can always be brought in. */}
+        <div className="rail-group">
+          {expanded && <span className="rail-section-label">Import</span>}
+          <label
+            aria-label="Import SVG"
+            className="rail-button file-button"
+            data-tip={expanded ? undefined : "Import SVG"}
+            title={expanded ? undefined : "Import SVG"}
+          >
+            <span className="rail-icon">
+              <ImportIcon />
+            </span>
+            {expanded && <span className="rail-label">Import SVG</span>}
+            <input type="file" accept=".svg,image/svg+xml" multiple onChange={pickFiles} />
+          </label>
+          {onImportFromProject ? (
+            <RailButton
+              label="Import from folder"
+              icon={<FolderIcon />}
+              expanded={expanded}
+              onClick={onImportFromProject}
+            />
+          ) : null}
+        </div>
+
         {showActions ? (
           <>
             <div className="rail-group">
@@ -200,26 +226,6 @@ export function ToolRail({
             </div>
 
             <div className="rail-group">
-              <label
-                aria-label="Import SVG"
-                className="rail-button file-button"
-                data-tip={expanded ? undefined : "Import SVG"}
-                title={expanded ? undefined : "Import SVG"}
-              >
-                <span className="rail-icon">
-                  <ImportIcon />
-                </span>
-                {expanded && <span className="rail-label">Import SVG</span>}
-                <input type="file" accept=".svg,image/svg+xml" multiple onChange={pickFiles} />
-              </label>
-              {onImportFromProject ? (
-                <RailButton
-                  label="Import from folder"
-                  icon={<FolderIcon />}
-                  expanded={expanded}
-                  onClick={onImportFromProject}
-                />
-              ) : null}
               <RailButton
                 label="Export SVG"
                 icon={<ExportIcon />}

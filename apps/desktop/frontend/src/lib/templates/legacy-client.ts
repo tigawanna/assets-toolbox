@@ -23,8 +23,10 @@ function openDatabase(): Promise<IDBDatabase> {
 function done(transaction: IDBTransaction): Promise<void> {
   return new Promise((resolve, reject) => {
     transaction.oncomplete = () => resolve();
-    transaction.onerror = () => reject(transaction.error ?? new Error("Template transaction failed."));
-    transaction.onabort = () => reject(transaction.error ?? new Error("Template transaction aborted."));
+    transaction.onerror = () =>
+      reject(transaction.error ?? new Error("Template transaction failed."));
+    transaction.onabort = () =>
+      reject(transaction.error ?? new Error("Template transaction aborted."));
   });
 }
 

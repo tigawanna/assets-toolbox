@@ -1,0 +1,85 @@
+name: Quality
+
+# Format, lint, type-check and test every package plus the desktop app.
+# Runs on main and pull requests, and is called by desktop-release.yml so no
+# release is built from a commit that fails these checks.
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_call:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: quality-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  checks:
+    name: Lint, types and tests
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: apps/desktop/go.mod
+          cache-dependency-path: |
+            apps/desktop/go.sum
+            go.work.sum
+
+      - uses: pnpm/action-setup@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22.17.0
+          cache: pnpm
+
+      # The desktop Go package links WebKitGTK through cgo, so `go vet` and
+      # `go test` need the same headers as the Linux release build.
+      - name: Install WebKitGTK build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            libgtk-3-dev \
+            libwebkit2gtk-4.1-dev \
+            libjavascriptcoregtk-4.1-dev \
+            libsoup-3.0-dev \
+            libayatana-appindicator3-dev \
+            librsvg2-dev \
+            pkg-config
+
+      - name: Install workspace dependencies
+        run: pnpm install --frozen-lockfile
+
+      # Type-aware lint and the desktop frontend resolve the packages' built
+      # entry points, and main.go embeds frontend/build.
+      - name: Build workspace packages
+        run: pnpm run build
+
+      - name: Build desktop frontend
+        working-directory: apps/desktop/frontend
+        run: pnpm run build
+
+      - name: Format, lint and type-check
+        run: pnpm exec vp check
+
+      - name: Package tests
+        run: pnpm run test
+
+      - name: Desktop frontend type-check and tests
+        working-directory: apps/desktop/frontend
+        run: |
+          pnpm run typecheck
+          pnpm run test
+
+      - name: Desktop Go vet and tests
+        working-directory: apps/desktop
+        run: |
+          test -z "$(gofmt -l .)" || { gofmt -l .; echo "gofmt needed"; exit 1; }
+          go vet -tags gtk3 ./...
+          go test -tags gtk3 ./...

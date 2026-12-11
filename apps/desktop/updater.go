@@ -19,12 +19,11 @@ const updaterRepository = "tigawanna/assets-toolbox"
 //go:embed updater-window.html
 var updaterWindowHTML string
 
-// initUpdater wires the built-in v3 updater to GitHub Releases. Releases ship
-// SHA256SUMS, which the GitHub provider uses to digest-check the downloaded
-// artifact. See docs/plans/wails-v3-migration-plan.md for the signed-payload
-// upgrade path.
+// initUpdater wires the built-in v3 updater to GitHub Releases. With a key in
+// updater-public-key.txt every release must carry Ed25519ph signatures (see
+// signedReleaseProvider); without one it falls back to the SHA256SUMS digest.
 func initUpdater(app *application.App, logger *slog.Logger) error {
-	provider, err := github.New(github.Config{
+	githubProvider, err := github.New(github.Config{
 		Repository:    updaterRepository,
 		ChecksumAsset: "SHA256SUMS",
 		AssetMatcher:  matchReleaseAsset,
@@ -32,10 +31,21 @@ func initUpdater(app *application.App, logger *slog.Logger) error {
 	if err != nil {
 		return err
 	}
-	logger.Info("updater configured", "repository", updaterRepository, "version", appVersion)
+	publicKey, err := updaterPublicKey()
+	if err != nil {
+		return err
+	}
+	var provider updater.Provider = githubProvider
+	if publicKey != nil {
+		provider = newSignedReleaseProvider(githubProvider)
+	} else {
+		logger.Warn("updater has no public key; releases are only digest-checked")
+	}
+	logger.Info("updater configured", "repository", updaterRepository, "version", appVersion, "signed", publicKey != nil)
 	return app.Updater.Init(updater.Config{
 		CurrentVersion: appVersion,
 		Providers:      []updater.Provider{provider},
+		PublicKey:      publicKey,
 		CheckInterval:  6 * time.Hour,
 		Window: &updater.BuiltinWindow{
 			HTML:    updaterWindowHTML,

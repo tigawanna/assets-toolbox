@@ -166,6 +166,12 @@ func (a *App) readPickerFile(rootID, relative string) (map[string]any, error) {
 	if err != nil {
 		return nil, err
 	}
+	return readImageFile(path)
+}
+
+// readImageFile loads one supported image as a data URL, enforcing the same
+// type and size limits for picker reads and native drops.
+func readImageFile(path string) (map[string]any, error) {
 	mime, supported := pickerImageMimes[strings.ToLower(filepath.Ext(path))]
 	if !supported {
 		return nil, fmt.Errorf("unsupported file type")
@@ -186,6 +192,34 @@ func (a *App) readPickerFile(rootID, relative string) (map[string]any, error) {
 		"mime":    mime,
 		"dataURL": "data:" + mime + ";base64," + base64.StdEncoding.EncodeToString(data),
 	}, nil
+}
+
+// maxDroppedFiles caps one native drop so a dropped folder selection cannot
+// push hundreds of megabytes of base64 through the event bridge.
+const maxDroppedFiles = 20
+
+// filesDroppedEvent carries native drops to the frontend drop bridge.
+const filesDroppedEvent = "files:dropped"
+
+// readDroppedFiles turns paths from a native OS drop into the payload the
+// frontend re-dispatches as an HTML drop event. Only the exact paths the user
+// dropped are read, so no general path-reading endpoint is exposed.
+func readDroppedFiles(paths []string, x, y int) map[string]any {
+	files := []map[string]any{}
+	skipped := []string{}
+	for _, path := range paths {
+		if len(files) >= maxDroppedFiles {
+			skipped = append(skipped, filepath.Base(path))
+			continue
+		}
+		file, err := readImageFile(path)
+		if err != nil {
+			skipped = append(skipped, filepath.Base(path))
+			continue
+		}
+		files = append(files, file)
+	}
+	return map[string]any{"x": x, "y": y, "files": files, "skipped": skipped}
 }
 
 func (a *App) filesHandler() http.Handler {

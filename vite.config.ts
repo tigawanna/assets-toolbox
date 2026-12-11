@@ -17,6 +17,8 @@ export default defineConfig({
       "PROJECTS_PLAN.md",
       "VERIFICATION.md",
       "apps/desktop/frontend/bindings/**",
+      // Built bundle copied from the credit package; regenerate, don't edit.
+      "apps/site/src/lib/credit/**",
     ],
   },
   staged: {
@@ -30,6 +32,7 @@ export default defineConfig({
       // Vendored agent skills ship their own style; don't lint them as app code.
       ".agents/**",
       "apps/desktop/frontend/bindings/**",
+      "apps/site/src/lib/credit/**",
     ],
     options: { typeAware: true, typeCheck: true },
     jsPlugins: ["@shadcn/lint"],

@@ -29,20 +29,20 @@ Today the desktop app stores almost everything in one user-wide folder and proje
 
 All paths derive from `os.UserConfigDir()` (`~/.config` on Linux, `~/Library/Application Support` on macOS, `%AppData%` on Windows), via `defaultProjectsRoot()` in `apps/desktop/projects.go:163-172`. Environment override: `ASSETS_TOOLBOX_DATA`. The folder is created lazily on first write, not at install time.
 
-| File | Purpose | Code |
-| --- | --- | --- |
-| `<config>/assets-toolbox/projects.json` | `ProjectIndex`: all projects, counts, `activeProjectId`. This is the only project registry. | `projects.go:80-84, 365-394` |
-| `<config>/assets-toolbox/projects/<p_id>/project.json` | Per-project manifest (name, timestamps, schema, `DefaultOutDir`/`Theme`). | `projects.go:65-78, 396-416` |
-| `.../documents/<tool>.json` | One JSON document per tool (`compose`, `brand`, `expo`, `studio`, `sound`, `inspect`). Raw JSON, round-tripped untouched. | `projects.go:86-93, 449-462` |
-| `.../assets/index.json` | Asset records + links (metadata). | `projects.go:121-124, 418-447` |
-| `.../assets/blobs/<hash[:2]>/<sha256>` | Content-addressed binary blobs, deduplicated per project. | `projects.go:301-303` |
-| `<config>/assets-toolbox/dialogs.json` | Last folder used by native open/save dialogs (`{"open": ..., "save": ...}`). Global, not per project. | `directories.go:11-29` |
-| `<config>/assets-toolbox/mcp/calls.jsonl` | Append-only MCP call log, capped at 200 entries. | `mcp.go:20-34` |
-| `<config>/assets-toolbox/svg-compose/workspace.json` | Legacy global Compose draft; now only a migration shim, not a live store. | `workspace.go:22-51` |
+| File                                                   | Purpose                                                                                                                   | Code                           |
+| ------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------- | ------------------------------ |
+| `<config>/assets-toolbox/projects.json`                | `ProjectIndex`: all projects, counts, `activeProjectId`. This is the only project registry.                               | `projects.go:80-84, 365-394`   |
+| `<config>/assets-toolbox/projects/<p_id>/project.json` | Per-project manifest (name, timestamps, schema, `DefaultOutDir`/`Theme`).                                                 | `projects.go:65-78, 396-416`   |
+| `.../documents/<tool>.json`                            | One JSON document per tool (`compose`, `brand`, `expo`, `studio`, `sound`, `inspect`). Raw JSON, round-tripped untouched. | `projects.go:86-93, 449-462`   |
+| `.../assets/index.json`                                | Asset records + links (metadata).                                                                                         | `projects.go:121-124, 418-447` |
+| `.../assets/blobs/<hash[:2]>/<sha256>`                 | Content-addressed binary blobs, deduplicated per project.                                                                 | `projects.go:301-303`          |
+| `<config>/assets-toolbox/dialogs.json`                 | Last folder used by native open/save dialogs (`{"open": ..., "save": ...}`). Global, not per project.                     | `directories.go:11-29`         |
+| `<config>/assets-toolbox/mcp/calls.jsonl`              | Append-only MCP call log, capped at 200 entries.                                                                          | `mcp.go:20-34`                 |
+| `<config>/assets-toolbox/svg-compose/workspace.json`   | Legacy global Compose draft; now only a migration shim, not a live store.                                                 | `workspace.go:22-51`           |
 
 Writes are atomic in the Go stores (temp file → `chmod 0600` → `fsync` → rename → directory sync): `atomicProjectsWrite` at `projects.go:309-353`, similar logic in `directories.go:57-99`.
 
-**Critical detail:** all project data above lives in `<config>/assets-toolbox/projects/`, *not* in the user's project directory. `ProjectSummary.Path` exists (`projects.go:56`) but is never written on create (`projects.go:804`) — it is only copied forward by `summarizeLocked` (`projects.go:499-508`). So there is currently no association between an app project and a folder on disk.
+**Critical detail:** all project data above lives in `<config>/assets-toolbox/projects/`, _not_ in the user's project directory. `ProjectSummary.Path` exists (`projects.go:56`) but is never written on create (`projects.go:804`) — it is only copied forward by `summarizeLocked` (`projects.go:499-508`). So there is currently no association between an app project and a folder on disk.
 
 ### 1.2 Global, in the WebView
 
@@ -59,7 +59,7 @@ There is **no directory picker for projects**. `OpenDirectory`/`ChooseDirectory`
 - `ProjectToolRoute.tsx:39-47` — sets active id on route entry.
 - Native: `POST /api/projects/:id/open` → `handleProjectOpen` (`projects.go:690-725`) sets `ActiveProjectID` and `LastOpenedAt` in global `projects.json`.
 
-The only native dialogs are `App.SelectAssetImage` (`assetgen.go:147-195`, `runtime.OpenFileDialog`) and `App.SaveAssetArtifact`/`SaveAssetSet` (`assetgen.go:387-480`, `runtime.SaveFileDialog`). Their folders are remembered in `dialogs.json` and used only as the *default directory for the next dialog*.
+The only native dialogs are `App.SelectAssetImage` (`assetgen.go:147-195`, `runtime.OpenFileDialog`) and `App.SaveAssetArtifact`/`SaveAssetSet` (`assetgen.go:387-480`, `runtime.SaveFileDialog`). Their folders are remembered in `dialogs.json` and used only as the _default directory for the next dialog_.
 
 ---
 
@@ -91,7 +91,7 @@ The only native dialogs are `App.SelectAssetImage` (`assetgen.go:147-195`, `runt
 
 Rules that follow from this:
 
-- The same on-disk layout as today is reused inside `.assets-toolbox/`; only the *root* changes. All existing document/asset code keeps working with a path resolver instead of a hardcoded root.
+- The same on-disk layout as today is reused inside `.assets-toolbox/`; only the _root_ changes. All existing document/asset code keeps working with a path resolver instead of a hardcoded root.
 - **No absolute paths are written inside `.assets-toolbox/`.** `project.json` holds only the id/name/timestamps/schema. The global `projects.json` maps id ↔ absolute folder path. This is what makes a git clone portable.
 - Files are plain JSON with stable ordering and a trailing newline. New files use mode `0644` (not `0600`) so git users can commit them without permission churn; legacy files keep their current mode. Blobs stay content-addressed and deduplicated.
 - Optional later: a `README.md` inside `.assets-toolbox/` explaining what it is. Not required for the first cut.
@@ -130,7 +130,7 @@ func (s *projectsStore) scopeLocked(id string) (projectScope, error)
 2. Add two endpoints on the projects store (registered in `main.go:39-46` through the existing prefix middleware, `projects.go:196-211`):
    - `POST /api/projects/discover` — body `{"path": "..."}` → `{"exists": bool, "name": "...", "project": ProjectSummary|null}`. **Read-only.** Canonicalizes the path (`Abs` + `EvalSymlinks` + `Clean`), requires an existing directory, checks only `<path>/.assets-toolbox/project.json`, and never walks subdirectories.
    - `POST /api/projects/open-path` — body `{"path": "...", "create": bool}` → `{"project": ProjectSummary, "created": bool}`. Creates `.assets-toolbox/` with the same initial files as the current POST handler (`projects.go:788-805`, name defaults to `filepath.Base(path)`), registers/opens it, and sets `Path` on the summary.
-3. Reuse the existing ID format `p_<12 hex>` (`projects.go:36, 355-361`). On discovery, if the manifest's ID is already registered at a *different* path (e.g. a git clone of someone else's project), mint a fresh ID and rewrite that copy's `project.json` — a one-line diff in the clone — so ID-based routes stay unambiguous. Tell the user in the UI that this copy got a new local ID.
+3. Reuse the existing ID format `p_<12 hex>` (`projects.go:36, 355-361`). On discovery, if the manifest's ID is already registered at a _different_ path (e.g. a git clone of someone else's project), mint a fresh ID and rewrite that copy's `project.json` — a one-line diff in the clone — so ID-based routes stay unambiguous. Tell the user in the UI that this copy got a new local ID.
 4. Implemented: if a registered path no longer exists, the project stays in the list flagged `missing` and offers a "Relink folder" action. Relinking adopts the existing toolbox at the new path and forgets the stale entry (default delete never removes files).
 5. `handleProjectOpen` (`projects.go:690-725`) gains a path-backed variant; `PATCH` name writes the manifest at the scope path. `DELETE` forgets the project without touching the user's folder; `DELETE /api/projects/:id?deleteData=true` removes only `.assets-toolbox` after explicit confirmation.
 
@@ -222,6 +222,6 @@ These are hard constraints, not nice-to-haves:
 
 ## Part 6 — Open questions / explicitly deferred
 
-- **Global settings scope** — this plan puts appearance/shell settings in `settings.json` and leaves tour flags local. Confirm if you want *every* localStorage key migrated.
+- **Global settings scope** — this plan puts appearance/shell settings in `settings.json` and leaves tour flags local. Confirm if you want _every_ localStorage key migrated.
 - **Toolbox folder name** — `.assets-toolbox` is assumed (hidden, git-trackable). Easy to change before implementation.
 - Deferred: packing/exporting a template bundle into a zip or repo, cloud sync, automatic backup, and per-project UI overrides for theme/output directory.

@@ -30,7 +30,12 @@ export interface ProjectIdChipProps {
   compact?: boolean;
 }
 
-export function ProjectIdChip({ projectId, tool, projectPath, compact = false }: ProjectIdChipProps) {
+export function ProjectIdChip({
+  projectId,
+  tool,
+  projectPath,
+  compact = false,
+}: ProjectIdChipProps) {
   const [copied, setCopied] = useState<CopiedKind>("");
   const [failed, setFailed] = useState(false);
   const timer = useRef<number | null>(null);
