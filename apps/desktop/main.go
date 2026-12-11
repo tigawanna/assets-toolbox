@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"runtime"
 
 	"github.com/tigawanna/assets-toolbox/apps/desktop/internal/socialinspect"
 	"github.com/wailsapp/wails/v3/pkg/application"
@@ -95,6 +96,8 @@ func main() {
 		Logger: logger.Slog(),
 		Mac:    application.MacOptions{ApplicationShouldTerminateAfterLastWindowClosed: true},
 		Linux:  application.LinuxOptions{ApplicationID: "com.tigawanna.assets-toolbox"},
+		// Hands Ctrl+Z / Ctrl+Shift+Z back to the page on Linux (see keybindings.go).
+		KeyBindings: undoRedoKeyBindings(runtime.GOOS),
 		Services: []application.Service{
 			application.NewService(app),
 		},

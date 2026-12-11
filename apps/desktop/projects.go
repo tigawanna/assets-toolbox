@@ -61,8 +61,18 @@ type ProjectCounts struct {
 	Tools  int `json:"tools"`
 }
 
+// Where someone who finds a project folder can get the app that opens it.
+const (
+	toolboxAppName  = "Assets Toolbox"
+	toolboxHomepage = "https://tigawanna.github.io/assets-toolbox/"
+)
+
 // ProjectManifest is the full per-project record stored in project.json.
 type ProjectManifest struct {
+	// CreatedWith and Homepage come first so anyone opening project.json by
+	// hand sees which app it belongs to. They are set on every save.
+	CreatedWith   string          `json:"createdWith,omitempty"`
+	Homepage      string          `json:"homepage,omitempty"`
 	ID            string          `json:"id"`
 	Name          string          `json:"name"`
 	CreatedAt     string          `json:"createdAt"`

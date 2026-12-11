@@ -30,6 +30,9 @@ export interface ProjectDiscovery {
 }
 
 export interface ProjectManifest {
+  /** App and download page, written first so project.json explains itself. */
+  createdWith?: string;
+  homepage?: string;
   id: ProjectId;
   name: string;
   createdAt: string;

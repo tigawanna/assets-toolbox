@@ -18,4 +18,10 @@ describe("embedded Icon Compose styles", () => {
     expect(css).toContain(".panel.side.collapsed");
     expect(css).toContain(".inspector-field input");
   });
+
+  it("keeps the hidden import input inside its own rail button", () => {
+    // An absolutely positioned file input with no positioned parent covers the
+    // whole rail and swallows clicks meant for every tool button.
+    expect(css).toMatch(/\.rail-button\.file-button\s*\{[^}]*position:\s*relative/);
+  });
 });

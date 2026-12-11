@@ -24,6 +24,7 @@ import {
   hasNativeBackend,
   setActiveProjectId,
 } from "../lib/projects/client";
+import { projectNameFromFolder } from "../lib/projects/folder-name";
 import {
   ChooseProjectDirectory,
   OpenProjectFolder,
@@ -154,6 +155,7 @@ export function ProjectHome() {
         return;
       }
       setNewProjectFolder(path);
+      setName(projectNameFromFolder(path));
       setCreating(true);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Could not choose that folder.");
@@ -504,6 +506,9 @@ export function ProjectHome() {
               aria-label="Project name"
               value={name}
               placeholder="Project name"
+              // The name is prefilled from the folder; selecting it lets a
+              // different name be typed straight over it.
+              onFocus={(event) => event.currentTarget.select()}
               onChange={(event) => setName(event.currentTarget.value)}
               onKeyDown={(event) => {
                 if (event.key === "Enter") void create();

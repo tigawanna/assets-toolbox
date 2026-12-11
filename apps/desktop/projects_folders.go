@@ -252,6 +252,9 @@ func (s *projectsStore) handleOpenProjectPath(w http.ResponseWriter, r *http.Req
 		}
 	}
 
+	// Cosmetic: a missing README must never stop a project from opening.
+	_ = ensureToolboxReadme(scope)
+
 	summary, err := s.summarizeInScope(scope, *manifest)
 	if err != nil {
 		writeProjectsStoreError(w, err)
@@ -420,6 +423,7 @@ func (s *projectsStore) handleMoveProjectToFolder(w http.ResponseWriter, r *http
 		writeProjectsStoreError(w, err)
 		return
 	}
+	_ = ensureToolboxReadme(projectScope{Root: targetRoot, FolderBacked: true})
 	if err := s.saveIndexLocked(index); err != nil {
 		writeProjectsStoreError(w, err)
 		return

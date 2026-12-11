@@ -359,6 +359,13 @@
     padding: 3px 4px;
   }
 
+  /* The hidden file input fills its button. Without a positioned button it
+     stretches over the whole rail and swallows clicks meant for every tool. */
+  .rail-button.file-button {
+    position: relative;
+    overflow: hidden;
+  }
+
   .rail-button.file-button input {
     position: absolute;
     inset: 0;

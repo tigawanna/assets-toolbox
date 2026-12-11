@@ -156,6 +156,8 @@ func (s *projectsStore) loadManifestInScope(scope projectScope) (*ProjectManifes
 }
 
 func (s *projectsStore) saveManifestInScope(scope projectScope, manifest ProjectManifest) error {
+	manifest.CreatedWith = toolboxAppName
+	manifest.Homepage = toolboxHomepage
 	return atomicProjectsWriteJSONMode(scope.manifestPath(), manifest, projectsFileMode(scope))
 }
 

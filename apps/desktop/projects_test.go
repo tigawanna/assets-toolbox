@@ -167,6 +167,7 @@ func TestProjectsFolderBackedLifecycle(t *testing.T) {
 	toolbox := filepath.Join(root, toolboxDirName)
 	for _, path := range []string{
 		filepath.Join(toolbox, "project.json"),
+		filepath.Join(toolbox, toolboxReadmeName),
 		filepath.Join(toolbox, "documents"),
 		filepath.Join(toolbox, "assets", "index.json"),
 		filepath.Join(toolbox, "assets", "blobs"),
@@ -417,6 +418,7 @@ func TestProjectsMoveLegacyToFolder(t *testing.T) {
 		filepath.Join(toolbox, "documents", "compose.json"),
 		filepath.Join(toolbox, "assets", "index.json"),
 		filepath.Join(toolbox, "assets", "blobs", asset.Hash[:2], asset.Hash),
+		filepath.Join(toolbox, toolboxReadmeName),
 	} {
 		if _, err := os.Stat(path); err != nil {
 			t.Fatalf("missing migrated file %s: %v", path, err)
