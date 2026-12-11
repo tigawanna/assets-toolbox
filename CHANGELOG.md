@@ -10,6 +10,26 @@ shows the released entries below, so an update can explain itself without openin
 
 ## [Unreleased]
 
+## [0.2.4] - 2026-12-11
+
+### Added
+
+- **AI Generate** tool: create assets with Gemini or OpenRouter and send the result straight into Icon Compose.
+- Dropping image files onto the desktop app imports them; unsupported files are skipped.
+- On Linux the app installs its own menu entry and icon on first launch, so a binary downloaded
+  from the releases page works without the install script.
+
+### Fixed
+
+- Icon Compose: Ctrl+Z / Ctrl+Y now work right after using a colour picker, slider or number field
+  in the inspector, and a whole slider or colour drag undoes in one step.
+- Icon Compose: undo keeps the current selection, and no longer records steps that change nothing.
+- Icon Compose: after double-clicking into an icon, clicking or double-clicking a neighbouring icon
+  switches to it instead of staying stuck until Escape. Entering an imported icon now selects its
+  first visible shape, so the resize handles show.
+- Brand Assets social-card editor: undo/redo work after using its sliders and colour pickers.
+- Linux: the dock shows the app icon instead of a generic one.
+
 ## [0.2.2] - 2026-11-30
 
 ### Added

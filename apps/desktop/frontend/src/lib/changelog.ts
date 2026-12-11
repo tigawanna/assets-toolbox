@@ -17,6 +17,31 @@ export type ChangelogRelease = {
 
 export const CHANGELOG: ChangelogRelease[] = [
   {
+    version: "0.2.4",
+    date: "2026-12-11",
+    headline: "AI Generate, and undo you can rely on",
+    groups: [
+      {
+        title: "Added",
+        items: [
+          "AI Generate tool: create assets with Gemini or OpenRouter and send them straight into Icon Compose.",
+          "Dropping image files onto the app imports them; unsupported files are skipped.",
+          "On Linux the app installs its own menu entry and icon, so a downloaded binary works without the install script.",
+        ],
+      },
+      {
+        title: "Fixed",
+        items: [
+          "Icon Compose: Ctrl+Z and Ctrl+Y work right after using the inspector, and a whole slider or colour drag undoes in one step.",
+          "Icon Compose: undo keeps your selection and skips steps that changed nothing.",
+          "Icon Compose: clicking or double-clicking a neighbouring icon switches to it instead of staying stuck until Escape.",
+          "Brand Assets social-card editor: undo and redo work after using its sliders and colour pickers.",
+          "Linux: the dock shows the app icon instead of a generic one.",
+        ],
+      },
+    ],
+  },
+  {
     version: "0.2.0",
     date: "2026-11-30",
     headline: "Updates that install themselves",
