@@ -638,7 +638,11 @@ export function OgVisualEditor(props: OgVisualEditorProps): JSX.Element {
       const target = event.target;
       const typing =
         target instanceof HTMLElement &&
-        target.closest("input, textarea, select, [contenteditable='true']") !== null;
+        // Sliders, colour pickers and toggles keep focus after use but take
+        // no text, so undo/redo must still reach the editor from them.
+        target.closest(
+          "input:not([type='range']):not([type='color']):not([type='checkbox']):not([type='radio']):not([type='button']), textarea, select, [contenteditable='true']",
+        ) !== null;
       const modifier = event.ctrlKey || event.metaKey;
 
       if (modifier && event.key.toLowerCase() === "z" && !typing) {

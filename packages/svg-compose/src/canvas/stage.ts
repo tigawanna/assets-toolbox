@@ -52,6 +52,9 @@ export type StylePatch = {
   fontSize?: number;
 };
 
+/** `coalesce`: merge a run of rapid edits (slider/picker drag, typing) into one undo step. */
+export type EditOptions = { coalesce?: boolean };
+
 export type SelectionStyle = {
   tag: string;
   fill: string;
@@ -94,6 +97,24 @@ const create = <K extends keyof SVGElementTagNameMap>(tag: K) =>
   document.createElementNS(SVG_NS, tag);
 
 /** DOM typings call the parent of SVG nodes HTMLElement — keep it an Element. */
+/** Children with no rendered geometry of their own. */
+const NON_GRAPHIC = new Set([
+  "defs",
+  "title",
+  "desc",
+  "metadata",
+  "style",
+  "script",
+  "lineargradient",
+  "radialgradient",
+  "pattern",
+  "clippath",
+  "mask",
+  "filter",
+  "symbol",
+  "marker",
+]);
+
 const parentOf = (element: Element): Element | null =>
   element.parentNode instanceof Element ? element.parentNode : null;
 
@@ -162,9 +183,20 @@ export class Stage {
     this.history = new HistoryStack(
       () => this.docGroup.innerHTML,
       (snapshot) => {
+        // A gesture in flight holds references to elements that are about to
+        // be replaced; drop it rather than keep writing to detached nodes.
+        this.drag = null;
+        this.transform = null;
         this.docGroup.innerHTML = snapshot;
-        this.selection.clear();
         this.activeGroup = this.resolveGroup(this.activeGroup?.id);
+        // Keep whatever is still selectable so the user stays where they were.
+        const scope = this.scopeRoot();
+        this.selection = new Set(
+          [...this.selection].filter((id) => {
+            const element = this.elementFor(id);
+            return Boolean(element && scope.contains(element) && this.isSelectable(element));
+          }),
+        );
         this.emit();
       },
     );
@@ -391,18 +423,32 @@ export class Stage {
 
   // ---- document operations ----------------------------------------------
 
-  /** Call before any mutation so it can be undone. */
-  checkpoint() {
-    this.history.checkpoint();
+  /**
+   * Call before any mutation so it can be undone. Pass a `coalesce` key for
+   * continuous edits so a whole drag or typing run becomes one undo step.
+   */
+  checkpoint(coalesce?: string) {
+    this.history.checkpoint(coalesce);
     this.emit();
   }
 
-  undo() {
-    if (this.history.undo()) this.emit();
+  /** Coalescing key for a continuous inspector edit of `property`. */
+  private editKey(property: string): string {
+    return `${property}:${this.selectedIds.join(",")}`;
   }
 
-  redo() {
-    if (this.history.redo()) this.emit();
+  /** Returns false when there was nothing to undo. */
+  undo(): boolean {
+    const changed = this.history.undo();
+    if (changed) this.emit();
+    return changed;
+  }
+
+  /** Returns false when there was nothing to redo. */
+  redo(): boolean {
+    const changed = this.history.redo();
+    if (changed) this.emit();
+    return changed;
   }
 
   get canUndo() {
@@ -534,6 +580,23 @@ export class Stage {
     this.emit();
   }
 
+  /**
+   * Select from outside the canvas (the layers panel): move the editing scope
+   * to the item's parent group first, so the next canvas click works at the
+   * same level as the item that was picked.
+   */
+  selectInScope(id: string, options: { additive?: boolean } = {}): void {
+    const element = this.elementFor(id);
+    if (element && !options.additive) {
+      const parent = parentOf(element);
+      this.activeGroup =
+        parent && parent !== this.docGroup && parent.tagName.toLowerCase() === "g"
+          ? (parent as SVGGElement)
+          : null;
+    }
+    this.select(id, options);
+  }
+
   clearSelection(): void {
     this.selection.clear();
     this.emit();
@@ -543,9 +606,30 @@ export class Stage {
     const group = this.resolveGroup(id);
     if (!group || group.tagName.toLowerCase() !== "g") return;
     this.activeGroup = group;
-    const first = Array.from(group.children).find((child) => this.isSelectable(child));
+    // Skip <defs>, <title> and friends: selecting them shows no handles and
+    // makes it look as if nothing is editable inside the group.
+    const first = Array.from(group.children).find(
+      (child) => this.isSelectable(child) && !NON_GRAPHIC.has(child.tagName.toLowerCase()),
+    );
     this.selection = new Set(first ? [first.id] : []);
     this.emit();
+  }
+
+  /**
+   * A click outside the entered group leaves it (and any enclosing groups that
+   * do not contain the click), so the neighbouring object under the pointer
+   * can be picked directly instead of the click silently doing nothing.
+   */
+  private leaveGroupsOutside(target: EventTarget | null): void {
+    const element = target instanceof Element ? target : null;
+    let group = this.activeGroup;
+    while (group && !(element && element !== group && group.contains(element))) {
+      const parent = parentOf(group);
+      group = parent && parent !== this.docGroup ? (parent as SVGGElement) : null;
+    }
+    if (group === this.activeGroup) return;
+    this.activeGroup = group;
+    this.selection.clear();
   }
 
   exitGroup(): void {
@@ -654,10 +738,12 @@ export class Stage {
   }
 
   /** Apply presentation changes to the selection (groups apply to descendants). */
-  setStyle(patch: StylePatch): void {
+  setStyle(patch: StylePatch, options: EditOptions = {}): void {
     const elements = this.selectedElements();
     if (!elements.length) return;
-    this.checkpoint();
+    this.checkpoint(
+      options.coalesce ? this.editKey(`style:${Object.keys(patch).sort().join("+")}`) : undefined,
+    );
     const targets = elements.flatMap((element) =>
       element.tagName.toLowerCase() === "g" ? Array.from(element.querySelectorAll("*")) : [element],
     );
@@ -715,9 +801,9 @@ export class Stage {
     this.emit();
   }
 
-  setCornerRadius(radius: number): void {
+  setCornerRadius(radius: number, options: EditOptions = {}): void {
     if (!this.selectedElements().length) return;
-    this.checkpoint();
+    this.checkpoint(options.coalesce ? this.editKey("radius") : undefined);
     this.applyCornerRadius(radius);
   }
 
@@ -759,9 +845,9 @@ export class Stage {
     this.emit();
   }
 
-  setRotation(degrees: number): void {
+  setRotation(degrees: number, options: EditOptions = {}): void {
     if (!this.selectedElements().length) return;
-    this.checkpoint();
+    this.checkpoint(options.coalesce ? this.editKey("rotation") : undefined);
     this.applyRotation(degrees);
   }
 
@@ -1226,6 +1312,7 @@ export class Stage {
       }
       // Handle-only tools let a click elsewhere select another object.
     }
+    this.leaveGroupsOutside(event.target);
     const hit = this.underPointer(event, event.altKey);
     if (!hit) {
       this.select(null);

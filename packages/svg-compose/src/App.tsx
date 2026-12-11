@@ -48,6 +48,7 @@ import {
   UpIcon,
 } from "./components/icons";
 import { textDataUrl } from "./doc/export";
+import { historyIntent, isTextEntry } from "./lib/hotkeys";
 import { createSaveQueue } from "./lib/save-queue";
 import { toolById } from "./tools/shapes";
 
@@ -496,8 +497,15 @@ export default function App({
   // Hotkeys (skipped while typing in a field).
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
-      const target = event.target as HTMLElement | null;
-      if (target && (target.tagName === "INPUT" || target.tagName === "TEXTAREA")) return;
+      const history = historyIntent(event);
+      if (isTextEntry(event.target)) {
+        // Every field in this app edits the document live, so undo/redo from
+        // an inspector field must step the document, not the field's text.
+        // Fields outside the composer (host chrome) keep their native undo.
+        const inComposer =
+          event.target instanceof Element && event.target.closest(".svg-compose-root");
+        if (!history || !inComposer) return;
+      }
       if (isShortcutHelp(event)) {
         event.preventDefault();
         setShowShortcuts((open) => !open);
@@ -572,19 +580,14 @@ export default function App({
         notify("Object to Path", "⌘⇧C");
         return;
       }
-      if (meta && event.key.toLowerCase() === "z") {
+      if (history) {
         event.preventDefault();
-        if (event.shiftKey) {
-          stage.redo();
-          notify("Redo", "⌘⇧Z");
+        if (history === "undo") {
+          notify(stage.undo() ? "Undo" : "Nothing to undo", "⌘Z");
         } else {
-          stage.undo();
-          notify("Undo", "⌘Z");
+          const shortcut = event.shiftKey ? "⌘⇧Z" : "⌘Y";
+          notify(stage.redo() ? "Redo" : "Nothing to redo", shortcut);
         }
-      } else if (meta && event.key.toLowerCase() === "y") {
-        event.preventDefault();
-        stage.redo();
-        notify("Redo", "⌘Y");
       } else if (meta && event.key.toLowerCase() === "d") {
         event.preventDefault();
         stage.duplicateSelection();
@@ -924,7 +927,7 @@ export default function App({
               nodes={tree}
               selectedIds={selectedIds}
               enteredGroupId={enteredGroupId}
-              onSelect={(id, additive) => stageRef.current?.select(id, { additive })}
+              onSelect={(id, additive) => stageRef.current?.selectInScope(id, { additive })}
               onEnter={(id) => stageRef.current?.enterGroup(id)}
               onToggleHidden={(id) => stageRef.current?.toggleVisibility(id)}
               onMoveUp={(id) => stageRef.current?.moveLayerInPanel(id, "up")}
@@ -943,9 +946,9 @@ export default function App({
 
             <Inspector
               values={style}
-              onChange={(patch) => stageRef.current?.setStyle(patch)}
-              onRadius={(radius) => stageRef.current?.setCornerRadius(radius)}
-              onRotation={(degrees) => stageRef.current?.setRotation(degrees)}
+              onChange={(patch, coalesce) => stageRef.current?.setStyle(patch, { coalesce })}
+              onRadius={(radius) => stageRef.current?.setCornerRadius(radius, { coalesce: true })}
+              onRotation={(degrees) => stageRef.current?.setRotation(degrees, { coalesce: true })}
               onAddText={() => chooseTool("text", "T")}
             />
 

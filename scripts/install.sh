@@ -61,17 +61,45 @@ if [ "$os" = linux ]; then
   mkdir -p "$install_dir"
   install -m 755 "$tmp/$asset" "$install_dir/assets-toolbox"
 
-  applications="$HOME/.local/share/applications"
+  # The dock links a running window to its launcher by app ID: on Wayland the
+  # .desktop file name must equal the GTK application ID set in main.go, and on
+  # X11 StartupWMClass must match the binary name. A mismatch shows a generic
+  # icon in the dock even when the launcher itself has the right one.
+  app_id="com.tigawanna.assets-toolbox"
+  data_dir=${XDG_DATA_HOME:-"$HOME/.local/share"}
+  applications="$data_dir/applications"
+  icon_dir="$data_dir/icons/hicolor/512x512/apps"
+  if [ "$VERSION" = latest ]; then ref=main; else ref="$VERSION"; fi
+  icon_name=applications-graphics
+  # The icon is cosmetic: a failed download must not fail the install.
+  if mkdir -p "$icon_dir" 2>/dev/null &&
+    curl -fsSL "https://raw.githubusercontent.com/$REPO/$ref/apps/desktop/build/appicon.png" \
+      -o "$tmp/assets-toolbox.png"; then
+    install -m 644 "$tmp/assets-toolbox.png" "$icon_dir/assets-toolbox.png"
+    icon_name=assets-toolbox
+  else
+    echo "Could not fetch the app icon; using a generic one."
+  fi
+
   if mkdir -p "$applications" 2>/dev/null; then
-    cat > "$applications/assets-toolbox.desktop" <<EOF
+    # Older installers wrote a launcher under a name the dock cannot match.
+    rm -f "$applications/assets-toolbox.desktop"
+    cat > "$applications/$app_id.desktop" <<EOF
 [Desktop Entry]
 Type=Application
 Name=Assets Toolbox
+Comment=Generate brand, social preview, Expo and store-listing assets
 Exec=$install_dir/assets-toolbox
-Icon=applications-graphics
+Icon=$icon_name
 Terminal=false
 Categories=Graphics;Utility;
+StartupWMClass=assets-toolbox
+StartupNotify=true
 EOF
+    command -v update-desktop-database >/dev/null 2>&1 &&
+      update-desktop-database -q "$applications" 2>/dev/null || true
+    command -v gtk-update-icon-cache >/dev/null 2>&1 &&
+      gtk-update-icon-cache -q -t "$data_dir/icons/hicolor" 2>/dev/null || true
   fi
 
   echo "Installed $install_dir/assets-toolbox"

@@ -115,6 +115,7 @@ func main() {
 		SingleInstance: singleInstanceLock(logger.Slog()),
 	})
 	app.bindRuntime(wailsApp)
+	installDesktopIntegration(logger.Slog())
 	if err := initUpdater(wailsApp, logger.Slog()); err != nil {
 		logger.Slog().Error("updater unavailable", "error", err)
 	}
