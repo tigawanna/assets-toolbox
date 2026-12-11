@@ -21,6 +21,9 @@ shows the released entries below, so an update can explain itself without openin
 - New Project fills in the project name from the chosen folder's name.
 - Project folders explain themselves: `.assets-toolbox/` gets a README linking to the download
   page, and `project.json` names the app and its homepage.
+- Every import window opens on a **Project assets** tab: pick anything saved in the project (with
+  thumbnails, newest first) straight into Icon Compose, Screenshot Studio, Expo Assets or Brand
+  Assets. Import buttons now say "Import from project", and Icon Compose lists it first.
 
 ### Fixed
 
@@ -36,6 +39,8 @@ shows the released entries below, so an update can explain itself without openin
   in text fields, so Icon Compose, the social-card editor and Screenshot Studio never saw them.
 - Icon Compose: the tool buttons respond to clicks again. A hidden Import SVG control covered the
   whole tool panel and caught every click.
+- "Open folder" on a Saved notification opens the folder holding the saved file instead of failing
+  with "Could not open this folder."
 
 ## [0.2.2] - 2026-11-30
 

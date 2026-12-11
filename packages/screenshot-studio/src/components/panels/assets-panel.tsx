@@ -81,7 +81,7 @@ export function AssetsDrawer({
               onClick={onImportFromProject}
             >
               <FolderOpen />
-              Import from folder
+              Import from project
             </Button>
           ) : null}
           <div className="flex items-center justify-between">

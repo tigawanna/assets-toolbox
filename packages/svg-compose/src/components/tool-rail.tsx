@@ -172,6 +172,14 @@ export function ToolRail({
             desktop shell embeds the editor), so SVGs can always be brought in. */}
         <div className="rail-group">
           {expanded && <span className="rail-section-label">Import</span>}
+          {onImportFromProject ? (
+            <RailButton
+              label="Import from project"
+              icon={<FolderIcon />}
+              expanded={expanded}
+              onClick={onImportFromProject}
+            />
+          ) : null}
           <label
             aria-label="Import SVG"
             className="rail-button file-button"
@@ -184,14 +192,6 @@ export function ToolRail({
             {expanded && <span className="rail-label">Import SVG</span>}
             <input type="file" accept=".svg,image/svg+xml" multiple onChange={pickFiles} />
           </label>
-          {onImportFromProject ? (
-            <RailButton
-              label="Import from folder"
-              icon={<FolderIcon />}
-              expanded={expanded}
-              onClick={onImportFromProject}
-            />
-          ) : null}
           {onGenerateWithAi ? (
             <RailButton
               label="Generate with AI"

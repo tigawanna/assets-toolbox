@@ -53,7 +53,7 @@ export function createDesktopStudioApi(): StudioHostApi {
     files: {
       pickImageFiles: () =>
         pickProjectFiles({
-          title: "Import images from a folder",
+          title: "Import images from your project",
           accept: "images",
           multiple: true,
         }),

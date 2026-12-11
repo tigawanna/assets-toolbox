@@ -625,10 +625,10 @@ export function BrandAssetsRoute() {
               <button
                 type="button"
                 onClick={() => void pickFromFolder()}
-                title="Choose from a folder"
+                title="Choose from your project's saved assets or folders"
               >
                 <FolderOpen size={14} />
-                Folder
+                Project
               </button>
             </div>
             {sourcePreview ? (

@@ -723,8 +723,8 @@ export default function App({
                 type="button"
                 className="button"
                 data-svg-icon-button
-                aria-label="Import SVG from a folder"
-                title="Import SVG from project folder"
+                aria-label="Import SVG from your project"
+                title="Import SVG from your project"
                 onClick={() => void importFromProject()}
               >
                 <FolderIcon />

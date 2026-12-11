@@ -394,6 +394,10 @@ const assetDialogKeyProject = "project"
 // manager: xdg-open on Linux, open on macOS and Explorer on Windows. The path
 // must already be a registered, canonical project directory.
 func (a *App) OpenProjectFolder(path string) error {
+	// "Saved" notifications pass the saved file; open the folder holding it.
+	if info, err := os.Stat(path); err == nil && !info.IsDir() {
+		path = filepath.Dir(path)
+	}
 	parent, err := canonicalProjectsPath(path)
 	if err != nil {
 		return err

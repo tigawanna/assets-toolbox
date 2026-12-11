@@ -498,12 +498,12 @@ export function ExpoAssetsRoute() {
                     </button>
                     <button
                       type="button"
-                      title="Choose from project folder"
-                      aria-label={`Choose ${source.label} from a folder`}
+                      title="Choose from your project's saved assets or folders"
+                      aria-label={`Choose ${source.label} from your project`}
                       onClick={() => void pickFromFolder(source.role)}
                     >
                       <FolderOpen size={14} />
-                      Folder
+                      Project
                     </button>
                   </div>
                 );

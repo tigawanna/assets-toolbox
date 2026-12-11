@@ -18,6 +18,8 @@ export type PickFilesOptions = {
   title?: string;
   accept?: "images" | "svg";
   multiple?: boolean;
+  /** Offer the open project's saved assets as the first source (default true). */
+  includeProjectAssets?: boolean;
 };
 
 const IMAGE_ACCEPT =

@@ -305,7 +305,11 @@ export function AssetLibrary() {
           </div>
           <ToolHeaderButton
             onClick={() => {
-              void pickProjectFiles({ title: "Add assets from a folder", multiple: true })
+              void pickProjectFiles({
+                title: "Add assets from a folder",
+                multiple: true,
+                includeProjectAssets: false,
+              })
                 .then(async (files) => {
                   for (const file of files ?? []) await add(file);
                 })

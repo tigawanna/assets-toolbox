@@ -10,6 +10,23 @@ import (
 )
 
 func TestOpenProjectFolderUsesDefaultFileManager(t *testing.T) {
+	testOpenProjectFolder(t, func(dir string) string { return dir })
+}
+
+func TestOpenProjectFolderOpensTheFolderOfASavedFile(t *testing.T) {
+	testOpenProjectFolder(t, func(dir string) string {
+		file := filepath.Join(dir, "icon.svg")
+		if err := os.WriteFile(file, []byte("<svg/>"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		return file
+	})
+}
+
+// testOpenProjectFolder stubs xdg-open and checks it receives the folder,
+// whatever path (folder or file inside it) target derives from it.
+func testOpenProjectFolder(t *testing.T, target func(dir string) string) {
+	t.Helper()
 	if runtime.GOOS != "linux" {
 		t.Skip("this test stubs xdg-open")
 	}
@@ -25,7 +42,7 @@ func TestOpenProjectFolderUsesDefaultFileManager(t *testing.T) {
 	}
 	t.Setenv("PATH", binDir+string(os.PathListSeparator)+os.Getenv("PATH"))
 
-	if err := (&App{}).OpenProjectFolder(projectDir); err != nil {
+	if err := (&App{}).OpenProjectFolder(target(projectDir)); err != nil {
 		t.Fatal(err)
 	}
 	for range 100 {

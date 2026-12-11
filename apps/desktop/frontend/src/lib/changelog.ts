@@ -29,6 +29,7 @@ export const CHANGELOG: ChangelogRelease[] = [
           "On Linux the app installs its own menu entry and icon, so a downloaded binary works without the install script.",
           "New Project fills in the project name from the folder you pick.",
           "Project folders include a README and a link to the app, so anyone who finds them knows what opens them.",
+          "Import windows open on a Project assets tab, so anything saved in the project drops straight into the tool you're using.",
         ],
       },
       {
@@ -41,6 +42,7 @@ export const CHANGELOG: ChangelogRelease[] = [
           "Linux: the dock shows the app icon instead of a generic one.",
           "Linux: Ctrl+Z and Ctrl+Shift+Z now undo and redo in the editors, not just in text fields.",
           "Icon Compose: the tool buttons respond to clicks again.",
+          "“Open folder” after saving opens the folder holding the file instead of showing an error.",
         ],
       },
     ],

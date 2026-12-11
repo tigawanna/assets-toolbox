@@ -159,6 +159,6 @@ export const svgComposeCapabilities: SvgComposeCapabilities = {
   },
   files: {
     pickSvgFiles: () =>
-      pickProjectFiles({ title: "Import SVG from a folder", accept: "svg", multiple: true }),
+      pickProjectFiles({ title: "Import SVG from your project", accept: "svg", multiple: true }),
   },
 };

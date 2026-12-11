@@ -69,7 +69,7 @@ export async function selectProjectImage(
   role: string,
 ): Promise<ProjectImageSelection | null> {
   const files = await pickProjectFiles({
-    title: "Choose an image from a folder",
+    title: "Choose an image from your project",
     accept: "images",
     multiple: false,
   });
