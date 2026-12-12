@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -26,8 +27,9 @@ const (
 	aiProxyPrefix     = "/api/ai/proxy/"
 	aiKeyringService  = "assets-toolbox-ai"
 	maxAIKeyLength    = 512
-	maxAIRequestBody  = 20 << 20 // prompts can carry reference images
-	maxAIResponseBody = 40 << 20 // a 4K PNG plus an SVG, base64-encoded in JSON
+	maxAIUploadBody   = 200 << 20 // what the page may send: reference images before compression
+	maxAIRequestBody  = 20 << 20  // what goes upstream; Gemini caps inline requests at 20 MB
+	maxAIResponseBody = 40 << 20  // a 4K PNG plus an SVG, base64-encoded in JSON
 	aiProxyTimeout    = 3 * time.Minute
 )
 
@@ -331,7 +333,30 @@ func (s *aiService) serveProxy(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), aiProxyTimeout)
 	defer cancel()
-	upstream, err := http.NewRequestWithContext(ctx, r.Method, target, http.MaxBytesReader(w, r.Body, maxAIRequestBody))
+	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxAIUploadBody))
+	if err != nil {
+		var tooBig *http.MaxBytesError
+		if errors.As(err, &tooBig) {
+			writeAIError(w, http.StatusRequestEntityTooLarge, "Reference images are too large. Attach fewer or smaller images.")
+			return
+		}
+		writeAIError(w, http.StatusBadRequest, "Could not read the request")
+		return
+	}
+	if len(body) > maxAIRequestBody {
+		before := len(body)
+		shrunk, images, shrinkErr := shrinkAIRequest(body, maxAIRequestBody)
+		if shrinkErr != nil {
+			s.logger.Warn("ai proxy request too large", "provider", name, "bytes", before, "error", shrinkErr)
+			writeAIError(w, http.StatusRequestEntityTooLarge,
+				"Reference images are too large to send, even after compressing them. Attach fewer or smaller images.")
+			return
+		}
+		body = shrunk
+		s.logger.Info("ai proxy compressed reference images",
+			"provider", name, "images", images, "before", before, "after", len(body))
+	}
+	upstream, err := http.NewRequestWithContext(ctx, r.Method, target, bytes.NewReader(body))
 	if err != nil {
 		writeAIError(w, http.StatusBadRequest, "Bad request")
 		return

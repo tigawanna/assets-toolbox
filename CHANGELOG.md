@@ -10,6 +10,19 @@ shows the released entries below, so an update can explain itself without openin
 
 ## [Unreleased]
 
+## [0.2.7] - 2026-12-12
+
+### Added
+
+- **Reference images in AI Generate.** Attach up to 6 images to guide the result: use the add
+  button, paste them, or drop them onto the page. Large images are compressed automatically so
+  the request fits within the provider's limits.
+
+### Changed
+
+- AI Generate has a new layout: a single prompt box with example ideas, a model chip that opens
+  the provider, model and API-key settings, and a strip of the images generated in this project.
+
 ## [0.2.6] - 2026-12-12
 
 ### Added

@@ -1,4 +1,10 @@
-import { generateImage, type ImageGenerationResult } from "@tanstack/ai";
+import {
+  generateImage,
+  type ImageGenerationResult,
+  type ImagePart,
+  type MediaInputMetadata,
+  type TextPart,
+} from "@tanstack/ai";
 import { createGeminiImage } from "@tanstack/ai-gemini";
 import { createOpenRouterImage } from "@tanstack/ai-openrouter";
 
@@ -86,11 +92,31 @@ export interface GeneratedFile {
   base64: string;
 }
 
+/** A reference image sent with the prompt to guide the result. */
+export interface ReferenceImage {
+  mime: string;
+  base64: string;
+}
+
 export interface GenerateRequest {
   provider: AiProviderId;
   model: string;
   prompt: string;
+  /** Optional guidance images. Oversized ones are compressed by the Go proxy. */
+  images?: readonly ReferenceImage[];
   signal?: AbortSignal;
+}
+
+/** Images first, then the instruction: the order Gemini's docs recommend. */
+export function buildPrompt(prompt: string, images: readonly ReferenceImage[] = []) {
+  if (!images.length) return prompt;
+  const parts: Array<ImagePart<MediaInputMetadata> | TextPart> = images.map((image) => ({
+    type: "image",
+    source: { type: "data", value: image.base64, mimeType: image.mime },
+    metadata: { role: "reference" },
+  }));
+  parts.push({ type: "text", content: prompt });
+  return parts;
 }
 
 export async function generateWithProvider(request: GenerateRequest): Promise<GeneratedFile[]> {
@@ -102,10 +128,17 @@ async function runAdapter({
   provider,
   model,
   prompt,
+  images,
   signal,
 }: GenerateRequest): Promise<ImageGenerationResult> {
   const baseURL = proxyBaseUrl(provider);
-  const common = { prompt, numberOfImages: 1, abortSignal: signal, threadId: crypto.randomUUID() };
+  const common = {
+    // Every Gemini and OpenRouter image model accepts image parts.
+    prompt: buildPrompt(prompt, images),
+    numberOfImages: 1,
+    abortSignal: signal,
+    threadId: crypto.randomUUID(),
+  };
   if (provider === "gemini") {
     const adapter = createGeminiImage(model as GeminiModel, PLACEHOLDER_KEY, { baseURL });
     if (findModel("gemini", model)?.output === "svg") {

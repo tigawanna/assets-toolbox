@@ -17,6 +17,25 @@ export type ChangelogRelease = {
 
 export const CHANGELOG: ChangelogRelease[] = [
   {
+    version: "0.2.7",
+    date: "2026-12-12",
+    headline: "Reference images in AI Generate",
+    groups: [
+      {
+        title: "Added",
+        items: [
+          "Attach up to 6 reference images to an AI Generate prompt: add, paste or drop them. Large images are compressed automatically.",
+        ],
+      },
+      {
+        title: "Changed",
+        items: [
+          "A new AI Generate layout: one prompt box with example ideas, a model chip for provider, model and keys, and the images generated in this project.",
+        ],
+      },
+    ],
+  },
+  {
     version: "0.2.6",
     date: "2026-12-12",
     headline: "Tabs, menus and Brand Assets that stay put",

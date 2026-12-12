@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vite-plus/test";
 
 import { queueComposeImport, takeComposeImports } from "./handoff";
-import { AI_PROVIDERS, describeAiError, pickFiles, sniffMime } from "./providers";
+import { AI_PROVIDERS, buildPrompt, describeAiError, pickFiles, sniffMime } from "./providers";
 
 const svgBase64 = btoa('<svg xmlns="http://www.w3.org/2000/svg"><rect/></svg>');
 const pngBase64 = btoa("\x89PNG\r\n\x1a\nrest");
@@ -68,5 +68,22 @@ describe("compose hand-off", () => {
     expect(takeComposeImports("p_000000000002")).toEqual([]);
     expect(takeComposeImports("p_000000000001")).toEqual([file]);
     expect(takeComposeImports("p_000000000001")).toEqual([]);
+  });
+});
+
+describe("buildPrompt", () => {
+  it("stays a plain string without references", () => {
+    expect(buildPrompt("a rocket")).toBe("a rocket");
+  });
+
+  it("puts reference images before the instruction", () => {
+    expect(buildPrompt("in this style", [{ mime: "image/png", base64: "AAAA" }])).toEqual([
+      {
+        type: "image",
+        source: { type: "data", value: "AAAA", mimeType: "image/png" },
+        metadata: { role: "reference" },
+      },
+      { type: "text", content: "in this style" },
+    ]);
   });
 });
