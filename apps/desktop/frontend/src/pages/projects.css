@@ -241,17 +241,74 @@
   color: var(--accent);
 }
 
-.project-assets-actions-confirm {
-  margin: 2px 8px 4px;
-  color: var(--text-muted);
-  font-size: calc(10px * var(--text-scale, 1));
-  line-height: 1.4;
-}
-
 .project-assets-actions-row {
   display: flex;
   justify-content: flex-end;
   gap: 2px;
+}
+
+/* The delete confirmation is a destructive step: make it unmistakable. */
+.project-assets-actions-menu-confirm {
+  --confirm-danger: #e5484d;
+  width: 280px;
+  gap: 6px;
+  padding: 14px;
+  border-color: color-mix(in srgb, var(--confirm-danger) 65%, var(--line-strong));
+  background: color-mix(in srgb, var(--confirm-danger) 7%, var(--surface));
+  box-shadow:
+    0 0 0 1px color-mix(in srgb, var(--confirm-danger) 25%, transparent),
+    0 18px 48px rgb(0 0 0 / 55%);
+}
+
+.project-assets-actions-confirm {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  color: var(--text);
+  font-size: calc(13px * var(--text-scale, 1));
+  font-weight: 600;
+  line-height: 1.3;
+}
+
+.project-assets-actions-confirm svg {
+  flex: none;
+  color: var(--confirm-danger);
+}
+
+.project-assets-actions-confirm-note {
+  margin: 0 0 6px;
+  color: var(--text-muted);
+  font-size: calc(11px * var(--text-scale, 1));
+  line-height: 1.45;
+}
+
+.project-assets-actions-menu-confirm .project-assets-actions-row {
+  gap: 8px;
+}
+
+.project-assets-actions-menu .project-assets-confirm-cancel,
+.project-assets-actions-menu .project-assets-confirm-delete {
+  min-height: 30px;
+  padding: 5px 12px;
+  border-radius: 7px;
+  font-weight: 600;
+}
+
+.project-assets-actions-menu .project-assets-confirm-cancel {
+  border: 1px solid var(--line-strong);
+}
+
+.project-assets-actions-menu .project-assets-confirm-delete {
+  border: 1px solid var(--confirm-danger);
+  background: var(--confirm-danger);
+  color: #fff;
+}
+
+.project-assets-actions-menu .project-assets-confirm-delete:hover,
+.project-assets-actions-menu .project-assets-confirm-delete:focus-visible {
+  background: color-mix(in srgb, var(--confirm-danger) 85%, black);
+  color: #fff;
 }
 
 .project-assets-group {
@@ -277,7 +334,23 @@
   text-transform: uppercase;
 }
 
-.project-assets-group-head span {
+.project-assets-group-select {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+}
+
+.project-assets-group-select .ui-checkbox-input:indeterminate + .ui-checkbox-box {
+  border-color: var(--accent);
+  background: linear-gradient(var(--accent), var(--accent)) center / 8px 2px no-repeat;
+}
+
+.project-assets-group-select .ui-checkbox-input:indeterminate + .ui-checkbox-box svg {
+  opacity: 0;
+}
+
+.project-assets-group-head .project-assets-group-count {
   color: var(--text-subtle);
   font-family: var(--font-mono);
   font-size: calc(9px * var(--text-scale, 1));

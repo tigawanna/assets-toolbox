@@ -15,21 +15,26 @@
   --sidebar-width: 208px;
   display: grid;
   height: 100dvh;
-  grid-template-columns: 208px minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr) auto;
   overflow: hidden;
   background: var(--canvas);
 }
 
 .app-shell.collapsed {
-  --sidebar-width: 64px;
-  grid-template-columns: 64px minmax(0, 1fr);
+  --sidebar-width: 56px;
+}
+
+.app-body {
+  display: grid;
+  min-height: 0;
+  grid-template-columns: var(--sidebar-width) minmax(0, 1fr);
 }
 
 .sidebar {
   display: flex;
   min-height: 0;
   flex-direction: column;
-  padding: 24px 14px 16px;
+  padding: 10px 10px 10px;
   border-right: 1px solid var(--line);
   background: var(--sidebar);
   color: var(--text);
@@ -82,7 +87,7 @@
   min-height: 34px;
   align-items: center;
   gap: 8px;
-  margin: 16px 8px 0;
+  margin: 0;
   padding: 0 8px;
   border: 1px solid var(--line);
   border-radius: 8px;
@@ -119,7 +124,7 @@
 
 .project-switcher-compact {
   justify-content: center;
-  margin: 16px 0 0;
+  margin: 0;
   padding: 0;
 }
 
@@ -132,12 +137,12 @@
   min-height: 0;
   flex: 1;
   overflow-y: auto;
-  margin-top: 32px;
+  margin-top: 18px;
   scrollbar-width: thin;
 }
 
 .nav-section + .nav-section {
-  margin-top: 27px;
+  margin-top: 18px;
 }
 
 .nav-label {
@@ -153,12 +158,12 @@
 
 .nav-link {
   display: flex;
-  min-height: 36px;
+  min-height: 30px;
   align-items: center;
   gap: 10px;
-  margin: 2px 0;
-  padding: 8px 10px;
-  border-radius: 8px;
+  margin: 1px 0;
+  padding: 5px 10px;
+  border-radius: 6px;
   color: var(--text-muted);
   font-size: calc(13px * var(--text-scale, 1));
   font-weight: 500;
@@ -238,7 +243,9 @@
 }
 
 .sidebar-footer {
-  margin-top: 16px;
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
 }
 
 .sidebar-controls {
@@ -441,7 +448,7 @@
 
 @media (min-width: 901px) {
   .sidebar.collapsed {
-    padding: 24px 10px 16px;
+    padding: 10px 8px;
   }
 
   .sidebar.collapsed .brand {
@@ -489,7 +496,11 @@
 @media (max-width: 900px) {
   .app-shell {
     --sidebar-width: 0px;
+  }
+
+  .app-body {
     display: block;
+    position: relative;
   }
 
   .sidebar {
@@ -518,7 +529,7 @@
   }
 
   .workspace {
-    height: 100dvh;
+    height: 100%;
   }
 
   .menu-button {

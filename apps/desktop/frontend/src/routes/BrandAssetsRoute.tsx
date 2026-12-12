@@ -1,12 +1,14 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Check,
   Download,
   FileArchive,
   FolderOpen,
   LoaderCircle,
+  RefreshCw,
   RotateCcw,
   TriangleAlert,
+  X,
 } from "lucide-react";
 import { defaultIconSizes } from "@assets/brand-assets/types";
 
@@ -24,24 +26,43 @@ import { ToolHeader, ToolHeaderButton } from "../components/ToolHeader";
 import { Checkbox } from "../components/ui/checkbox";
 import { Select } from "../components/ui/select";
 import { selectProjectImage, selectWebImage } from "../lib/asset-input";
-import { getExportApp } from "../lib/exports";
+import { bytesDataUrl, saveProjectExport } from "../lib/exports";
 import { getProjectClient } from "../lib/projects/client";
 import { mergeDocumentDefaults, useProject, useProjectDocument } from "../lib/projects/context";
-import type { AssetId } from "../lib/projects/types";
+import type { AssetId, ProjectId } from "../lib/projects/types";
 import {
   getAssetApp,
   hasAssetGeneration,
   type AssetInput,
-  type AssetJobResult,
   type BrandGenerateRequest,
 } from "../lib/asset-generation";
-import { notifySaved } from "../lib/toast";
+import { dataUrlToBytes, downloadBlob, zipStore } from "../lib/zip";
+import {
+  BRAND_ASSET_GROUPS,
+  BRAND_GROUP_LABELS,
+  brandAssetGroup,
+  brandAssetMime,
+  buildBrandAgentPrompt,
+  mergeGeneratedFiles,
+  sortGeneratedFiles,
+  type BrandAssetGroup,
+  type BrandGeneratedFile,
+} from "../modules/brand-assets/generated-set";
 import "./../modules/brand-assets/brand-assets.css";
 
-function previewMime(extension: string | undefined): string {
-  if (extension === "png") return "image/png";
-  if (extension === "ico") return "image/x-icon";
-  return "text/plain";
+/** A preview for one generated file: a data URL for images, text otherwise. */
+function filePreview(name: string, base64: string): string {
+  const mime = brandAssetMime(name);
+  if (mime.startsWith("image/")) return `data:${mime};base64,${base64}`;
+  return new TextDecoder().decode(Uint8Array.from(atob(base64), (char) => char.charCodeAt(0)));
+}
+
+async function removeLibraryAsset(projectId: ProjectId, assetId: string): Promise<void> {
+  try {
+    await getProjectClient().deleteAsset(projectId, assetId as AssetId);
+  } catch {
+    // Already deleted from the Projects tab: nothing left to remove.
+  }
 }
 
 const ICON_SUMMARY = Object.entries({
@@ -73,6 +94,8 @@ interface BrandDocumentData {
   ogDraft: OgEditorDraft | null;
   ogAssetId: string;
   sourceAssetId: string;
+  /** Generated files kept on the board; each lives in the project library. */
+  generated: BrandGeneratedFile[];
   initialized: boolean;
 }
 
@@ -96,6 +119,7 @@ const BRAND_DEFAULTS: BrandDocumentData = {
   ogDraft: null,
   ogAssetId: "",
   sourceAssetId: "",
+  generated: [],
   initialized: false,
 };
 
@@ -123,11 +147,12 @@ export function BrandAssetsRoute() {
   const [startUrl, setStartUrl] = useState("/");
   const [display, setDisplay] = useState("standalone");
   const [outDir, setOutDir] = useState("out");
-  const [result, setResult] = useState<AssetJobResult | null>(null);
+  const [generated, setGenerated] = useState<BrandGeneratedFile[]>([]);
+  /** Previews keyed by library asset id. */
   const [previews, setPreviews] = useState<Record<string, string>>({});
   const [sourcePreview, setSourcePreview] = useState("");
   const [expanded, setExpanded] = useState<{ title: string; src: string } | null>(null);
-  const [busy, setBusy] = useState(false);
+  const [busy, setBusy] = useState<"all" | BrandAssetGroup | null>(null);
   const [error, setError] = useState("");
   const [copied, setCopied] = useState("");
 
@@ -161,6 +186,27 @@ export function BrandAssetsRoute() {
     setStartUrl(form.startUrl);
     setDisplay(form.display);
     setOutDir(form.outDir);
+
+    // Generated files stay on the board until removed, regenerated or reset.
+    // Drop any that were deleted from the Projects tab since the last visit and
+    // pick up each file's current location in the project.
+    const savedGenerated = Array.isArray(form.generated) ? form.generated : [];
+    setGenerated(savedGenerated);
+    if (savedGenerated.length > 0) {
+      void getProjectClient()
+        .listAssets(projectId)
+        .then((list) => {
+          const live = new Map(list.map((asset) => [asset.id as string, asset]));
+          setGenerated((current) =>
+            current
+              .filter((file) => live.has(file.assetId))
+              .map((file) => ({ ...file, path: live.get(file.assetId)?.path ?? file.path })),
+          );
+        })
+        .catch(() => {
+          // Keep the saved list; previews simply fail for missing files.
+        });
+    }
 
     const savedOG = form.ogAssetId || brandDocument.ogAssetId;
     setOgAssetId(savedOG ?? "");
@@ -226,9 +272,11 @@ export function BrandAssetsRoute() {
       ogDraft: ogDraftRef.current,
       ogAssetId: ogAssetId ?? "",
       sourceAssetId: sourceAssetId ?? "",
+      generated,
       initialized: true,
     });
   }, [
+    generated,
     backgroundColor,
     copySvg,
     display,
@@ -291,46 +339,40 @@ export function BrandAssetsRoute() {
 
   const native = hasAssetGeneration();
 
-  useEffect(() => {
-    return () => {
-      if (result) void getAssetApp()?.DiscardAssetJob(result.jobId);
-    };
-  }, [result]);
+  const generatedRef = useRef(generated);
+  generatedRef.current = generated;
+  const previewsRef = useRef(previews);
+  previewsRef.current = previews;
 
+  // Load previews for kept files from the project library.
   useEffect(() => {
-    if (!result) {
-      setPreviews({});
-      return;
-    }
+    const missing = generated.filter((file) => previewsRef.current[file.assetId] === undefined);
+    if (missing.length === 0) return;
     let active = true;
-    const app = getAssetApp();
-    if (!app) return;
     void Promise.all(
-      result.artifacts.map(async (artifact) => {
-        const extension = artifact.name.split(".").at(-1);
-        if (!["png", "ico", "webmanifest", "json"].includes(extension ?? "")) return;
+      missing.map(async (file) => {
         try {
-          const encoded = await app.GetAssetArtifact(result.jobId, artifact.name);
+          const base64 = await getProjectClient().getAssetBlob(projectId, file.assetId as AssetId);
           if (!active) return;
-          const mime = previewMime(extension);
           setPreviews((current) => ({
             ...current,
-            [artifact.name]:
-              mime === "text/plain"
-                ? new TextDecoder().decode(
-                    Uint8Array.from(atob(encoded), (char) => char.charCodeAt(0)),
-                  )
-                : `data:${mime};base64,${encoded}`,
+            [file.assetId]: filePreview(file.name, base64),
           }));
         } catch {
-          // Previews are best-effort; artifacts remain saveable.
+          // Previews are best-effort; the file list still shows the entry.
         }
       }),
     );
     return () => {
       active = false;
     };
-  }, [result]);
+  }, [generated, projectId]);
+
+  const agentPrompt = useMemo(
+    () => buildBrandAgentPrompt(generated, { folderBacked: Boolean(project?.path) }),
+    [generated, project?.path],
+  );
+  const manifestFile = generated.find((file) => file.group === "manifest");
 
   useEffect(() => {
     if (copied === "") return;
@@ -387,126 +429,223 @@ export function BrandAssetsRoute() {
     }
   }, [projectId]);
 
-  const generate = useCallback(async () => {
-    const app = getAssetApp();
-    if (!app || !icon) return;
-    if (result) void app.DiscardAssetJob(result.jobId);
-    setBusy(true);
-    setError("");
-    setResult(null);
-    setCopied("");
+  /**
+   * Generate the whole set ("all": icons plus every enabled section) or one
+   * group. Only files of the regenerated groups are replaced; everything else
+   * already on the board stays. Each file is stored in the project library so
+   * the board can restore it on the next visit.
+   */
+  const generate = useCallback(
+    async (scope: "all" | BrandAssetGroup) => {
+      const app = getAssetApp();
+      if (!app || !icon) return;
+      const groups = new Set<BrandAssetGroup>(
+        scope === "all"
+          ? BRAND_ASSET_GROUPS.filter(
+              (group) =>
+                group === "icons" ||
+                (group === "og" && ogEnabled) ||
+                (group === "manifest" && manifestEnabled),
+            )
+          : [scope],
+      );
+      setBusy(scope);
+      setError("");
+      setCopied("");
 
-    let iconHandle = icon.handle;
-    if (sourceAssetId && app.StageProjectAsset) {
-      try {
-        const staged = await app.StageProjectAsset(projectId, sourceAssetId, "icon");
-        iconHandle = staged.handle;
-      } catch {
-        setError("Could not restore the selected source asset.");
-        setBusy(false);
-        return;
-      }
-    }
-
-    const request: BrandGenerateRequest = {
-      icon: iconHandle,
-      plate,
-      copySvg,
-      ogEnabled,
-      ogTitle,
-      ogDescription,
-      ogSiteLabel,
-      ogWidth: Number(ogWidth),
-      ogHeight: Number(ogHeight),
-      manifestEnabled,
-      name,
-      shortName,
-      themeColor,
-      backgroundColor,
-      startUrl,
-      display,
-      outDir,
-    };
-
-    try {
-      const generated = await app.GenerateBrandAssets(request);
-      if (ogDesign && generated.artifacts.some((artifact) => artifact.name === "og.png")) {
-        const encoded = ogDesign.dataUrl.split(",")[1] ?? "";
-        await app.ReplaceAssetArtifact(generated.jobId, "og.png", encoded);
-        setPreviews((current) => ({ ...current, "og.png": ogDesign.dataUrl }));
-      }
-      setResult(generated);
-    } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "Could not generate brand assets.");
-    } finally {
-      setBusy(false);
-    }
-  }, [
-    backgroundColor,
-    copySvg,
-    display,
-    icon,
-    manifestEnabled,
-    name,
-    ogDesign,
-    ogDescription,
-    ogEnabled,
-    ogHeight,
-    ogSiteLabel,
-    ogTitle,
-    ogWidth,
-    outDir,
-    plate,
-    result,
-    shortName,
-    startUrl,
-    themeColor,
-    sourceAssetId,
-    projectId,
-  ]);
-
-  const saveOne = useCallback(
-    async (artifactName: string) => {
-      if (!result) return;
-      try {
-        const exporter = getExportApp();
-        if (exporter?.SaveAssetArtifactToProject) {
-          const path = await exporter.SaveAssetArtifactToProject(
-            result.jobId,
-            projectId,
-            "brand",
-            artifactName,
-          );
-          notifySaved(path, "Asset saved");
+      let iconHandle = icon.handle;
+      if (sourceAssetId && app.StageProjectAsset) {
+        try {
+          const staged = await app.StageProjectAsset(projectId, sourceAssetId, "icon");
+          iconHandle = staged.handle;
+        } catch {
+          setError("Could not restore the selected source asset.");
+          setBusy(null);
           return;
         }
-        await getAssetApp()?.SaveAssetArtifact(result.jobId, artifactName);
+      }
+
+      const request: BrandGenerateRequest = {
+        icon: iconHandle,
+        plate,
+        copySvg,
+        ogEnabled: groups.has("og"),
+        ogTitle,
+        ogDescription,
+        ogSiteLabel,
+        ogWidth: Number(ogWidth),
+        ogHeight: Number(ogHeight),
+        manifestEnabled: groups.has("manifest"),
+        name,
+        shortName,
+        themeColor,
+        backgroundColor,
+        startUrl,
+        display,
+        outDir,
+      };
+
+      const kept = generatedRef.current;
+      const removed = new Set<string>();
+      const fresh: BrandGeneratedFile[] = [];
+      const freshPreviews: Record<string, string> = {};
+      let jobId = "";
+      try {
+        const job = await app.GenerateBrandAssets(request);
+        jobId = job.jobId;
+        if (ogDesign && groups.has("og") && job.artifacts.some((item) => item.name === "og.png")) {
+          await app.ReplaceAssetArtifact(jobId, "og.png", ogDesign.dataUrl.split(",")[1] ?? "");
+        }
+        const generatedAt = new Date().toISOString();
+        for (const artifact of job.artifacts) {
+          const group = brandAssetGroup(artifact.name);
+          if (!groups.has(group)) continue;
+          const base64 = await app.GetAssetArtifact(jobId, artifact.name);
+          // Free the readable file name before storing its replacement, so the
+          // library keeps favicon.ico instead of piling up favicon-1.ico.
+          const previous = kept.find((file) => file.name === artifact.name);
+          if (previous) {
+            await removeLibraryAsset(projectId, previous.assetId);
+            removed.add(previous.assetId);
+          }
+          const record = await getProjectClient().addAsset(projectId, {
+            name: artifact.name,
+            mime: brandAssetMime(artifact.name),
+            base64,
+            kind: "generated",
+            origin: { tool: "brand" },
+          });
+          const isOg = group === "og";
+          fresh.push({
+            name: artifact.name,
+            assetId: record.id,
+            group,
+            bytes: record.bytes,
+            path: record.path,
+            width: isOg ? (ogDesign?.width ?? Number(ogWidth)) : undefined,
+            height: isOg ? (ogDesign?.height ?? Number(ogHeight)) : undefined,
+            generatedAt,
+          });
+          freshPreviews[record.id] = filePreview(artifact.name, base64);
+        }
+        const { next, superseded } = mergeGeneratedFiles(kept, fresh, groups);
+        for (const file of superseded) {
+          if (!removed.has(file.assetId)) await removeLibraryAsset(projectId, file.assetId);
+        }
+        setPreviews((current) => ({ ...current, ...freshPreviews }));
+        setGenerated(next);
+      } catch (cause) {
+        // Keep whatever was stored before the failure so the board matches the library.
+        if (fresh.length > 0 || removed.size > 0) {
+          const freshNames = new Set(fresh.map((file) => file.name));
+          setPreviews((current) => ({ ...current, ...freshPreviews }));
+          setGenerated(
+            sortGeneratedFiles([
+              ...kept.filter((file) => !removed.has(file.assetId) && !freshNames.has(file.name)),
+              ...fresh,
+            ]),
+          );
+        }
+        setError(cause instanceof Error ? cause.message : "Could not generate brand assets.");
+      } finally {
+        if (jobId) void app.DiscardAssetJob(jobId);
+        setBusy(null);
+      }
+    },
+    [
+      backgroundColor,
+      copySvg,
+      display,
+      icon,
+      manifestEnabled,
+      name,
+      ogDesign,
+      ogDescription,
+      ogEnabled,
+      ogHeight,
+      ogSiteLabel,
+      ogTitle,
+      ogWidth,
+      outDir,
+      plate,
+      shortName,
+      startUrl,
+      themeColor,
+      sourceAssetId,
+      projectId,
+    ],
+  );
+
+  const fileDataUrl = useCallback(
+    async (file: BrandGeneratedFile) => {
+      const base64 = await getProjectClient().getAssetBlob(projectId, file.assetId as AssetId);
+      return `data:${brandAssetMime(file.name)};base64,${base64}`;
+    },
+    [projectId],
+  );
+
+  const saveOne = useCallback(
+    async (file: BrandGeneratedFile) => {
+      try {
+        const dataUrl = await fileDataUrl(file);
+        const saved = await saveProjectExport(
+          projectId,
+          "brand",
+          file.name,
+          dataUrl,
+          "Asset saved",
+        );
+        if (!saved) downloadBlob(new Blob([dataUrlToBytes(dataUrl) as BlobPart]), file.name);
       } catch (cause) {
         setError(cause instanceof Error ? cause.message : "Could not save the asset.");
       }
     },
-    [projectId, result],
+    [fileDataUrl, projectId],
   );
 
-  const copyConfig = useCallback(async () => {
-    if (!result?.configPath) return;
+  const saveAll = useCallback(async () => {
     try {
-      await getAssetApp()?.CopyAssetText(result.jobId, result.configPath.split("/").at(-1) ?? "");
-      setCopied("config");
+      const entries = await Promise.all(
+        generatedRef.current.map(async (file) => ({
+          name: file.name,
+          data: dataUrlToBytes(await fileDataUrl(file)),
+        })),
+      );
+      const archive = zipStore(entries);
+      const saved = await saveProjectExport(
+        projectId,
+        "brand",
+        "brand-assets.zip",
+        bytesDataUrl("application/zip", archive),
+        "Brand assets saved",
+      );
+      if (!saved)
+        downloadBlob(
+          new Blob([archive as BlobPart], { type: "application/zip" }),
+          "brand-assets.zip",
+        );
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "Could not copy the manifest.");
+      setError(cause instanceof Error ? cause.message : "Could not save the brand set.");
     }
-  }, [result]);
+  }, [fileDataUrl, projectId]);
 
-  const copyPrompt = useCallback(async () => {
-    if (!result?.agentPrompt) return;
+  const removeFile = useCallback(
+    (file: BrandGeneratedFile) => {
+      setGenerated((current) => current.filter((item) => item.assetId !== file.assetId));
+      void removeLibraryAsset(projectId, file.assetId);
+    },
+    [projectId],
+  );
+
+  const copyText = useCallback(async (text: string, label: string) => {
+    if (!text) return;
     try {
-      await navigator.clipboard.writeText(result.agentPrompt);
-      setCopied("prompt");
+      await navigator.clipboard.writeText(text);
+      setCopied(label);
     } catch {
       setError("Clipboard access was blocked.");
     }
-  }, [result]);
+  }, []);
 
   const saveOgDraft = useCallback(
     (draft: OgEditorDraft) => {
@@ -547,7 +686,8 @@ export function BrandAssetsRoute() {
     setSourcePreview("");
     setOgDesign(null);
     setOgAssetId("");
-    setResult(null);
+    // Reset clears the board; the files themselves stay in the project library.
+    setGenerated([]);
     setPreviews({});
     setError("");
     updateBrandDocument({
@@ -555,6 +695,7 @@ export function BrandAssetsRoute() {
       ogDraft: null,
       ogAssetId: "",
       sourceAssetId: "",
+      generated: [],
       initialized: true,
     });
   }, [updateBrandDocument]);
@@ -567,30 +708,44 @@ export function BrandAssetsRoute() {
         meta={native ? "native generator ready" : "browser preview"}
         actions={
           <>
-            {result ? (
+            {generated.length > 0 ? (
               <ToolHeaderButton onClick={() => void saveAll()}>
                 <FileArchive size={13} aria-hidden="true" />
                 Save all
               </ToolHeaderButton>
             ) : null}
-            <ToolHeaderButton onClick={resetDefaults} title="Reset all fields to defaults">
+            <ToolHeaderButton
+              onClick={resetDefaults}
+              title="Reset all fields and clear the generated files from this board (they stay in the project library)"
+            >
               <RotateCcw size={13} aria-hidden="true" />
               Reset
             </ToolHeaderButton>
             <ToolHeaderButton
               variant="primary"
               data-tour="generate"
-              disabled={!native || busy || !icon || (ogEnabled && !ogTitle)}
-              onClick={() => void generate()}
+              title={
+                generated.length > 0
+                  ? "Regenerate icons and every enabled section"
+                  : "Generate icons and every enabled section"
+              }
+              disabled={!native || busy !== null || !icon || (ogEnabled && !ogTitle)}
+              onClick={() => void generate("all")}
             >
-              {busy ? <LoaderCircle className="brand-spin" size={13} /> : <Download size={13} />}
-              Generate
+              {busy === "all" ? (
+                <LoaderCircle className="brand-spin" size={13} />
+              ) : (
+                <Download size={13} />
+              )}
+              {generated.length > 0 ? "Regenerate all" : "Generate"}
             </ToolHeaderButton>
           </>
         }
       />
 
-      <div className={result ? "brand-layout" : "brand-layout brand-layout-form-only"}>
+      <div
+        className={generated.length > 0 ? "brand-layout" : "brand-layout brand-layout-form-only"}
+      >
         <div className="brand-column">
           <div className="brand-card">
             <h2>Source mark</h2>
@@ -819,7 +974,7 @@ export function BrandAssetsRoute() {
           ) : null}
         </div>
 
-        {result ? (
+        {generated.length > 0 ? (
           <div className="brand-column">
             <div className="brand-card brand-results">
               <div className="brand-results-head">
@@ -830,64 +985,111 @@ export function BrandAssetsRoute() {
                 </button>
               </div>
               <div className="brand-score">
-                <strong>{result.artifacts.length}</strong>
-                <span>files generated</span>
+                <strong>{generated.length}</strong>
+                <span>files kept in this project · regenerate a section to replace only it</span>
               </div>
-              <div className="brand-artifact-list">
-                {result.artifacts.map((artifact) => (
-                  <article className="brand-artifact" key={artifact.name}>
-                    {previews[artifact.name]?.startsWith("data:") ? (
+              {BRAND_ASSET_GROUPS.map((group) => {
+                const files = generated.filter((file) => file.group === group);
+                const enabled =
+                  group === "icons" ||
+                  (group === "og" && ogEnabled) ||
+                  (group === "manifest" && manifestEnabled);
+                if (files.length === 0 && !enabled) return null;
+                const blocked =
+                  !native || busy !== null || !icon || !enabled || (group === "og" && !ogTitle);
+                return (
+                  <section className="brand-group" key={group}>
+                    <div className="brand-group-head">
+                      <h3>{BRAND_GROUP_LABELS[group]}</h3>
                       <button
                         type="button"
-                        className="brand-artifact-preview"
-                        aria-label={`Enlarge ${artifact.name}`}
-                        onClick={() =>
-                          setExpanded({ title: artifact.name, src: previews[artifact.name] })
+                        disabled={blocked}
+                        title={
+                          enabled
+                            ? `Regenerate only the ${BRAND_GROUP_LABELS[group].toLowerCase()} files`
+                            : `Enable ${BRAND_GROUP_LABELS[group]} to regenerate it`
                         }
+                        onClick={() => void generate(group)}
                       >
-                        <img src={previews[artifact.name]} alt="" />
+                        {busy === group ? (
+                          <LoaderCircle className="brand-spin" size={13} />
+                        ) : (
+                          <RefreshCw size={13} />
+                        )}
+                        {files.length > 0 ? "Regenerate" : "Generate"}
                       </button>
+                    </div>
+                    {files.length === 0 ? (
+                      <p className="brand-group-empty">Not generated yet.</p>
                     ) : (
-                      <div className="brand-artifact-preview">
-                        <span>{artifact.name.split(".").at(-1)?.toUpperCase()}</span>
+                      <div className="brand-artifact-list">
+                        {files.map((file) => {
+                          const preview = previews[file.assetId];
+                          return (
+                            <article className="brand-artifact" key={file.assetId}>
+                              {preview?.startsWith("data:") ? (
+                                <button
+                                  type="button"
+                                  className="brand-artifact-preview"
+                                  aria-label={`Enlarge ${file.name}`}
+                                  onClick={() => setExpanded({ title: file.name, src: preview })}
+                                >
+                                  <img src={preview} alt="" />
+                                </button>
+                              ) : (
+                                <div className="brand-artifact-preview">
+                                  <span>{file.name.split(".").at(-1)?.toUpperCase()}</span>
+                                </div>
+                              )}
+                              <div className="brand-artifact-meta">
+                                <strong>{file.name}</strong>
+                                <span>{Math.max(1, Math.round(file.bytes / 1024))} KB</span>
+                              </div>
+                              <button
+                                className="brand-artifact-save"
+                                type="button"
+                                title="Save a copy into the project folder"
+                                onClick={() => void saveOne(file)}
+                              >
+                                <Download size={13} />
+                                Save
+                              </button>
+                              <button
+                                className="brand-artifact-remove"
+                                type="button"
+                                title="Remove from this board and the project library"
+                                aria-label={`Remove ${file.name}`}
+                                onClick={() => removeFile(file)}
+                              >
+                                <X size={13} />
+                              </button>
+                            </article>
+                          );
+                        })}
                       </div>
                     )}
-                    <div className="brand-artifact-meta">
-                      <strong>{artifact.name}</strong>
-                      <span>{Math.round(artifact.bytes / 1024)} KB</span>
-                    </div>
-                    <button
-                      className="brand-artifact-save"
-                      type="button"
-                      onClick={() => void saveOne(artifact.name)}
-                    >
-                      <Download size={13} />
-                      Save
-                    </button>
-                  </article>
-                ))}
-              </div>
-              {result.configPath ? (
-                <pre className="brand-config">
-                  {previews[result.configPath.split("/").at(-1) ?? ""] ?? ""}
-                </pre>
+                  </section>
+                );
+              })}
+              {manifestFile && previews[manifestFile.assetId] ? (
+                <pre className="brand-config">{previews[manifestFile.assetId]}</pre>
               ) : null}
-              {result.agentPrompt ? (
+              {agentPrompt ? (
                 <div className="brand-agent">
                   <div>
                     <h3>Agent handoff</h3>
-                    <button type="button" onClick={() => void copyPrompt()}>
+                    <button type="button" onClick={() => void copyText(agentPrompt, "prompt")}>
                       {copied === "prompt" ? "Copied" : "Copy prompt"}
                     </button>
                   </div>
-                  <p>{result.agentPrompt}</p>
+                  <p>{agentPrompt}</p>
                 </div>
               ) : null}
-              {result.configPath ? (
+              {manifestFile && previews[manifestFile.assetId] ? (
                 <button
                   className="brand-copy-config"
                   type="button"
-                  onClick={() => void copyConfig()}
+                  onClick={() => void copyText(previews[manifestFile.assetId], "config")}
                 >
                   {copied === "config" ? "Manifest copied" : "Copy web manifest"}
                 </button>
@@ -928,24 +1130,4 @@ export function BrandAssetsRoute() {
       />
     </section>
   );
-
-  async function saveAll() {
-    if (!result) return;
-    try {
-      const exporter = getExportApp();
-      if (exporter?.SaveAssetSetToProject) {
-        const path = await exporter.SaveAssetSetToProject(
-          result.jobId,
-          projectId,
-          "brand",
-          "brand-assets.zip",
-        );
-        notifySaved(path, "Brand assets saved");
-        return;
-      }
-      await getAssetApp()?.SaveAssetSet(result.jobId, "brand-assets.zip");
-    } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "Could not save the brand set.");
-    }
-  }
 }

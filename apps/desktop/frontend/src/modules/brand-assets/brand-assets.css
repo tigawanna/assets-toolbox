@@ -247,6 +247,7 @@
 
 .brand-source button,
 .brand-results-head button,
+.brand-group-head button,
 .brand-artifact button,
 .brand-agent button,
 .brand-copy-config,
@@ -267,7 +268,8 @@
 }
 
 .brand-source button:hover:not(:disabled),
-.brand-results-head button:hover,
+.brand-results-head button:hover:not(:disabled),
+.brand-group-head button:hover:not(:disabled),
 .brand-artifact button:hover,
 .brand-agent button:hover,
 .brand-copy-config:hover {
@@ -277,6 +279,7 @@
 }
 
 .brand-source button:disabled,
+.brand-group-head button:disabled,
 .brand-generate:disabled {
   cursor: not-allowed;
   opacity: 0.5;
@@ -598,7 +601,53 @@ button.brand-artifact-preview {
   font-size: calc(9px * var(--text-scale, 1));
 }
 
+.brand-group {
+  margin-top: 12px;
+}
+
+.brand-group-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 6px;
+}
+
+.brand-group-head h3 {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: calc(10px * var(--text-scale, 1));
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.brand-group-head button {
+  min-height: 26px;
+  padding: 4px 8px;
+  font-size: calc(10px * var(--text-scale, 1));
+}
+
+.brand-group-empty {
+  margin: 0;
+  padding: 8px 10px;
+  border: 1px dashed var(--line);
+  border-radius: 8px;
+  color: var(--text-subtle);
+  font-size: calc(10px * var(--text-scale, 1));
+}
+
+.brand-artifact-meta {
+  flex: 1;
+}
+
+.brand-artifact-remove {
+  min-height: 26px;
+  padding: 4px 6px;
+}
+
 .brand-artifact-save {
+  margin-left: auto;
   min-height: 26px;
   padding: 4px 8px;
   font-size: calc(10px * var(--text-scale, 1));
@@ -637,6 +686,8 @@ button.brand-artifact-preview {
 
 .brand-agent p {
   margin: 8px 0 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
   color: var(--text-muted);
   font-size: calc(10px * var(--text-scale, 1));
   line-height: 1.6;

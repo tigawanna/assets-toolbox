@@ -33,12 +33,10 @@ dev_mode:
     # packages and starts the Social Inspect API before invoking `wails3 dev`.
     - cmd: wails3 build DEV=true
       type: blocking
-    - cmd: pnpm --filter @assets-toolbox/desktop dev
+    # Wails adds a readiness gate on FRONTEND_DEVSERVER_URL for this exact
+    # command, so the app starts only once Vite is up on WAILS_VITE_PORT.
+    - cmd: wails3 task common:dev:frontend
       type: background
-      readiness:
-        http: "http://localhost:6174/"
-        timeout: "60s"
-        interval: "200ms"
     - cmd: wails3 task run
       type: primary
       exit_policy: shutdown

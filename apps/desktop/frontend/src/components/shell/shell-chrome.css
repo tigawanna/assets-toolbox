@@ -1,0 +1,374 @@
+/* Desktop chrome: menu bar, tab strip and status bar. */
+
+.titlebar {
+  display: flex;
+  height: 32px;
+  align-items: center;
+  gap: 4px;
+  padding: 0 6px 0 10px;
+  border-bottom: 1px solid var(--line);
+  background: var(--sidebar);
+  color: var(--text-muted);
+  font-size: calc(12px * var(--text-scale, 1));
+}
+
+.titlebar-icon {
+  display: block;
+  width: 16px;
+  height: 16px;
+  flex: 0 0 16px;
+  margin-right: 6px;
+  background: url("/app-icon.svg") center / contain no-repeat;
+}
+
+.menubar {
+  display: flex;
+  align-items: center;
+  gap: 1px;
+}
+
+.menu-trigger {
+  position: relative;
+  display: inline-flex;
+  height: 24px;
+  align-items: center;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: default;
+  outline: none;
+}
+
+.menu-trigger:hover,
+.menu-trigger[data-highlighted],
+.menu-trigger[data-state="open"] {
+  background: var(--sidebar-hover);
+  color: var(--text);
+}
+
+.menu-trigger:focus-visible {
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+
+.menu-trigger-badge {
+  position: absolute;
+  top: 4px;
+  right: 3px;
+  width: 5px;
+  height: 5px;
+  border-radius: 999px;
+  background: var(--accent);
+}
+
+.titlebar-actions {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  margin-left: auto;
+}
+
+.titlebar-button {
+  display: grid;
+  width: 26px;
+  height: 24px;
+  place-items: center;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--text-muted);
+  cursor: default;
+}
+
+.titlebar-button:hover {
+  background: var(--sidebar-hover);
+  color: var(--text);
+}
+
+.titlebar-button:focus-visible {
+  outline: 1px solid var(--accent);
+}
+
+/* Menus (menu bar and tab context menu share these). */
+
+.menu-content {
+  z-index: 120;
+  min-width: 220px;
+  padding: 4px;
+  border: 1px solid var(--line-strong);
+  border-radius: 7px;
+  background: var(--surface);
+  box-shadow: 0 12px 32px rgb(0 0 0 / 28%);
+  color: var(--text);
+  font-size: calc(12px * var(--text-scale, 1));
+  animation: menu-in 110ms var(--ease);
+}
+
+.menu-item {
+  display: flex;
+  min-height: 26px;
+  align-items: center;
+  gap: 24px;
+  padding: 0 8px 0 10px;
+  border-radius: 4px;
+  cursor: default;
+  outline: none;
+  user-select: none;
+}
+
+.menu-item[data-highlighted],
+.menu-item[data-state="open"] {
+  background: color-mix(in srgb, var(--accent) 16%, var(--surface));
+}
+
+.menu-item[data-disabled] {
+  color: var(--text-subtle);
+  opacity: 0.6;
+}
+
+.menu-item-label {
+  flex: 1;
+  white-space: nowrap;
+}
+
+.menu-item-shortcut {
+  color: var(--text-subtle);
+  font-family: var(--font-mono);
+  font-size: calc(11px * var(--text-scale, 1));
+  white-space: nowrap;
+}
+
+.menu-separator {
+  height: 1px;
+  margin: 4px 6px;
+  background: var(--line);
+}
+
+.menu-label {
+  padding: 4px 10px;
+  color: var(--text-subtle);
+  font-family: var(--font-mono);
+  font-size: calc(10px * var(--text-scale, 1));
+}
+
+@keyframes menu-in {
+  from {
+    opacity: 0;
+    transform: translateY(-2px);
+  }
+}
+
+/* Tab strip */
+
+.tabstrip {
+  display: flex;
+  height: 35px;
+  flex: 0 0 35px;
+  overflow-x: auto;
+  overflow-y: hidden;
+  border-bottom: 1px solid var(--line);
+  background: var(--sidebar);
+  scrollbar-width: none;
+}
+
+.tabstrip::-webkit-scrollbar {
+  display: none;
+}
+
+.tab {
+  position: relative;
+  display: flex;
+  min-width: 0;
+  max-width: 240px;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 7px;
+  padding: 0 6px 0 12px;
+  border-right: 1px solid var(--line);
+  color: var(--text-subtle);
+  font-size: calc(12px * var(--text-scale, 1));
+  cursor: default;
+  user-select: none;
+  outline: none;
+}
+
+.tab:hover {
+  background: var(--sidebar-hover);
+  color: var(--text-muted);
+}
+
+.tab.active {
+  background: var(--canvas);
+  color: var(--text);
+}
+
+/* Active tab merges into the page below it, with an accent line on top. */
+.tab.active::before {
+  position: absolute;
+  top: 0;
+  right: 0;
+  left: 0;
+  height: 2px;
+  background: var(--accent);
+  content: "";
+}
+
+.tab.active::after {
+  position: absolute;
+  right: 0;
+  bottom: -1px;
+  left: 0;
+  height: 1px;
+  background: var(--canvas);
+  content: "";
+}
+
+.tab:focus-visible {
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+
+.tab.dragging {
+  opacity: 0.45;
+}
+
+.tab-icon {
+  display: grid;
+  flex: 0 0 auto;
+  place-items: center;
+  color: var(--text-subtle);
+}
+
+.tab.active .tab-icon {
+  color: var(--accent);
+}
+
+.tab-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tab-project {
+  overflow: hidden;
+  max-width: 110px;
+  color: var(--text-subtle);
+  font-size: calc(11px * var(--text-scale, 1));
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tab-action {
+  display: grid;
+  width: 20px;
+  height: 20px;
+  flex: 0 0 20px;
+  place-items: center;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: inherit;
+  cursor: default;
+}
+
+.tab-action:hover {
+  background: var(--surface-muted);
+  color: var(--text);
+}
+
+/* Close buttons appear on hover and on the active tab, as in editors. */
+.tab-close {
+  visibility: hidden;
+}
+
+.tab:hover .tab-close,
+.tab.active .tab-close {
+  visibility: visible;
+}
+
+.tab-pin {
+  color: var(--text-subtle);
+}
+
+.tabstrip-fill {
+  min-width: 24px;
+  flex: 1;
+}
+
+/* Status bar */
+
+.statusbar {
+  display: flex;
+  height: 22px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 0 6px;
+  border-top: 1px solid var(--line);
+  background: var(--sidebar);
+  color: var(--text-muted);
+  font-size: calc(11px * var(--text-scale, 1));
+}
+
+.statusbar-group {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 2px;
+}
+
+.statusbar-item {
+  display: inline-flex;
+  min-width: 0;
+  height: 20px;
+  align-items: center;
+  gap: 5px;
+  padding: 0 6px;
+  border: 0;
+  border-radius: 3px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  white-space: nowrap;
+}
+
+button.statusbar-item {
+  cursor: default;
+}
+
+button.statusbar-item:hover {
+  background: var(--sidebar-hover);
+  color: var(--text);
+}
+
+button.statusbar-item:focus-visible {
+  outline: 1px solid var(--accent);
+}
+
+.statusbar-item.muted {
+  color: var(--text-subtle);
+}
+
+.statusbar-item > span:not(.statusbar-dot) {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.statusbar-dot {
+  width: 6px;
+  height: 6px;
+  flex: 0 0 6px;
+  border-radius: 999px;
+  background: var(--text-subtle);
+}
+
+.statusbar-dot.ok {
+  background: #4caf6a;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .menu-content {
+    animation: none;
+  }
+}

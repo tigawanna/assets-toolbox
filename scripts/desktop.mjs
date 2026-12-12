@@ -144,9 +144,10 @@ for (const watcher of uiWatchers) {
   });
 }
 
-// The frontend dev server is fixed at 6174; wails3 uses that port for its
-// FRONTEND_DEVSERVER_URL and for the dev observer.
-const cliArgs = command === "dev" ? [command, "-port", "6174", ...args] : [command, ...args];
+// The frontend dev server defaults to 6174; set WAILS_VITE_PORT to use another
+// port. wails3 uses it for FRONTEND_DEVSERVER_URL and passes it on to Vite.
+const devPort = process.env.WAILS_VITE_PORT || "6174";
+const cliArgs = command === "dev" ? [command, "-port", devPort, ...args] : [command, ...args];
 const child = spawn("wails3", cliArgs, {
   cwd: desktopDirectory,
   env,

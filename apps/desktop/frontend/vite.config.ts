@@ -8,6 +8,10 @@ const socialApiTarget =
   process.env.SOCIAL_INSPECT_API_URL ??
   `http://${process.env.SOCIAL_INSPECT_API_ADDR ?? "127.0.0.1:4332"}`;
 
+// `wails3 dev` exports WAILS_VITE_PORT (from -port or the environment) and
+// points the webview at it; 6174 is used when Vite runs on its own.
+const devPort = Number(process.env.WAILS_VITE_PORT) || 6174;
+
 export default defineConfig({
   plugins: [react(), tailwindcss(), wails("./bindings")],
   resolve: {
@@ -41,7 +45,7 @@ export default defineConfig({
   },
   server: {
     host: "127.0.0.1",
-    port: 6174,
+    port: devPort,
     strictPort: true,
     allowedHosts: ["wails.localhost"],
     proxy: {

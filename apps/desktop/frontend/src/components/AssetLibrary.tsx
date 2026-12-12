@@ -195,6 +195,15 @@ export function AssetLibrary() {
     );
   };
 
+  /** Select every asset in a group, or clear the group when it is all selected already. */
+  const toggleGroup = (ids: AssetId[]) => {
+    setSelected((current) => {
+      const allSelected = ids.every((id) => current.includes(id));
+      if (allSelected) return current.filter((id) => !ids.includes(id));
+      return [...current, ...ids.filter((id) => !current.includes(id))];
+    });
+  };
+
   const closeActions = () => {
     setActionsOpen(false);
     setConfirmDelete(false);
@@ -269,20 +278,33 @@ export function AssetLibrary() {
               <ChevronDown size={12} aria-hidden="true" />
             </ToolHeaderButton>
             {actionsOpen ? (
-              <div className="project-assets-actions-menu" role="menu">
+              <div
+                className={`project-assets-actions-menu${confirmDelete ? " project-assets-actions-menu-confirm" : ""}`}
+                role={confirmDelete ? "alertdialog" : "menu"}
+                aria-labelledby={confirmDelete ? "project-assets-confirm-title" : undefined}
+              >
                 {confirmDelete ? (
                   <>
-                    <p className="project-assets-actions-confirm">
+                    <p id="project-assets-confirm-title" className="project-assets-actions-confirm">
+                      <Trash2 size={14} aria-hidden="true" />
                       Delete {selected.length} {selected.length === 1 ? "asset" : "assets"}?
                     </p>
+                    <p className="project-assets-actions-confirm-note">
+                      The {selected.length === 1 ? "file is" : "files are"} removed from this
+                      project&apos;s library folder. This can&apos;t be undone.
+                    </p>
                     <div className="project-assets-actions-row">
-                      <button type="button" role="menuitem" onClick={() => setConfirmDelete(false)}>
+                      <button
+                        type="button"
+                        className="project-assets-confirm-cancel"
+                        autoFocus
+                        onClick={() => setConfirmDelete(false)}
+                      >
                         Cancel
                       </button>
                       <button
                         type="button"
-                        role="menuitem"
-                        className="project-assets-actions-danger"
+                        className="project-assets-confirm-delete"
                         onClick={() => void runDelete()}
                       >
                         <Trash2 size={12} aria-hidden="true" />
@@ -364,119 +386,142 @@ export function AssetLibrary() {
           No assets yet. Add an image to share it across tools.
         </p>
       ) : (
-        groups.map(([tool, groupAssets]) => (
-          <section className="project-assets-group" key={tool}>
-            <div className="project-assets-group-head">
-              <h3>{TOOL_LABELS[tool] ?? tool}</h3>
-              <span>{groupAssets.length}</span>
-            </div>
-            <div className="project-assets-grid">
-              {groupAssets.map((asset) => {
-                const previewable = groupAssets.filter((item) => thumbs[item.id]);
-                const position = previewable.findIndex((item) => item.id === asset.id);
-                const sourceId = asset.origin?.derivedFrom ?? sources[asset.id];
-                const source = sourceId ? assetById.get(sourceId as AssetId) : undefined;
-                return (
-                  <article
-                    className={`project-assets-card${selected.includes(asset.id) ? " project-assets-card-selected" : ""}`}
-                    key={asset.id}
-                  >
-                    <div className="project-assets-preview-wrap">
-                      <button
-                        type="button"
-                        className="project-assets-preview"
-                        aria-label={`Preview ${asset.name}`}
-                        disabled={position < 0}
-                        onClick={() => {
-                          setGalleryTool(tool);
-                          setGalleryIndex(Math.max(0, position));
-                        }}
-                      >
-                        {thumbs[asset.id] ? (
-                          <img src={thumbs[asset.id]} alt="" />
-                        ) : (
-                          <span>{asset.mime.split("/").at(-1)?.slice(0, 4)}</span>
-                        )}
-                      </button>
-                      <div className="project-assets-card-controls">
+        groups.map(([tool, groupAssets]) => {
+          const groupIds = groupAssets.map((asset) => asset.id);
+          const selectedInGroup = groupIds.filter((id) => selected.includes(id)).length;
+          const allSelected = selectedInGroup === groupIds.length;
+          const label = TOOL_LABELS[tool] ?? tool;
+          return (
+            <section className="project-assets-group" key={tool}>
+              <div className="project-assets-group-head">
+                <label
+                  className="project-assets-group-select"
+                  title={allSelected ? `Deselect all ${label}` : `Select all ${label}`}
+                >
+                  <Checkbox
+                    aria-label={allSelected ? `Deselect all ${label}` : `Select all ${label}`}
+                    checked={allSelected}
+                    ref={(input: HTMLInputElement | null) => {
+                      if (input) input.indeterminate = selectedInGroup > 0 && !allSelected;
+                    }}
+                    onChange={() => toggleGroup(groupIds)}
+                  />
+                  <h3>{label}</h3>
+                </label>
+                <span className="project-assets-group-count">
+                  {selectedInGroup > 0
+                    ? `${selectedInGroup} of ${groupIds.length}`
+                    : groupIds.length}
+                </span>
+              </div>
+              <div className="project-assets-grid">
+                {groupAssets.map((asset) => {
+                  const previewable = groupAssets.filter((item) => thumbs[item.id]);
+                  const position = previewable.findIndex((item) => item.id === asset.id);
+                  const sourceId = asset.origin?.derivedFrom ?? sources[asset.id];
+                  const source = sourceId ? assetById.get(sourceId as AssetId) : undefined;
+                  return (
+                    <article
+                      className={`project-assets-card${selected.includes(asset.id) ? " project-assets-card-selected" : ""}`}
+                      key={asset.id}
+                    >
+                      <div className="project-assets-preview-wrap">
                         <button
                           type="button"
-                          aria-label={`Controls for ${asset.name}`}
-                          aria-expanded={cardMenuId === asset.id}
-                          onClick={() =>
-                            setCardMenuId((current) => (current === asset.id ? null : asset.id))
-                          }
+                          className="project-assets-preview"
+                          aria-label={`Preview ${asset.name}`}
+                          disabled={position < 0}
+                          onClick={() => {
+                            setGalleryTool(tool);
+                            setGalleryIndex(Math.max(0, position));
+                          }}
                         >
-                          <Ellipsis size={14} aria-hidden="true" />
+                          {thumbs[asset.id] ? (
+                            <img src={thumbs[asset.id]} alt="" />
+                          ) : (
+                            <span>{asset.mime.split("/").at(-1)?.slice(0, 4)}</span>
+                          )}
                         </button>
-                        {cardMenuId === asset.id ? (
-                          <div className="project-assets-card-menu" role="menu">
-                            <button
-                              type="button"
-                              role="menuitem"
-                              onClick={() => {
-                                toggle(asset.id);
-                                setCardMenuId(null);
-                              }}
-                            >
-                              {selected.includes(asset.id) ? "Deselect" : "Select"}
-                            </button>
-                            <button
-                              type="button"
-                              role="menuitem"
-                              onClick={() => {
-                                void copyAssets([asset.id]);
-                                setCardMenuId(null);
-                              }}
-                            >
-                              <Copy size={12} aria-hidden="true" />
-                              Copy
-                            </button>
-                            <button
-                              type="button"
-                              role="menuitem"
-                              className="project-assets-actions-danger"
-                              onClick={() => {
-                                void remove(asset.id).catch((cause: unknown) =>
-                                  setError(String(cause)),
-                                );
-                                setCardMenuId(null);
-                              }}
-                            >
-                              <Trash2 size={12} aria-hidden="true" />
-                              Delete
-                            </button>
-                          </div>
-                        ) : null}
-                      </div>
-                    </div>
-                    <div className="project-assets-card-meta">
-                      <Checkbox
-                        aria-label={`Select ${asset.name}`}
-                        checked={selected.includes(asset.id)}
-                        onChange={() => toggle(asset.id)}
-                      />
-                      <div className="project-assets-card-info">
-                        <strong title={asset.name}>{asset.name}</strong>
-                        <span>{Math.round(asset.bytes / 1024)} KB</span>
-                        {sourceId ? (
-                          <span
-                            className={
-                              source ? "project-assets-source" : "project-assets-source-missing"
+                        <div className="project-assets-card-controls">
+                          <button
+                            type="button"
+                            aria-label={`Controls for ${asset.name}`}
+                            aria-expanded={cardMenuId === asset.id}
+                            onClick={() =>
+                              setCardMenuId((current) => (current === asset.id ? null : asset.id))
                             }
-                            title={source ? source.name : "Starting asset was deleted"}
                           >
-                            {source ? `from ${source.name}` : "Source deleted"}
-                          </span>
-                        ) : null}
+                            <Ellipsis size={14} aria-hidden="true" />
+                          </button>
+                          {cardMenuId === asset.id ? (
+                            <div className="project-assets-card-menu" role="menu">
+                              <button
+                                type="button"
+                                role="menuitem"
+                                onClick={() => {
+                                  toggle(asset.id);
+                                  setCardMenuId(null);
+                                }}
+                              >
+                                {selected.includes(asset.id) ? "Deselect" : "Select"}
+                              </button>
+                              <button
+                                type="button"
+                                role="menuitem"
+                                onClick={() => {
+                                  void copyAssets([asset.id]);
+                                  setCardMenuId(null);
+                                }}
+                              >
+                                <Copy size={12} aria-hidden="true" />
+                                Copy
+                              </button>
+                              <button
+                                type="button"
+                                role="menuitem"
+                                className="project-assets-actions-danger"
+                                onClick={() => {
+                                  void remove(asset.id).catch((cause: unknown) =>
+                                    setError(String(cause)),
+                                  );
+                                  setCardMenuId(null);
+                                }}
+                              >
+                                <Trash2 size={12} aria-hidden="true" />
+                                Delete
+                              </button>
+                            </div>
+                          ) : null}
+                        </div>
                       </div>
-                    </div>
-                  </article>
-                );
-              })}
-            </div>
-          </section>
-        ))
+                      <div className="project-assets-card-meta">
+                        <Checkbox
+                          aria-label={`Select ${asset.name}`}
+                          checked={selected.includes(asset.id)}
+                          onChange={() => toggle(asset.id)}
+                        />
+                        <div className="project-assets-card-info">
+                          <strong title={asset.name}>{asset.name}</strong>
+                          <span>{Math.round(asset.bytes / 1024)} KB</span>
+                          {sourceId ? (
+                            <span
+                              className={
+                                source ? "project-assets-source" : "project-assets-source-missing"
+                              }
+                              title={source ? source.name : "Starting asset was deleted"}
+                            >
+                              {source ? `from ${source.name}` : "Source deleted"}
+                            </span>
+                          ) : null}
+                        </div>
+                      </div>
+                    </article>
+                  );
+                })}
+              </div>
+            </section>
+          );
+        })
       )}
 
       {galleryTool ? (

@@ -7,11 +7,22 @@ import { Select } from "./ui/select";
 import { getActiveProjectId, getProjectClient, setActiveProjectId } from "../lib/projects/client";
 import type { ProjectId, ProjectSummary } from "../lib/projects/types";
 
-export function ProjectSwitcher({ collapsed = false }: { collapsed?: boolean }) {
+export function ProjectSwitcher({
+  collapsed = false,
+  activeProjectId = null,
+}: {
+  collapsed?: boolean;
+  /** The shell's current project; the switcher follows it when tabs change project. */
+  activeProjectId?: string | null;
+}) {
   const navigate = useNavigate();
   const location = useLocation();
   const [projects, setProjects] = useState<ProjectSummary[]>([]);
   const [active, setActive] = useState<ProjectId | null>(getActiveProjectId());
+
+  useEffect(() => {
+    if (activeProjectId && activeProjectId !== active) setActive(activeProjectId as ProjectId);
+  }, [activeProjectId, active]);
 
   useEffect(() => {
     let current = true;

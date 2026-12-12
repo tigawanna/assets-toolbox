@@ -1,9 +1,9 @@
-import type { ComponentPropsWithoutRef } from "react";
+import type { ComponentProps } from "react";
 import { Check } from "lucide-react";
 
 import "./ui-controls.css";
 
-export function Checkbox({ className, ...props }: ComponentPropsWithoutRef<"input">) {
+export function Checkbox({ className, ...props }: ComponentProps<"input">) {
   return (
     <span className={`ui-checkbox${className ? ` ${className}` : ""}`} data-slot="checkbox">
       <input className="ui-checkbox-input" type="checkbox" data-slot="checkbox-input" {...props} />

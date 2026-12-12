@@ -17,6 +17,31 @@ export type ChangelogRelease = {
 
 export const CHANGELOG: ChangelogRelease[] = [
   {
+    version: "0.2.6",
+    date: "2026-12-12",
+    headline: "Tabs, menus and Brand Assets that stay put",
+    groups: [
+      {
+        title: "Added",
+        items: [
+          "Editor-style tabs: keep several tools and projects open and switch between them. Tabs come back on relaunch; right-click to pin or close others.",
+          "A menu bar (File, Edit, View, Go, Help) and a status bar with the current project, its folder and the agent prompt.",
+          "New shortcuts: Ctrl+W, Ctrl+Shift+T, Ctrl+Tab, Alt+1–7 for tools, Alt+←/→, Ctrl+Shift+O and Ctrl+,. Press ? to see them all.",
+          "Edit menu Undo, Cut, Copy and Paste work inside Icon Compose, Screenshot Studio and the social-card editor.",
+          "Regenerate one Brand Assets section (Icons, Social card or Web manifest) at a time, and remove single files from the board.",
+          "Select a whole group of project assets at once with the checkbox on its heading.",
+        ],
+      },
+      {
+        title: "Changed",
+        items: [
+          "Brand Assets keeps what you generate: files are saved to the project right away and stay on the board, with the agent prompt, when you come back.",
+          "The agent hand-off prompt points at the real file paths in your project and lists the <head> tags to add, including og:image.",
+        ],
+      },
+    ],
+  },
+  {
     version: "0.2.5",
     date: "2026-12-11",
     headline: "Saved assets you can find",

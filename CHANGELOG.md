@@ -10,6 +10,36 @@ shows the released entries below, so an update can explain itself without openin
 
 ## [Unreleased]
 
+## [0.2.6] - 2026-12-12
+
+### Added
+
+- **Tabs.** Every page you open gets an editor-style tab, so you can keep several tools and
+  projects open side by side and jump between them. Tabs come back when you relaunch the app.
+  Right-click a tab to close others, close to the right or pin it; pinned tabs stay at the front.
+- A menu bar (File, Edit, View, Go, Help) in the title bar, and a status bar showing the current
+  project, with one click to open its folder or copy the agent prompt.
+- New keyboard shortcuts: Ctrl+W closes a tab, Ctrl+Shift+T reopens the last one, Ctrl+Tab and
+  Ctrl+PgDn/PgUp move between tabs, Alt+1–7 open a tool, Alt+←/→ go back and forward,
+  Ctrl+Shift+O opens the project overview and Ctrl+, opens Settings. Press ? to see them all.
+- Edit → Undo, Cut, Copy, Paste and Select all work inside Icon Compose, Screenshot Studio and the
+  social-card editor as well as in text fields.
+- Regenerate one section of Brand Assets at a time (Icons, Social card or Web manifest) without
+  touching the others, and remove single files from the board.
+- Project assets: a checkbox on each group heading (Brand Assets, Expo Assets, …) selects every
+  asset in that group at once, ready for Actions → Delete or Copy.
+
+### Changed
+
+- Brand Assets keeps what you generate. The files are stored in the project library as soon as
+  they are made and stay on the board when you come back, along with the agent hand-off prompt,
+  until you remove them, regenerate them or press Reset (Reset clears the board; the files stay
+  in the project library).
+- The agent hand-off prompt now names where each file actually lives in the project
+  (`.assets-toolbox/assets/brand-assets/…`) and lists the `<head>` tags to add for the files
+  you have, including the social card's `og:image` tags.
+- Development: the desktop dev server port can be changed with `WAILS_VITE_PORT` (default 6174).
+
 ## [0.2.5] - 2026-12-11
 
 ### Changed

@@ -27,7 +27,16 @@ tasks:
   dev:
     summary: Runs Wails in development mode
     cmds:
-      - wails3 dev -config ./build/config.yml -port 6174
+      # Override the frontend port with WAILS_VITE_PORT=7000 wails3 task dev
+      - wails3 dev -config ./build/config.yml -port {{.WAILS_VITE_PORT | default 6174}}
+
+  # Started by build/config.yml during `wails3 dev`. Wails recognises this exact
+  # name and waits for FRONTEND_DEVSERVER_URL (whatever port it is) before
+  # launching the app, so no port is hard-coded in the dev config.
+  common:dev:frontend:
+    summary: Runs the Vite dev server on WAILS_VITE_PORT
+    cmds:
+      - pnpm --filter @assets-toolbox/desktop dev
 
   bindings:
     summary: Regenerates the TypeScript bindings
