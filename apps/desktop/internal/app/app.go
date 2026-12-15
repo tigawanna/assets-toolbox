@@ -49,33 +49,47 @@ type SystemInfo struct {
 // Wails v3 service; runtime access is injected via bindRuntime so tests can
 // construct it without starting a WebView.
 type App struct {
-	app               *application.App
-	ctx               context.Context
-	workspace         *workspace.Store
-	projects          *projects.Store
-	templates         *templates.Store
-	settings          *settings.Store
-	closeMu           sync.Mutex
-	activeModules     map[string]bool
-	closing           bool
-	quitApproved      bool
-	flushRequests     map[string]flushRequest
-	flushSequence     uint64
-	closeSequence     uint64
-	flushTimeout      time.Duration
-	quit              func(context.Context)
-	emit              func(context.Context, string, ...interface{})
-	eventCleanup      []func()
-	assetManager      *assetgen.Manager
-	directories       *directories.Store
-	assetInputsMu     sync.Mutex
-	assetInputs       map[string]string
-	mcpBridgeMu       sync.Mutex
-	mcpBridgeRequests map[string]chan mcpBridgeResult
-	mcpBridgeSeq      uint64
-	mcpLogMu          sync.Mutex
-	mcpLog            []mcpLogEntry
-	logger            *slog.Logger
+	// Wails runtime, injected by bindRuntime. Both stay nil in tests and in
+	// the headless MCP modes, which never start a window.
+	app *application.App
+	ctx context.Context // the Wails app context; used for emits outside a request
+
+	// On-disk stores, each also served over HTTP by main.
+	workspace *workspace.Store // SVG Compose workspace document (workspace.json)
+	projects  *projects.Store  // projects, their assets, documents and Studio databases
+	templates *templates.Store // global templates shared across projects
+	settings  *settings.Store  // app-wide settings (settings.json)
+
+	// Close handshake: before quitting, every frontend module with unsaved
+	// work is asked to flush and must acknowledge. closeMu guards these fields.
+	closeMu       sync.Mutex
+	activeModules map[string]bool         // modules that announced "<module>:active" and need a flush before quit
+	closing       bool                    // a close cycle is in progress; repeat close requests are vetoed
+	quitApproved  bool                    // set once flushing timed out, so the next close quits immediately
+	flushRequests map[string]flushRequest // pending flush per module for the current close cycle
+	flushSequence uint64                  // last flush request id; ids let late acks from old cycles be ignored
+	closeSequence uint64                  // bumped per close cycle (and on cancel) so a stale cycle cannot quit the app
+	flushTimeout  time.Duration           // how long to wait for flush acks before quitting anyway
+
+	// Runtime hooks, swapped for no-ops until bindRuntime so tests can record them.
+	quit         func(context.Context)                         // quits the app
+	emit         func(context.Context, string, ...interface{}) // emits an event to the frontend
+	eventCleanup []func()                                      // unsubscribes the listeners bindRuntime added; run on shutdown
+
+	// Asset generation.
+	assetManager  *assetgen.Manager  // runs the Node sidecar that renders Expo and brand asset sets
+	directories   *directories.Store // last folder used by the open/save dialogs, remembered across launches
+	assetInputsMu sync.Mutex         // guards assetInputs
+	assetInputs   map[string]string  // opaque handle -> file path of a chosen input image; the WebView only ever sees the handle
+
+	// MCP.
+	mcpBridgeMu       sync.Mutex                      // guards mcpBridgeRequests
+	mcpBridgeRequests map[string]chan mcpBridgeResult // in-flight "mcp:request" calls to the frontend, by request id, awaiting "mcp:response"
+	mcpBridgeSeq      uint64                          // last bridge request id (atomic)
+	mcpLogMu          sync.Mutex                      // guards mcpLog
+	mcpLog            []mcpLogEntry                   // recent MCP tool calls (capped at mcpLogLimit), persisted and shown in the MCP page
+
+	logger *slog.Logger // daily-file logger; nil in tests, which fall back to the std log package
 }
 
 // setLogger attaches the daily-file logger. It is injected after NewApp so

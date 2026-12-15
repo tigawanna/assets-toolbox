@@ -50,8 +50,15 @@ func Init(app *application.App, logger *slog.Logger) error {
 		PublicKey:      publicKey,
 		CheckInterval:  6 * time.Hour,
 		Window: &updater.BuiltinWindow{
-			HTML:    updaterWindowHTML,
-			Options: updater.WindowOptions{Title: "Assets Toolbox — Update"},
+			HTML: updaterWindowHTML,
+			// The page draws its own draggable title bar and close button, and
+			// lays out in two columns at this size (see updater-window.html).
+			Options: updater.WindowOptions{
+				Title:     "Assets Toolbox — Update",
+				Width:     720,
+				Height:    500,
+				Frameless: true,
+			},
 		},
 	})
 }

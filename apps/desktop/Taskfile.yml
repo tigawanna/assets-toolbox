@@ -42,8 +42,3 @@ tasks:
     summary: Regenerates the TypeScript bindings
     cmds:
       - wails3 generate bindings -ts -i -clean=true
-
-  sqlc:
-    summary: Regenerates the typed studio store queries (internal/projects/studiodb/studiogen) from migrations/ and queries/
-    cmds:
-      - sqlc generate

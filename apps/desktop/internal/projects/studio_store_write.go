@@ -4,10 +4,8 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
-	"errors"
 
 	"github.com/tigawanna/assets-toolbox/apps/desktop/internal/fsutil"
-	"github.com/tigawanna/assets-toolbox/apps/desktop/internal/projects/studiodb/studiogen"
 )
 
 type studioAppendRequest struct {
@@ -21,9 +19,9 @@ func randomStudioEventID() (string, error) {
 
 // syncStandaloneTables keeps the npx-compatible boards/nodes/assets tables in
 // step with the materialized state, so a standalone Studio can open this DB.
-func (s *studioStore) syncStandaloneTables(ctx context.Context, q *studiogen.Queries, state studioState) error {
-	for _, clear := range []func(context.Context) error{q.ClearBoards, q.ClearNodes, q.ClearAssets} {
-		if err := clear(ctx); err != nil {
+func (s *studioStore) syncStandaloneTables(ctx context.Context, tx *sql.Tx, state studioState) error {
+	for _, table := range []string{"boards", "nodes", "assets"} {
+		if _, err := tx.ExecContext(ctx, "DELETE FROM "+table); err != nil {
 			return err
 		}
 	}
@@ -40,10 +38,10 @@ func (s *studioStore) syncStandaloneTables(ctx context.Context, q *studiogen.Que
 		if id == "" {
 			id = "board"
 		}
-		if err := q.InsertBoard(ctx, studiogen.InsertBoardParams{
-			ID: id, Name: name, Store: store, PresetID: presetID, SliceCount: int64(sliceCount),
-			Background: background, Collections: sql.NullString{String: string(collections), Valid: true},
-		}); err != nil {
+		if _, err := tx.ExecContext(ctx,
+			`INSERT INTO boards (id, name, store, preset_id, slice_count, background, collections)
+			 VALUES (?, ?, ?, ?, ?, ?, ?)`,
+			id, name, store, presetID, int(sliceCount), background, string(collections)); err != nil {
 			return err
 		}
 	}
@@ -59,7 +57,7 @@ func (s *studioStore) syncStandaloneTables(ctx context.Context, q *studiogen.Que
 			if id == "" {
 				continue
 			}
-			if err := q.InsertNode(ctx, studiogen.InsertNodeParams{ID: id, Body: string(body)}); err != nil {
+			if _, err := tx.ExecContext(ctx, `INSERT INTO nodes (id, body) VALUES (?, ?)`, id, string(body)); err != nil {
 				return err
 			}
 		}
@@ -75,7 +73,8 @@ func (s *studioStore) syncStandaloneTables(ctx context.Context, q *studiogen.Que
 			if id == "" {
 				continue
 			}
-			if err := q.InsertAsset(ctx, studiogen.InsertAssetParams{ID: id, Name: name, Mime: mime, Data: data}); err != nil {
+			if _, err := tx.ExecContext(ctx,
+				`INSERT INTO assets (id, name, mime, data) VALUES (?, ?, ?, ?)`, id, name, mime, data); err != nil {
 				return err
 			}
 		}
@@ -83,7 +82,7 @@ func (s *studioStore) syncStandaloneTables(ctx context.Context, q *studiogen.Que
 	return nil
 }
 
-func (s *studioStore) writeStateTx(ctx context.Context, q *studiogen.Queries, state studioState) error {
+func (s *studioStore) writeStateTx(ctx context.Context, tx *sql.Tx, state studioState) error {
 	board, err := json.Marshal(state.Board)
 	if err != nil {
 		return err
@@ -96,48 +95,64 @@ func (s *studioStore) writeStateTx(ctx context.Context, q *studiogen.Queries, st
 	if err != nil {
 		return err
 	}
-	return q.UpsertState(ctx, studiogen.UpsertStateParams{
-		Board: string(board), Nodes: string(nodes), Assets: string(assets), UpdatedAt: fsutil.Stamp(),
-	})
+	stamp := fsutil.Stamp()
+	_, err = tx.ExecContext(ctx,
+		`INSERT INTO studio_state (id, board, nodes, assets, updated_at) VALUES ('studio', ?, ?, ?, ?)
+		 ON CONFLICT(id) DO UPDATE SET board = excluded.board, nodes = excluded.nodes,
+		 assets = excluded.assets, updated_at = excluded.updated_at`,
+		string(board), string(nodes), string(assets), stamp)
+	return err
 }
 
 // compact drops full snapshots from old events and writes a keyframe when the
 // log has grown far enough. Everything happens in the caller's transaction.
-func (s *studioStore) compact(ctx context.Context, q *studiogen.Queries, latestSeq int64) (bool, error) {
+func (s *studioStore) compact(ctx context.Context, tx *sql.Tx, latestSeq int64) (bool, error) {
 	changed := false
-	lastKeyframe, err := q.LastKeyframeSeq(ctx)
-	if err != nil {
+	var lastKeyframe int64
+	if err := tx.QueryRowContext(ctx, `SELECT COALESCE(MAX(seq), 0) FROM studio_keyframes`).Scan(&lastKeyframe); err != nil {
 		return false, err
 	}
 	if latestSeq-lastKeyframe >= studioKeyframeEvery {
-		row, err := q.GetState(ctx)
-		if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		var board, nodes, assets string
+		err := tx.QueryRowContext(ctx,
+			`SELECT board, nodes, assets FROM studio_state WHERE id = 'studio'`).
+			Scan(&board, &nodes, &assets)
+		if err != nil && err != sql.ErrNoRows {
 			return false, err
 		}
 		if err == nil {
 			detail, err := json.Marshal(map[string]any{
-				"board": json.RawMessage(row.Board), "nodes": json.RawMessage(row.Nodes),
-				"assets": json.RawMessage(row.Assets),
+				"board": json.RawMessage(board), "nodes": json.RawMessage(nodes),
+				"assets": json.RawMessage(assets),
 			})
 			if err != nil {
 				return false, err
 			}
-			if err := q.PutKeyframe(ctx, studiogen.PutKeyframeParams{
-				Seq: latestSeq, Detail: string(detail), CreatedAt: fsutil.Stamp(),
-			}); err != nil {
+			if _, err := tx.ExecContext(ctx,
+				`INSERT OR REPLACE INTO studio_keyframes (seq, detail, created_at) VALUES (?, ?, ?)`,
+				latestSeq, string(detail), fsutil.Stamp()); err != nil {
 				return false, err
 			}
 			changed = true
 		}
 	}
 
-	snapshots, err := q.SnapshotEventsUpTo(ctx, latestSeq-studioSnapshotHold)
+	cutoff := latestSeq - studioSnapshotHold
+	rows, err := tx.QueryContext(ctx,
+		`SELECT id, detail FROM edit_log WHERE seq <= ? AND instr(detail, '"board"') > 0`, cutoff)
 	if err != nil {
 		return false, err
 	}
-	for _, snapshot := range snapshots {
+	type update struct{ id, detail string }
+	updates := []update{}
+	for rows.Next() {
+		var id, raw string
+		if err := rows.Scan(&id, &raw); err != nil {
+			_ = rows.Close()
+			return false, err
+		}
 		var detail map[string]json.RawMessage
-		if err := json.Unmarshal([]byte(snapshot.Detail), &detail); err != nil {
+		if err := json.Unmarshal([]byte(raw), &detail); err != nil {
 			continue
 		}
 		delete(detail, "board")
@@ -146,12 +161,18 @@ func (s *studioStore) compact(ctx context.Context, q *studiogen.Queries, latestS
 		if err != nil {
 			continue
 		}
-		if err := q.SetEventDetail(ctx, studiogen.SetEventDetailParams{Detail: string(encoded), ID: snapshot.ID}); err != nil {
+		updates = append(updates, update{id: id, detail: string(encoded)})
+	}
+	if err := rows.Close(); err != nil {
+		return false, err
+	}
+	for _, item := range updates {
+		if _, err := tx.ExecContext(ctx, `UPDATE edit_log SET detail = ? WHERE id = ?`, item.detail, item.id); err != nil {
 			return false, err
 		}
 		changed = true
 	}
-	return changed, nil
+	return changed, rows.Err()
 }
 
 func (s *studioStore) append(ctx context.Context, payload studioAppendRequest) (int64, bool, error) {
@@ -163,9 +184,8 @@ func (s *studioStore) append(ctx context.Context, payload studioAppendRequest) (
 		return 0, false, err
 	}
 	defer func() { _ = tx.Rollback() }()
-	q := s.q.WithTx(tx)
 
-	latest, err := q.LatestSeq(ctx)
+	latest, err := s.latestSeq(ctx)
 	if err != nil {
 		return 0, false, err
 	}
@@ -185,25 +205,26 @@ func (s *studioStore) append(ctx context.Context, payload studioAppendRequest) (
 		if event.Seq <= latest {
 			continue // idempotent replay after a retry
 		}
-		if err := q.InsertEvent(ctx, studiogen.InsertEventParams{
-			ID: event.ID, Seq: event.Seq, Ts: event.TS, Kind: event.Kind, Label: event.Label,
-			NodeID: event.NodeID, X: event.X, Y: event.Y, Detail: event.Detail,
-		}); err != nil {
+		if _, err := tx.ExecContext(ctx,
+			`INSERT INTO edit_log (id, seq, ts, kind, label, node_id, x, y, detail)
+			 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			event.ID, event.Seq, event.TS, event.Kind, event.Label,
+			event.NodeID, event.X, event.Y, event.Detail); err != nil {
 			return 0, false, err
 		}
 		latest = event.Seq
 	}
-	if err := s.writeStateTx(ctx, q, payload.State); err != nil {
+	if err := s.writeStateTx(ctx, tx, payload.State); err != nil {
 		return 0, false, err
 	}
 	standalone := payload.State
 	if err := s.hydrateAssets(ctx, &standalone); err != nil {
 		return 0, false, err
 	}
-	if err := s.syncStandaloneTables(ctx, q, standalone); err != nil {
+	if err := s.syncStandaloneTables(ctx, tx, standalone); err != nil {
 		return 0, false, err
 	}
-	compacted, err := s.compact(ctx, q, latest)
+	compacted, err := s.compact(ctx, tx, latest)
 	if err != nil {
 		return 0, false, err
 	}
@@ -222,15 +243,14 @@ func (s *studioStore) putState(ctx context.Context, state studioState) error {
 		return err
 	}
 	defer func() { _ = tx.Rollback() }()
-	q := s.q.WithTx(tx)
-	if err := s.writeStateTx(ctx, q, state); err != nil {
+	if err := s.writeStateTx(ctx, tx, state); err != nil {
 		return err
 	}
 	standalone := state
 	if err := s.hydrateAssets(ctx, &standalone); err != nil {
 		return err
 	}
-	if err := s.syncStandaloneTables(ctx, q, standalone); err != nil {
+	if err := s.syncStandaloneTables(ctx, tx, standalone); err != nil {
 		return err
 	}
 	return tx.Commit()
@@ -238,8 +258,8 @@ func (s *studioStore) putState(ctx context.Context, state studioState) error {
 
 // importLegacy seeds the DB from an existing documents/studio.json once.
 func (s *studioStore) importLegacy(ctx context.Context, state studioState) (bool, error) {
-	count, err := s.q.CountState(ctx)
-	if err != nil {
+	var count int
+	if err := s.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM studio_state`).Scan(&count); err != nil {
 		return false, err
 	}
 	if count > 0 {
@@ -249,23 +269,4 @@ func (s *studioStore) importLegacy(ctx context.Context, state studioState) (bool
 		return false, err
 	}
 	return true, nil
-}
-
-// compactNow compacts up to the newest event in a transaction of its own.
-func (s *studioStore) compactNow(ctx context.Context) (bool, error) {
-	tx, err := s.db.BeginTx(ctx, nil)
-	if err != nil {
-		return false, err
-	}
-	defer func() { _ = tx.Rollback() }()
-	q := s.q.WithTx(tx)
-	latest, err := q.LatestSeq(ctx)
-	if err != nil {
-		return false, err
-	}
-	compacted, err := s.compact(ctx, q, latest)
-	if err != nil {
-		return false, err
-	}
-	return compacted, tx.Commit()
 }

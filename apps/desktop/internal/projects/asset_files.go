@@ -271,6 +271,12 @@ func studioMayReference(scope projectScope, hash string) bool {
 		return true
 	}
 	defer store.close()
-	count, err := store.q.CountReferences(context.Background(), "%"+hash+"%")
+	pattern := "%" + hash + "%"
+	var count int
+	err = store.db.QueryRowContext(context.Background(),
+		`SELECT
+		   (SELECT COUNT(*) FROM studio_state
+		     WHERE assets LIKE ?1 OR board LIKE ?1 OR nodes LIKE ?1)
+		 + (SELECT COUNT(*) FROM edit_log WHERE detail LIKE ?1)`, pattern).Scan(&count)
 	return err != nil || count > 0
 }

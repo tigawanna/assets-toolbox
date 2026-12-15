@@ -39,8 +39,8 @@ func (s *Store) openStudioFor(projectID string) (*studioStore, error) {
 	if err != nil {
 		return nil, err
 	}
-	count, err := store.q.CountState(context.Background())
-	if err != nil {
+	var count int
+	if err := store.db.QueryRow(`SELECT COUNT(*) FROM studio_state`).Scan(&count); err != nil {
 		_ = store.close()
 		return nil, err
 	}
@@ -188,7 +188,29 @@ func (s *Store) handleStudioCompact(w http.ResponseWriter, r *http.Request, proj
 		writeProjectsStoreError(w, err)
 		return
 	}
-	compacted, err := store.compactNow(context.Background())
+	latest, err := store.latestSeq(context.Background())
+	if err != nil {
+		_ = store.close()
+		s.mu.Unlock()
+		writeProjectsStoreError(w, err)
+		return
+	}
+	tx, err := store.db.Begin()
+	if err != nil {
+		_ = store.close()
+		s.mu.Unlock()
+		writeProjectsStoreError(w, err)
+		return
+	}
+	compacted, err := store.compact(context.Background(), tx, latest)
+	if err != nil {
+		_ = tx.Rollback()
+		_ = store.close()
+		s.mu.Unlock()
+		writeProjectsStoreError(w, err)
+		return
+	}
+	err = tx.Commit()
 	_ = store.close()
 	s.mu.Unlock()
 	if err != nil {
