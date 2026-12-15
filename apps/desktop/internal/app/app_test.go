@@ -16,14 +16,14 @@ import (
 )
 
 func TestBeforeCloseWithoutWorkspace(t *testing.T) {
-	app := NewApp()
+	app := New()
 	if app.beforeClose(context.Background()) {
 		t.Fatal("beforeClose = true without an active module")
 	}
 }
 
 func TestAcknowledgeFlushClosesChannel(t *testing.T) {
-	app := NewApp()
+	app := New()
 	ack := make(chan bool, 1)
 	app.flushRequests["workspace"] = flushRequest{id: 7, ack: ack}
 	if !app.acknowledgeFlush("workspace", true, float64(7)) {
@@ -43,7 +43,7 @@ func TestAcknowledgeFlushClosesChannel(t *testing.T) {
 }
 
 func TestAcknowledgeFlushRejectsStaleRequestID(t *testing.T) {
-	app := NewApp()
+	app := New()
 	ack := make(chan bool, 1)
 	app.flushRequests["workspace"] = flushRequest{id: 8, ack: ack}
 	if app.acknowledgeFlush("workspace", true, float64(7)) {
@@ -59,7 +59,7 @@ func TestAcknowledgeFlushRejectsStaleRequestID(t *testing.T) {
 
 func activeCloseApp(t *testing.T) (*App, chan struct{}) {
 	t.Helper()
-	app := NewApp()
+	app := New()
 	app.activeModules["workspace"] = true
 	app.emit = func(context.Context, string, ...interface{}) {}
 	quitCalled := make(chan struct{}, 1)
@@ -120,7 +120,7 @@ func TestFailedFlushKeepsWindowOpen(t *testing.T) {
 }
 
 func TestFlushTimeoutStillQuits(t *testing.T) {
-	app := NewApp()
+	app := New()
 	app.activeModules["workspace"] = true
 	app.flushTimeout = 5 * time.Millisecond
 	timeouts := make(chan string, 2)
@@ -226,7 +226,7 @@ func TestWorkspaceIdentityIsStableAndDirectorySpecific(t *testing.T) {
 }
 
 func TestGetSystemInfo(t *testing.T) {
-	info := NewApp().GetSystemInfo()
+	info := New().GetSystemInfo()
 	if info.AppName != buildinfo.Name {
 		t.Fatalf("AppName = %q, want %q", info.AppName, buildinfo.Name)
 	}
@@ -245,7 +245,7 @@ func TestSPAHandlerServesClientRoutes(t *testing.T) {
 	frontend := fstest.MapFS{
 		"index.html": &fstest.MapFile{Data: []byte("<!doctype html><title>Toolbox</title>")},
 	}
-	handler := newSPAHandler(fs.FS(frontend))
+	handler := SPAHandler(fs.FS(frontend))
 
 	for _, path := range []string{"/", "/packages/svg-compose", "/unknown/module"} {
 		t.Run(path, func(t *testing.T) {
@@ -269,7 +269,7 @@ func TestSPAHandlerDoesNotHideMissingAssets(t *testing.T) {
 	frontend := fstest.MapFS{
 		"index.html": &fstest.MapFile{Data: []byte("fallback")},
 	}
-	handler := newSPAHandler(fs.FS(frontend))
+	handler := SPAHandler(fs.FS(frontend))
 	recorder := httptest.NewRecorder()
 	handler.ServeHTTP(recorder, httptest.NewRequest(http.MethodGet, "/_app/missing.js", nil))
 
@@ -282,7 +282,7 @@ func TestSPAHandlerRejectsWrites(t *testing.T) {
 	frontend := fstest.MapFS{
 		"index.html": &fstest.MapFile{Data: []byte("fallback")},
 	}
-	handler := newSPAHandler(fs.FS(frontend))
+	handler := SPAHandler(fs.FS(frontend))
 	recorder := httptest.NewRecorder()
 	handler.ServeHTTP(recorder, httptest.NewRequest(http.MethodPost, "/packages/svg-compose", nil))
 

@@ -42,7 +42,7 @@ func TestFilesContractMatchesFixture(t *testing.T) {
 		return body
 	}
 
-	dropped, err := json.Marshal(readDroppedFiles([]string{picture, filepath.Join(home, "notes.txt")}, 12, 34))
+	dropped, err := json.Marshal(ReadDroppedFiles([]string{picture, filepath.Join(home, "notes.txt")}, 12, 34))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -55,7 +55,7 @@ func TestFilesContractMatchesFixture(t *testing.T) {
 		"roots":   get("/api/files/roots"),
 		"list":    get("/api/files/list?root=pictures&path="),
 		"read":    get("/api/files/read?root=pictures&path=logo.svg"),
-		"dropped": map[string]any{"event": filesDroppedEvent, "payload": droppedBody},
+		"dropped": map[string]any{"event": FilesDroppedEvent, "payload": droppedBody},
 	}
 	actual, err := json.MarshalIndent(contract, "", "  ")
 	if err != nil {

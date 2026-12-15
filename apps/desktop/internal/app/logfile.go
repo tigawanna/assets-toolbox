@@ -15,23 +15,23 @@ import (
 
 const maxLogFiles = 7
 
-// appLogger mirrors Wails system logs and app-level events to a daily file in
+// Logger mirrors Wails system logs and app-level events to a daily file in
 // the user's config directory. The file is best-effort: if the directory is
 // unwritable, logging continues on stdout only.
-type appLogger struct {
+type Logger struct {
 	file *slog.Logger
 	path string
 	out  *os.File
 }
 
-func newAppLogger() *appLogger {
+func NewLogger() *Logger {
 	// The STDIO MCP mode speaks JSON on stdout; never mix log lines into it.
 	var console io.Writer = os.Stdout
 	if os.Getenv("ASSETS_TOOLBOX_MCP_STDIO") != "" {
 		console = io.Discard
 	}
 	stdout := slog.New(slog.NewTextHandler(console, &slog.HandlerOptions{Level: slog.LevelInfo}))
-	logger := &appLogger{file: stdout}
+	logger := &Logger{file: stdout}
 
 	configDir, err := os.UserConfigDir()
 	if err != nil || configDir == "" {
@@ -60,16 +60,16 @@ func newAppLogger() *appLogger {
 	return logger
 }
 
-func (l *appLogger) Close() {
+func (l *Logger) Close() {
 	if l.out != nil {
 		_ = l.out.Close()
 		l.out = nil
 	}
 }
 
-func (l *appLogger) Slog() *slog.Logger { return l.file }
+func (l *Logger) Slog() *slog.Logger { return l.file }
 
-func (l *appLogger) String() string {
+func (l *Logger) String() string {
 	if l.path == "" {
 		return "stdout only"
 	}

@@ -41,6 +41,7 @@ import { ShortcutsDialog } from "./ShortcutsDialog";
 import { IntroTour } from "./IntroTour";
 import { ProjectSwitcher } from "./ProjectSwitcher";
 import { ShellLink } from "./ShellLink";
+import { KeepAliveTabs } from "./shell/KeepAliveTabs";
 import { StatusBar } from "./shell/StatusBar";
 import { TabStrip } from "./shell/TabStrip";
 import { TitleBar, type ShellCommands } from "./shell/TitleBar";
@@ -457,6 +458,10 @@ export function AppShell({ children }: { children: ReactNode }) {
   }, [shortcutsOpen]);
 
   const current = activeTab(tabsState);
+  const openTabKeys = useMemo(
+    () => new Set(tabsState.tabs.map((tab) => tabKey(tab.path))),
+    [tabsState.tabs],
+  );
   const onSettings = location.pathname === "/settings" || location.pathname.endsWith("/settings");
 
   return (
@@ -609,7 +614,9 @@ export function AppShell({ children }: { children: ReactNode }) {
           />
 
           <main className="main-scroll">
-            <div className="page-content">{children}</div>
+            <div className="page-content">
+              <KeepAliveTabs openKeys={openTabKeys}>{children}</KeepAliveTabs>
+            </div>
           </main>
         </section>
       </div>

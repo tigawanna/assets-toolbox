@@ -23,7 +23,7 @@ func TestBrandGenerationWithCustomOGComponent(t *testing.T) {
   return <div style={{ width: '100%', height: '100%', backgroundColor: '#16304a', color: '#ffffff', fontSize: 48 }}>{props.title}</div>;
 }`
 
-	app := NewApp()
+	app := New()
 	defer app.assetManager.Close()
 	app.assetInputs["custom-og-icon"] = "../../../../packages/brand-assets/test/fixtures/icon.svg"
 
@@ -60,7 +60,7 @@ func TestBrandGenerationWithCustomOGComponent(t *testing.T) {
 }
 
 func TestGetAssetInputPreview(t *testing.T) {
-	app := NewApp()
+	app := New()
 	defer app.assetManager.Close()
 	app.assetInputs["preview-handle"] = "../../../../packages/expo-assets/test/fixtures/logo.svg"
 

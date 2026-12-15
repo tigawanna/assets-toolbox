@@ -1,0 +1,14 @@
+version: "2"
+sql:
+  - engine: "sqlite"
+    # sqlc reads the same embedded migrations goose applies, so the generated
+    # structs always match the schema the app ships with.
+    schema: "internal/projects/studiodb/migrations"
+    queries: "internal/projects/studiodb/queries"
+    gen:
+      go:
+        package: "studiogen"
+        out: "internal/projects/studiodb/studiogen"
+        emit_json_tags: false
+        emit_db_tags: false
+        emit_empty_slices: true

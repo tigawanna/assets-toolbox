@@ -187,13 +187,13 @@ func readImageFile(path string) (map[string]any, error) {
 // push hundreds of megabytes of base64 through the event bridge.
 const maxDroppedFiles = 20
 
-// filesDroppedEvent carries native drops to the frontend drop bridge.
-const filesDroppedEvent = "files:dropped"
+// FilesDroppedEvent carries native drops to the frontend drop bridge.
+const FilesDroppedEvent = "files:dropped"
 
-// readDroppedFiles turns paths from a native OS drop into the payload the
+// ReadDroppedFiles turns paths from a native OS drop into the payload the
 // frontend re-dispatches as an HTML drop event. Only the exact paths the user
 // dropped are read, so no general path-reading endpoint is exposed.
-func readDroppedFiles(paths []string, x, y int) map[string]any {
+func ReadDroppedFiles(paths []string, x, y int) map[string]any {
 	files := []map[string]any{}
 	skipped := []string{}
 	for _, path := range paths {

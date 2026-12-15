@@ -21,7 +21,7 @@ func newTestFileApp(t *testing.T) (*App, string) {
 			t.Fatal(err)
 		}
 	}
-	return NewApp(), home
+	return New(), home
 }
 
 func TestFileRootsIncludeConventionalFolders(t *testing.T) {
@@ -130,7 +130,7 @@ func TestReadDroppedFilesKeepsImagesAndSkipsTheRest(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	payload := readDroppedFiles([]string{svg, text, filepath.Join(dir, "missing.png")}, 12, 34)
+	payload := ReadDroppedFiles([]string{svg, text, filepath.Join(dir, "missing.png")}, 12, 34)
 
 	files := payload["files"].([]map[string]any)
 	if len(files) != 1 || files[0]["name"] != "logo.svg" || files[0]["mime"] != "image/svg+xml" {
@@ -155,7 +155,7 @@ func TestReadDroppedFilesCapsCount(t *testing.T) {
 		}
 		paths = append(paths, path)
 	}
-	payload := readDroppedFiles(paths, 0, 0)
+	payload := ReadDroppedFiles(paths, 0, 0)
 	if got := len(payload["files"].([]map[string]any)); got != maxDroppedFiles {
 		t.Fatalf("kept %d files", got)
 	}

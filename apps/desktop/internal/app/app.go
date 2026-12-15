@@ -94,8 +94,8 @@ type flushRequest struct {
 	ack chan bool
 }
 
-// NewApp creates the desktop application.
-func NewApp() *App {
+// New creates the desktop application.
+func New() *App {
 	return &App{
 		workspace:         workspace.NewStore(workspace.DefaultPath()),
 		projects:          projects.NewStore(fsutil.DataRoot()),
@@ -474,10 +474,10 @@ func (a *App) SaveWorkspace(document workspace.Document) (workspace.Document, er
 	return a.workspace.Save(document)
 }
 
-// newSPAHandler serves the React SPA fallback for client-side routes such as
+// SPAHandler serves the React SPA fallback for client-side routes such as
 // /packages/svg-compose while delegating real files to Wails' asset server.
 // Requests for missing assets still return a real 404.
-func newSPAHandler(frontend fs.FS) http.Handler {
+func SPAHandler(frontend fs.FS) http.Handler {
 	files := application.AssetFileServerFS(frontend)
 	// In dev builds AssetFileServerFS is a reverse proxy to the Vite server.
 	// It must serve index.html too: the embedded copy is stale and points at

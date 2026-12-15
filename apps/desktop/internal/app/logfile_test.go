@@ -11,7 +11,7 @@ func TestAppLoggerWritesToConfigDir(t *testing.T) {
 	root := t.TempDir()
 	t.Setenv("XDG_CONFIG_HOME", root)
 
-	logger := newAppLogger()
+	logger := NewLogger()
 	if logger.path == "" {
 		t.Fatal("expected a log file path")
 	}
@@ -36,9 +36,9 @@ func TestAppLoggerWritesToConfigDir(t *testing.T) {
 func TestLogBindings(t *testing.T) {
 	root := t.TempDir()
 	t.Setenv("XDG_CONFIG_HOME", root)
-	logger := newAppLogger()
+	logger := NewLogger()
 	defer logger.Close()
-	app := NewApp()
+	app := New()
 
 	logger.Slog().Info("recent event")
 	files := app.ListLogFiles()
@@ -69,9 +69,9 @@ func TestLogBindings(t *testing.T) {
 func TestReportFrontendErrorWritesToDailyLog(t *testing.T) {
 	root := t.TempDir()
 	t.Setenv("XDG_CONFIG_HOME", root)
-	logger := newAppLogger()
+	logger := NewLogger()
 	defer logger.Close()
-	app := NewApp()
+	app := New()
 	app.setLogger(logger.Slog())
 
 	app.ReportFrontendError(FrontendError{
@@ -101,9 +101,9 @@ func TestReportFrontendErrorWritesToDailyLog(t *testing.T) {
 func TestReportFrontendErrorClipsLongFields(t *testing.T) {
 	root := t.TempDir()
 	t.Setenv("XDG_CONFIG_HOME", root)
-	logger := newAppLogger()
+	logger := NewLogger()
 	defer logger.Close()
-	app := NewApp()
+	app := New()
 	app.setLogger(logger.Slog())
 
 	app.ReportFrontendError(FrontendError{

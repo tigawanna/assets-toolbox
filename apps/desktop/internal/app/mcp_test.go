@@ -42,7 +42,7 @@ func mcpText(t *testing.T, response map[string]any) map[string]any {
 
 func TestMCPInitializeAndToolsList(t *testing.T) {
 	t.Setenv("ASSETS_TOOLBOX_DATA", t.TempDir())
-	app := NewApp()
+	app := New()
 	handler := app.mcpHandler()
 
 	_, response := mcpCall(t, handler, `{"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}`)
@@ -68,7 +68,7 @@ func TestMCPInitializeAndToolsList(t *testing.T) {
 
 func TestMCPGatewayProjectAndAssetFlow(t *testing.T) {
 	t.Setenv("ASSETS_TOOLBOX_DATA", t.TempDir())
-	app := NewApp()
+	app := New()
 	handler := app.mcpHandler()
 
 	call := func(op, tool string, args map[string]any, confirm bool) map[string]any {
@@ -149,7 +149,7 @@ func TestMCPGatewayProjectAndAssetFlow(t *testing.T) {
 }
 
 func TestMCPBridgeRoundTrip(t *testing.T) {
-	app := NewApp()
+	app := New()
 	app.emit = func(_ context.Context, name string, data ...interface{}) {
 		if name != "mcp:request" {
 			return
@@ -174,7 +174,7 @@ func TestMCPBridgeRoundTrip(t *testing.T) {
 
 func TestMCPRejectsUnknownNestedTool(t *testing.T) {
 	t.Setenv("ASSETS_TOOLBOX_DATA", t.TempDir())
-	app := NewApp()
+	app := New()
 	handler := app.mcpHandler()
 	body := `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"assets_toolbox","arguments":{"op":"call","tool":"nope.nope","args":{}}}}`
 	_, response := mcpCall(t, handler, body)

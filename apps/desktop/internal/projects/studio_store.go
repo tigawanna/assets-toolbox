@@ -11,9 +11,9 @@ import (
 	"path/filepath"
 	"strings"
 
-	_ "modernc.org/sqlite"
-
 	"github.com/tigawanna/assets-toolbox/apps/desktop/internal/fsutil"
+	"github.com/tigawanna/assets-toolbox/apps/desktop/internal/projects/studiodb"
+	"github.com/tigawanna/assets-toolbox/apps/desktop/internal/projects/studiodb/studiogen"
 )
 
 // The desktop store deliberately uses the same table and column names as the
@@ -54,6 +54,7 @@ type studioState struct {
 
 type studioStore struct {
 	db    *sql.DB
+	q     *studiogen.Queries
 	scope projectScope
 	path  string
 }
@@ -67,129 +68,55 @@ func openStudioStore(scope projectScope) (*studioStore, error) {
 		return nil, fsutil.ErrDataUnavailable
 	}
 	path := studioDBPath(scope)
-	db, err := sql.Open("sqlite", path)
+	db, err := studiodb.Open(context.Background(), path)
 	if err != nil {
 		return nil, err
 	}
-	// One writer at a time is enough for the UI plus MCP; WAL keeps readers
-	// (including a separately launched npx Studio) from blocking.
-	for _, pragma := range []string{
-		"PRAGMA journal_mode = WAL",
-		"PRAGMA busy_timeout = 5000",
-		"PRAGMA foreign_keys = ON",
-	} {
-		if _, err := db.Exec(pragma); err != nil {
-			_ = db.Close()
-			return nil, err
-		}
-	}
-	store := &studioStore{db: db, scope: scope, path: path}
-	if err := store.ensureSchema(context.Background()); err != nil {
-		_ = db.Close()
-		return nil, err
-	}
-	return store, nil
+	return &studioStore{db: db, q: studiogen.New(db), scope: scope, path: path}, nil
 }
 
 func (s *studioStore) close() error {
 	return s.db.Close()
 }
 
-func (s *studioStore) ensureSchema(ctx context.Context) error {
-	statements := []string{
-		`CREATE TABLE IF NOT EXISTS boards (
-			id TEXT PRIMARY KEY, name TEXT NOT NULL DEFAULT 'Untitled',
-			store TEXT NOT NULL, preset_id TEXT NOT NULL, slice_count INTEGER NOT NULL,
-			background TEXT NOT NULL, collections TEXT)`,
-		`CREATE TABLE IF NOT EXISTS nodes (id TEXT PRIMARY KEY, body TEXT NOT NULL)`,
-		`CREATE TABLE IF NOT EXISTS assets (id TEXT PRIMARY KEY, name TEXT NOT NULL, mime TEXT NOT NULL, data TEXT NOT NULL)`,
-		`CREATE TABLE IF NOT EXISTS edit_log (
-			id TEXT PRIMARY KEY, seq INTEGER NOT NULL, ts TEXT NOT NULL, kind TEXT NOT NULL,
-			label TEXT NOT NULL, node_id TEXT NOT NULL, x REAL NOT NULL, y REAL NOT NULL,
-			detail TEXT NOT NULL)`,
-		`CREATE UNIQUE INDEX IF NOT EXISTS edit_log_seq_idx ON edit_log(seq)`,
-		`CREATE INDEX IF NOT EXISTS edit_log_kind_ts_idx ON edit_log(kind, ts)`,
-		`CREATE TABLE IF NOT EXISTS studio_state (
-			id TEXT PRIMARY KEY, board TEXT NOT NULL, nodes TEXT NOT NULL,
-			assets TEXT NOT NULL, updated_at TEXT NOT NULL)`,
-		`CREATE TABLE IF NOT EXISTS studio_keyframes (
-			seq INTEGER PRIMARY KEY, detail TEXT NOT NULL, created_at TEXT NOT NULL)`,
+func eventFromRow(row studiogen.EditLog) studioEvent {
+	return studioEvent{
+		ID: row.ID, Seq: row.Seq, TS: row.Ts, Kind: row.Kind, Label: row.Label,
+		NodeID: row.NodeID, X: row.X, Y: row.Y, Detail: row.Detail,
 	}
-	for _, statement := range statements {
-		if _, err := s.db.ExecContext(ctx, statement); err != nil {
-			return err
-		}
-	}
-	return nil
 }
 
-func (s *studioStore) latestSeq(ctx context.Context) (int64, error) {
-	var seq sql.NullInt64
-	err := s.db.QueryRowContext(ctx, `SELECT MAX(seq) FROM edit_log`).Scan(&seq)
-	if err != nil {
-		return 0, err
+func eventsFromRows(rows []studiogen.EditLog) []studioEvent {
+	events := make([]studioEvent, 0, len(rows))
+	for _, row := range rows {
+		events = append(events, eventFromRow(row))
 	}
-	if !seq.Valid {
-		return 0, nil
-	}
-	return seq.Int64, nil
+	return events
 }
 
-func scanEvent(rows *sql.Rows) (studioEvent, error) {
-	var event studioEvent
-	if err := rows.Scan(&event.ID, &event.Seq, &event.TS, &event.Kind, &event.Label,
-		&event.NodeID, &event.X, &event.Y, &event.Detail); err != nil {
-		return studioEvent{}, err
+func clampEventLimit(limit int) int64 {
+	if limit <= 0 || limit > studioDefaultEventMax*10 {
+		return studioDefaultEventMax
 	}
-	return event, nil
+	return int64(limit)
 }
 
 func (s *studioStore) listEvents(ctx context.Context, after int64, limit int) ([]studioEvent, error) {
-	if limit <= 0 || limit > studioDefaultEventMax*10 {
-		limit = studioDefaultEventMax
-	}
-	rows, err := s.db.QueryContext(ctx,
-		`SELECT id, seq, ts, kind, label, node_id, x, y, detail FROM edit_log
-		 WHERE seq > ? ORDER BY seq ASC LIMIT ?`, after, limit)
+	rows, err := s.q.ListEventsAfter(ctx, studiogen.ListEventsAfterParams{Seq: after, Limit: clampEventLimit(limit)})
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
-	events := []studioEvent{}
-	for rows.Next() {
-		event, err := scanEvent(rows)
-		if err != nil {
-			return nil, err
-		}
-		events = append(events, event)
-	}
-	return events, rows.Err()
+	return eventsFromRows(rows), nil
 }
 
 // latestEvents returns the newest events in ascending seq order, so the editor
 // sees the recent history it can actually undo.
 func (s *studioStore) latestEvents(ctx context.Context, limit int) ([]studioEvent, error) {
-	if limit <= 0 || limit > studioDefaultEventMax*10 {
-		limit = studioDefaultEventMax
-	}
-	rows, err := s.db.QueryContext(ctx,
-		`SELECT id, seq, ts, kind, label, node_id, x, y, detail FROM edit_log
-		 ORDER BY seq DESC LIMIT ?`, limit)
+	rows, err := s.q.ListLatestEvents(ctx, clampEventLimit(limit))
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
-	events := []studioEvent{}
-	for rows.Next() {
-		event, err := scanEvent(rows)
-		if err != nil {
-			return nil, err
-		}
-		events = append(events, event)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
+	events := eventsFromRows(rows)
 	for left, right := 0, len(events)-1; left < right; left, right = left+1, right-1 {
 		events[left], events[right] = events[right], events[left]
 	}
@@ -198,20 +125,17 @@ func (s *studioStore) latestEvents(ctx context.Context, limit int) ([]studioEven
 
 func (s *studioStore) loadState(ctx context.Context, eventLimit int) (studioState, error) {
 	var state studioState
-	var board, nodes, assets, updated string
-	err := s.db.QueryRowContext(ctx,
-		`SELECT board, nodes, assets, updated_at FROM studio_state WHERE id = 'studio'`).
-		Scan(&board, &nodes, &assets, &updated)
+	row, err := s.q.GetState(ctx)
 	if errors.Is(err, sql.ErrNoRows) {
 		return studioState{}, nil
 	}
 	if err != nil {
 		return studioState{}, err
 	}
-	state.Board = json.RawMessage(board)
-	state.Nodes = json.RawMessage(nodes)
-	state.Assets = json.RawMessage(assets)
-	state.UpdatedAt = updated
+	state.Board = json.RawMessage(row.Board)
+	state.Nodes = json.RawMessage(row.Nodes)
+	state.Assets = json.RawMessage(row.Assets)
+	state.UpdatedAt = row.UpdatedAt
 	state.Events, err = s.latestEvents(ctx, eventLimit)
 	if err != nil {
 		return studioState{}, err
