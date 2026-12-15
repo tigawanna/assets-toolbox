@@ -11,7 +11,7 @@
  */
 import { Browser, Clipboard, Events } from "@wailsio/runtime";
 
-import * as desktopApp from "../../bindings/github.com/tigawanna/assets-toolbox/apps/desktop/app";
+import * as desktopApp from "../../bindings/github.com/tigawanna/assets-toolbox/apps/desktop/internal/app/app";
 
 type Callback = (...args: unknown[]) => void;
 

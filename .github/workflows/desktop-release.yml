@@ -210,7 +210,7 @@ jobs:
           path: dist
           merge-multiple: true
 
-      # Apps built with the key in updater-public-key.txt reject unsigned
+      # Apps built with the key in apps/desktop/internal/updater/updater-public-key.txt reject unsigned
       # releases, so a missing secret must stop the release here rather than
       # publish something no installed copy can update to.
       - name: Sign artifacts for the updater

@@ -1,7 +1,7 @@
 /**
  * Go ↔ TypeScript contract for the file APIs and native drop event.
  *
- * The fixture is written by apps/desktop/contract_test.go from the real Go
+ * The fixture is written by apps/desktop/internal/app/contract_test.go from the real Go
  * handlers. The `SameKeys` checks fail `tsc` when a field is renamed, added or
  * removed on either side; the runtime checks decode the payloads the way the
  * app does. Regenerate the fixture with:

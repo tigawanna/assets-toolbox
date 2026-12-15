@@ -3,8 +3,8 @@ import {
   LogFolder,
   ReadLogFile,
   RecentLogs,
-} from "../../bindings/github.com/tigawanna/assets-toolbox/apps/desktop/app";
-import type { LogFile } from "../../bindings/github.com/tigawanna/assets-toolbox/apps/desktop/models";
+} from "../../bindings/github.com/tigawanna/assets-toolbox/apps/desktop/internal/app/app";
+import type { LogFile } from "../../bindings/github.com/tigawanna/assets-toolbox/apps/desktop/internal/app/models";
 
 import { wailsBridgeReady } from "./v3-bridge";
 

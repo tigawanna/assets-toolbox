@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { beforeEach, describe, expect, it } from "vite-plus/test";
 
-const html = readFileSync(resolve(process.cwd(), "../updater-window.html"), "utf8");
+const html = readFileSync(resolve(process.cwd(), "../internal/updater/updater-window.html"), "utf8");
 
 type Handler = (event: { data?: unknown }) => void;
 

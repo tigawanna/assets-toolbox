@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Check, FolderOpen, X } from "lucide-react";
 
 import { subscribeToToasts, type SavedToast } from "../lib/toast";
-import { OpenProjectFolder } from "../../bindings/github.com/tigawanna/assets-toolbox/apps/desktop/app";
+import { OpenProjectFolder } from "../../bindings/github.com/tigawanna/assets-toolbox/apps/desktop/internal/app/app";
 import "./toast.css";
 
 const TOAST_DURATION = 8000;

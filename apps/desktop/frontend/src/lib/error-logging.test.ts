@@ -5,7 +5,7 @@ const state = vi.hoisted(() => ({
   calls: [] as Array<Record<string, string>>,
 }));
 
-vi.mock("../../bindings/github.com/tigawanna/assets-toolbox/apps/desktop/app", () => ({
+vi.mock("../../bindings/github.com/tigawanna/assets-toolbox/apps/desktop/internal/app/app", () => ({
   ReportFrontendError: (entry: Record<string, string>) => {
     state.calls.push(entry);
     return Promise.resolve();

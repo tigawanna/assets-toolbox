@@ -28,7 +28,7 @@ import { projectNameFromFolder } from "../lib/projects/folder-name";
 import {
   ChooseProjectDirectory,
   OpenProjectFolder,
-} from "../../bindings/github.com/tigawanna/assets-toolbox/apps/desktop/app";
+} from "../../bindings/github.com/tigawanna/assets-toolbox/apps/desktop/internal/app/app";
 import { THEME_LABELS, nextTheme, toggleTheme, useTheme } from "../lib/theme";
 import type { ProjectId, ProjectSummary } from "../lib/projects/types";
 import "./projects.css";

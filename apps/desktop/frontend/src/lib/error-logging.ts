@@ -1,4 +1,4 @@
-import { ReportFrontendError } from "../../bindings/github.com/tigawanna/assets-toolbox/apps/desktop/app";
+import { ReportFrontendError } from "../../bindings/github.com/tigawanna/assets-toolbox/apps/desktop/internal/app/app";
 
 import { wailsBridgeReady } from "./v3-bridge";
 
