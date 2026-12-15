@@ -17,10 +17,10 @@
   color: var(--text);
   display: flex;
   flex-direction: column;
-  max-height: min(620px, 85vh);
-  min-height: 360px;
+  max-height: min(680px, 88vh);
+  min-height: 380px;
   overflow: hidden;
-  width: min(560px, 100%);
+  width: min(760px, 100%);
 }
 
 .pfp-header {
@@ -116,48 +116,131 @@
 .pfp-list {
   flex: 1;
   overflow-y: auto;
-  padding: 6px 8px;
+  padding: 10px 12px;
 }
 
-.pfp-entry {
+.pfp-toolbar {
   align-items: center;
-  background: transparent;
-  border: 0;
+  border-bottom: 1px solid var(--line);
+  color: var(--text-subtle);
+  display: flex;
+  font-size: calc(11px * var(--text-scale, 1));
+  gap: 12px;
+  justify-content: space-between;
+  padding: 6px 12px;
+}
+
+.pfp-toolbar label {
+  align-items: center;
+  display: inline-flex;
+  gap: 6px;
+}
+
+.pfp-toolbar select {
+  background: var(--surface-muted);
+  border: 1px solid var(--line);
   border-radius: 6px;
+  color: var(--text);
+  cursor: pointer;
+  font: inherit;
+  padding: 3px 6px;
+}
+
+.pfp-grid {
+  display: grid;
+  gap: 8px;
+  grid-template-columns: repeat(auto-fill, minmax(108px, 1fr));
+}
+
+.pfp-card {
+  background: var(--surface-muted);
+  border: 1px solid var(--line);
+  border-radius: 8px;
   color: var(--text-muted);
   cursor: pointer;
   display: flex;
+  flex-direction: column;
   font: inherit;
-  font-size: calc(12px * var(--text-scale, 1));
-  gap: 9px;
-  padding: 7px 9px;
+  gap: 6px;
+  min-width: 0;
+  padding: 6px;
+  position: relative;
   text-align: left;
+}
+
+.pfp-card:hover {
+  background: var(--surface-hover);
+  border-color: var(--line-strong);
+  color: var(--text);
+}
+
+.pfp-card.selected {
+  background: color-mix(in srgb, var(--accent) 10%, var(--surface-muted));
+  border-color: var(--accent);
+  box-shadow: inset 0 0 0 1px var(--accent);
+  color: var(--text);
+}
+
+.pfp-card:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: 1px;
+}
+
+.pfp-card-art {
+  align-items: center;
+  aspect-ratio: 4 / 3;
+  background: repeating-conic-gradient(rgb(128 128 128 / 18%) 0 25%, transparent 0 50%) 0 0 /
+    10px 10px;
+  border-radius: 5px;
+  color: var(--text-subtle);
+  display: grid;
+  justify-items: center;
+  overflow: hidden;
   width: 100%;
 }
 
-.pfp-entry:hover {
-  background: var(--surface-hover);
-  color: var(--text);
-}
-
-.pfp-entry.selected {
-  background: var(--sidebar-active);
-  color: var(--text);
-}
-
-.pfp-entry svg:first-child {
+.pfp-card.is-dir .pfp-card-art {
+  background: transparent;
   color: var(--accent);
-  flex: 0 0 auto;
 }
 
-.pfp-entry svg:last-child:not(:first-child) {
-  margin-left: auto;
+.pfp-card-art img {
+  height: 100%;
+  object-fit: contain;
+  width: 100%;
 }
 
-.pfp-name {
+.pfp-card-label {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.pfp-card-name {
+  color: var(--text);
+  font-size: calc(11px * var(--text-scale, 1));
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.pfp-card-meta {
+  color: var(--text-subtle);
+  font-size: calc(9px * var(--text-scale, 1));
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pfp-card-check {
+  background: var(--accent);
+  border-radius: 50%;
+  color: #fff;
+  padding: 2px;
+  position: absolute;
+  right: 5px;
+  top: 5px;
 }
 
 .pfp-empty {
@@ -225,30 +308,4 @@
 
 .pfp-web-actions button {
   border-color: var(--line-strong);
-}
-
-.pfp-asset .pfp-thumb {
-  align-items: center;
-  background: repeating-conic-gradient(rgb(128 128 128 / 18%) 0 25%, transparent 0 50%) 0 0 / 8px
-    8px;
-  border-radius: 4px;
-  display: inline-flex;
-  flex: 0 0 auto;
-  height: 32px;
-  justify-content: center;
-  overflow: hidden;
-  width: 32px;
-}
-
-.pfp-asset .pfp-thumb img {
-  max-height: 100%;
-  max-width: 100%;
-  object-fit: contain;
-}
-
-.pfp-meta {
-  color: var(--text-muted);
-  flex: 0 0 auto;
-  font-size: calc(11px * var(--text-scale, 1));
-  opacity: 0.75;
 }

@@ -538,6 +538,7 @@ export function ProjectHome() {
 const PROJECT_TOOL_ROUTE: Record<string, string> = {
   "svg-compose": "compose",
   "screenshot-studio": "studio",
+  "web-store": "web-store",
   "cabra-sound": "sound",
   "expo-assets": "expo",
   "brand-assets": "brand",

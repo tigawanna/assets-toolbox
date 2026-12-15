@@ -59,6 +59,58 @@ export interface ProjectImageSelection extends WebAssetSelection {
   assetId: AssetId;
 }
 
+/** The native dialog reports a cancelled pick as an error. */
+function isCancelledPick(cause: unknown): boolean {
+  return /no image selected/i.test(cause instanceof Error ? cause.message : String(cause));
+}
+
+/**
+ * Import one image from the computer. On desktop this is the native OS file
+ * dialog; in the browser preview it falls back to a plain file input. The image
+ * is stored in the project library and staged as a native handle when the
+ * runtime supports it (the same path used when restoring a source after a
+ * restart).
+ */
+export async function selectNativeImage(
+  projectId: string,
+  role: string,
+): Promise<ProjectImageSelection | null> {
+  const app = getAssetApp();
+  let selection: WebAssetSelection | null;
+  let base64: string;
+
+  if (app) {
+    let selected: AssetInput;
+    try {
+      selected = await app.SelectAssetImage(role);
+    } catch (cause) {
+      if (isCancelledPick(cause)) return null;
+      throw cause;
+    }
+    base64 = await app.GetAssetInputPreview(selected.handle);
+    selection = {
+      input: selected,
+      preview: `data:${selected.mimeType || "image/png"};base64,${base64}`,
+    };
+  } else {
+    selection = await selectWebImage();
+    if (!selection) return null;
+    base64 = selection.preview.split(",").at(-1) ?? "";
+  }
+
+  const asset = await getProjectClient().addAsset(projectId as `p_${string}`, {
+    name: selection.input.name,
+    mime: selection.input.mimeType || "image/png",
+    base64,
+  });
+
+  let input = selection.input;
+  const staged = await app?.StageProjectAsset?.(projectId, asset.id, role);
+  if (staged) input = staged;
+
+  return { ...selection, input, assetId: asset.id as AssetId };
+}
+
 /**
  * Import a project/Pictures/Downloads image through the in-app browser, store
  * it in the project library, and stage a native handle when generation is

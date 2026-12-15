@@ -4,6 +4,7 @@ import { findPackage, type PackageIconName } from "./catalog";
 export const TOOL_PACKAGE_BY_SLUG: Record<string, string> = {
   compose: "svg-compose",
   studio: "screenshot-studio",
+  "web-store": "web-store",
   sound: "cabra-sound",
   expo: "expo-assets",
   brand: "brand-assets",

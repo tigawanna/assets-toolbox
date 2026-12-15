@@ -26,13 +26,14 @@ import (
 
 // Folder names per tool, matching the app's sidebar.
 var assetToolFolders = map[string]string{
-	"compose": "icon-compose",
-	"brand":   "brand-assets",
-	"expo":    "expo-assets",
-	"studio":  "screenshot-studio",
-	"sound":   "cabra-sound",
-	"inspect": "social-inspect",
-	"ai":      "ai-generate",
+	"compose":   "icon-compose",
+	"brand":     "brand-assets",
+	"expo":      "expo-assets",
+	"studio":    "screenshot-studio",
+	"web-store": "web-store",
+	"sound":     "cabra-sound",
+	"inspect":   "social-inspect",
+	"ai":        "ai-generate",
 }
 
 // Assets with no tool of origin (imported by hand) share one folder.

@@ -20,6 +20,27 @@ import (
 // Regenerate after an intentional change: UPDATE_CONTRACTS=1 go test -tags gtk3 -run Contract .
 const filesContractPath = "../../frontend/src/test/contracts/files.json"
 
+// stableModTimes pins file modification times: they change on every run, and
+// the fixture must not.
+func stableModTimes(body any) any {
+	payload, ok := body.(map[string]any)
+	if !ok {
+		return body
+	}
+	entries, ok := payload["entries"].([]any)
+	if !ok {
+		return body
+	}
+	for _, entry := range entries {
+		if item, ok := entry.(map[string]any); ok {
+			if _, ok := item["modified"]; ok {
+				item["modified"] = 0
+			}
+		}
+	}
+	return payload
+}
+
 func TestFilesContractMatchesFixture(t *testing.T) {
 	app, home := newTestFileApp(t)
 	svg := []byte(`<svg xmlns="http://www.w3.org/2000/svg"/>`)
@@ -53,7 +74,7 @@ func TestFilesContractMatchesFixture(t *testing.T) {
 
 	contract := map[string]any{
 		"roots":   get("/api/files/roots"),
-		"list":    get("/api/files/list?root=pictures&path="),
+		"list":    stableModTimes(get("/api/files/list?root=pictures&path=")),
 		"read":    get("/api/files/read?root=pictures&path=logo.svg"),
 		"dropped": map[string]any{"event": FilesDroppedEvent, "payload": droppedBody},
 	}

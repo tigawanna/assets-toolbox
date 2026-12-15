@@ -198,7 +198,7 @@ func (a *App) mcpCatalog() map[string]mcpToolEntry {
 				if root == "" {
 					root = "pictures"
 				}
-				return a.readPickerFile(root, optString(args, "path"))
+				return a.readPickerFile(root, optString(args, "path"), false)
 			},
 		},
 		{

@@ -28,7 +28,7 @@ tasks:
     summary: Runs Wails in development mode
     cmds:
       # Override the frontend port with WAILS_VITE_PORT=7000 wails3 task dev
-      - wails3 dev -config ./build/config.yml -port {{.WAILS_VITE_PORT | default 6174}}
+      - wails3 dev -config ./build/config.yml -port {{.WAILS_VITE_PORT | default 6175}}
 
   # Started by build/config.yml during `wails3 dev`. Wails recognises this exact
   # name and waits for FRONTEND_DEVSERVER_URL (whatever port it is) before

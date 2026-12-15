@@ -899,6 +899,169 @@ export const HELP_GUIDES: HelpGuide[] = [
     ],
   },
   {
+    slug: "web-store",
+    name: "Web Store Shots",
+    summary: "Crop and compose Chrome Web Store images.",
+    whatItIs:
+      "A focused workspace for the Chrome Web Store listing images: 1280 × 800 or 640 × 400 screenshots, a 440 × 280 small promo tile and a 1400 × 560 marquee tile. Crop an existing capture, or compose a new image with a browser window, headline and brand colours.",
+    goodFor: [
+      "Turning an ordinary app screenshot into a clean listing image",
+      "Making a five-image Chrome Web Store screenshot set",
+      "Producing the small and marquee promo tiles",
+      "Kept-on-brand copy and colours across every scene",
+    ],
+    notGoodFor: [
+      "Long App Store or Play Store device strips — use Screenshot Studio",
+      "Recording video or animated previews",
+      "Editing the screenshot's UI itself",
+      "Fine-grained drawing or illustration",
+    ],
+    features: [
+      "Every export is rendered at the exact upload size rather than resized afterwards.",
+      "Screenshots can contain up to five scenes; Save set writes them all as a ZIP.",
+      "Crop mode fills the frame at 100%, so there are no letterbox bars.",
+      "The browser frame uses your website as its address label.",
+      "Compose mode is directly manipulable: drag the headline, brand, supporting line or browser window on the preview.",
+      "Imported images are added to the project library and can be reused in any scene.",
+    ],
+    workflows: [
+      {
+        title: "Crop an existing screenshot",
+        summary: "Get a capture to the listing ratio without distorting it.",
+        steps: [
+          {
+            title: "Pick the listing size",
+            detail:
+              "Choose 1280 × 800 for the recommended screenshot size, or the smaller accepted 640 × 400.",
+          },
+          {
+            title: "Import the capture",
+            detail:
+              "Choose a screenshot with the system file dialog. It is copied into this project.",
+          },
+          {
+            title: "Pan and zoom",
+            detail:
+              "Drag the preview to choose the visible part, then raise zoom to crop tighter. Centre and fit restores the full cover.",
+          },
+          {
+            title: "Save the PNG",
+            detail:
+              "Save PNG writes an exact-size image into the project and lists it in the project assets.",
+          },
+        ],
+      },
+      {
+        title: "Build a listing set from scratch",
+        summary: "A browser window, copy and colour — repeated across up to five scenes.",
+        steps: [
+          {
+            title: "Switch to Build from scratch",
+            detail:
+              "The compose mode starts with one scene. Add scenes for each feature you want to show.",
+          },
+          {
+            title: "Choose a screenshot and brand",
+            detail:
+              "Import the app capture for the active scene, set the brand name, website and optional logo image.",
+          },
+          {
+            title: "Write the story",
+            detail:
+              "Give each scene a headline and supporting line. The renderer picks a readable size and wraps the copy automatically.",
+          },
+          {
+            title: "Set the mood",
+            detail:
+              "Use background, gradient, accent and text colours. Turn the browser frame off for a clean capture.",
+          },
+          {
+            title: "Move things around",
+            detail:
+              "Click the headline, brand, supporting line or browser window on the preview and drag it into place - or nudge it with the arrow keys. Each scene keeps its own positions, and they scale with every listing size. Reset positions restores the automatic layout.",
+          },
+          {
+            title: "Export one or all",
+            detail:
+              "Save PNG exports the active scene; Save set packages every scene as a ZIP at the chosen listing size.",
+          },
+        ],
+      },
+      {
+        title: "Make the promo tiles",
+        summary: "The two Chrome Web Store promo images reuse the same copy and colours.",
+        steps: [
+          {
+            title: "Pick a promo size",
+            detail:
+              "Small promo tile is 440 × 280; Marquee promo tile is the wide 1400 × 560 banner.",
+          },
+          {
+            title: "Compose the tile",
+            detail:
+              "The layout changes to suit the ratio, keeping the logo, headline and a compact browser window.",
+          },
+          {
+            title: "Export it",
+            detail:
+              "Save PNG writes the exact promo-tile size. Switch sizes to make the other one from the same scene.",
+          },
+        ],
+      },
+    ],
+    controls: [
+      {
+        keys: ["Click"],
+        title: "Editing mode",
+        detail: "Switch between cropping an existing image and composing a new one.",
+        target: '[data-tour="web-store-mode"]',
+        tour: "Crop a capture, or switch here to build a listing image from scratch.",
+      },
+      {
+        keys: ["Click"],
+        title: "Listing size",
+        detail: "Pick a screenshot or promo tile size. Every size has its own exact output ratio.",
+        target: '[data-tour="web-store-size"]',
+        tour: "These are the Chrome Web Store sizes. Pick one before you export.",
+      },
+      {
+        keys: ["Click"],
+        title: "Source image",
+        detail: "Import the screenshot that crop mode will fit into the listing frame.",
+        target: '[data-tour="web-store-source"]',
+        tour: "Choose the screenshot to crop. It is copied into this project.",
+      },
+      {
+        keys: ["Drag"],
+        title: "Reposition the crop",
+        detail: "Drag the preview to move the visible area. The zoom slider tightens the frame.",
+        target: '[data-tour="web-store-preview"]',
+        tour: "Drag the preview to choose which part of the screenshot stays visible.",
+      },
+      {
+        keys: ["Click"],
+        title: "Scenes",
+        detail: "Add up to five listing screenshots and switch between them while editing.",
+        target: '[data-tour="web-store-scenes"]',
+        tour: "Each scene becomes its own listing screenshot. Five is the store limit.",
+      },
+      {
+        keys: ["Click"],
+        title: "Headline and supporting line",
+        detail: "The copy for the active scene. The canvas wraps it inside the safe area.",
+        target: '[data-tour="web-store-copy"]',
+        tour: "Write one promise per scene — the renderer handles the wrapping.",
+      },
+      {
+        keys: ["Click"],
+        title: "Save PNG",
+        detail: "Export the active scene at the selected size.",
+        target: '[data-tour="web-store-export"]',
+        tour: "Save PNG exports the current scene at the exact size the store expects.",
+      },
+    ],
+  },
+  {
     slug: "sound",
     name: "Cabra Sound",
     summary: "Find and export UI sounds.",
@@ -1483,6 +1646,7 @@ export const QUICK_STARTS: QuickStart[] = [
   { slug: "compose", workflow: 0 },
   { slug: "brand", workflow: 0 },
   { slug: "studio", workflow: 0 },
+  { slug: "web-store", workflow: 0 },
   { slug: "inspect", workflow: 0 },
   { slug: "expo", workflow: 0 },
   { slug: "sound", workflow: 0 },
@@ -1507,6 +1671,7 @@ export const HELP_TOOL_PACKAGES: Record<string, string> = {
   brand: "brand-assets",
   expo: "expo-assets",
   studio: "screenshot-studio",
+  "web-store": "web-store",
   sound: "cabra-sound",
 };
 

@@ -10,6 +10,24 @@ shows the released entries below, so an update can explain itself without openin
 
 ## [Unreleased]
 
+## [0.2.8] - 2026-12-15
+
+### Added
+
+- **Web Store Shots.** A new tool for Chrome Web Store listing images. Crop an existing
+  screenshot to the 1280 × 800 or 640 × 400 listing ratio without letterboxing, or compose a new
+  image from scratch with a browser window, headline, supporting line, logo and colours. Build up
+  to five screenshot scenes and export them as a set, plus the 440 × 280 small promo tile and
+  1400 × 560 marquee tile. Every export is rendered at the exact upload size.
+
+### Changed
+
+- In Web Store Shots' compose mode you can drag the headline, brand, supporting line and browser
+  window on the preview (or nudge them with the arrow keys), with positions kept per scene.
+- The project file picker is now a thumbnail grid with sorting by newest, name or size - and
+  Web Store Shots offers it next to the system file dialog.
+
+
 ## [0.2.7] - 2026-12-12
 
 ### Added

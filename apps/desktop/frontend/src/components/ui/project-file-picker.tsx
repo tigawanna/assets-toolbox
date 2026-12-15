@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useState } from "react";
-import { ArrowLeft, Check, FileCode2, Folder, Image as ImageIcon, Library, X } from "lucide-react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { ArrowLeft, Check, Folder, Image as ImageIcon, Library, X } from "lucide-react";
 
 import type { FileEntry, FileRoot, PickedFile, PickFilesOptions } from "../../lib/project-files";
 import { listFiles, listRoots, readFile } from "../../lib/project-files";
@@ -13,6 +13,51 @@ import {
 } from "./project-file-picker-library";
 
 import "./project-file-picker.css";
+
+type SortKey = "newest" | "name" | "size";
+
+const SORT_OPTIONS: Array<{ value: SortKey; label: string }> = [
+  { value: "newest", label: "Newest" },
+  { value: "name", label: "Name" },
+  { value: "size", label: "Size" },
+];
+
+/** How many thumbnails load at once; each one decodes a file on the backend. */
+const THUMB_CONCURRENCY = 4;
+
+function thumbKey(rootId: string, path: string): string {
+  return `${rootId}:${path}`;
+}
+
+function formatSize(bytes: number): string {
+  if (bytes >= 1024 * 1024) return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+  if (bytes >= 1024) return `${Math.round(bytes / 1024)} KB`;
+  return `${bytes} B`;
+}
+
+/** Folders first, then files ordered by the chosen key. */
+function compareEntries(sort: SortKey): (a: FileEntry, b: FileEntry) => number {
+  if (sort === "name") {
+    return (a, b) =>
+      a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: "base" });
+  }
+  if (sort === "size") return (a, b) => (b.size ?? 0) - (a.size ?? 0);
+  return (a, b) => (b.modified ?? 0) - (a.modified ?? 0);
+}
+
+function sortEntries(entries: FileEntry[], sort: SortKey): FileEntry[] {
+  const folders = entries
+    .filter((entry) => entry.type === "dir")
+    .sort((a, b) => a.name.localeCompare(b.name));
+  const files = entries.filter((entry) => entry.type !== "dir");
+  return [...folders, ...files.sort(compareEntries(sort))];
+}
+
+function EntryArt({ entry, thumb }: { entry: FileEntry; thumb?: string }) {
+  if (entry.type === "dir") return <Folder size={20} />;
+  if (thumb) return <img alt="" src={thumb} />;
+  return <ImageIcon size={18} />;
+}
 
 export function ProjectFilePicker({
   options,
@@ -30,12 +75,17 @@ export function ProjectFilePicker({
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [sort, setSort] = useState<SortKey>("newest");
   // Assets saved in the open project come first: they are what most imports want.
   const [projectId] = useState(() =>
     options.includeProjectAssets === false ? null : getActiveProjectId(),
   );
   const [libraryAssets, setLibraryAssets] = useState<AssetRecord[]>([]);
   const [thumbs, setThumbs] = useState<Record<string, string>>({});
+  // Folder thumbnails are display-only; the full file is read again on import.
+  const [fileThumbs, setFileThumbs] = useState<Record<string, string>>({});
+  const thumbRequests = useRef(new Map<string, Promise<string>>());
+  const loadedThumbs = useRef(new Set<string>());
   const inLibrary = rootId === LIBRARY_ROOT_ID;
 
   useEffect(() => {
@@ -130,7 +180,45 @@ export function ProjectFilePicker({
       entry.type === "dir" || (accept === "svg" ? entry.name.toLowerCase().endsWith(".svg") : true);
   }, [options.accept]);
 
-  const visible = entries.filter(accepts);
+  const visible = useMemo(() => entries.filter(accepts), [entries, accepts]);
+  const sorted = useMemo(() => sortEntries(visible, sort), [visible, sort]);
+
+  useEffect(() => {
+    if (inLibrary || !rootId) return;
+    const pending = sorted.filter(
+      (entry) => entry.type === "file" && !loadedThumbs.current.has(thumbKey(rootId, entry.path)),
+    );
+    if (!pending.length) return;
+    let current = true;
+    let next = 0;
+    const worker = async () => {
+      while (current) {
+        const entry = pending[next];
+        next += 1;
+        if (!entry) return;
+        const key = thumbKey(rootId, entry.path);
+        let request = thumbRequests.current.get(key);
+        if (!request) {
+          request = readFile(rootId, entry.path, { thumb: true }).then((file) => file.dataURL);
+          thumbRequests.current.set(key, request);
+          request.catch(() => thumbRequests.current.delete(key));
+        }
+        try {
+          const dataURL = await request;
+          loadedThumbs.current.add(key);
+          if (!current) return;
+          setFileThumbs((existing) => (existing[key] ? existing : { ...existing, [key]: dataURL }));
+        } catch {
+          // The card keeps its placeholder icon.
+        }
+      }
+    };
+    void Promise.all(Array.from({ length: Math.min(THUMB_CONCURRENCY, pending.length) }, worker));
+    return () => {
+      current = false;
+    };
+  }, [inLibrary, rootId, sorted]);
+
   const chosen = inLibrary
     ? libraryAssets.filter((asset) => selected.has(asset.id))
     : visible.filter((entry) => selected.has(entry.path) && entry.type === "file");
@@ -241,6 +329,26 @@ export function ProjectFilePicker({
           ))}
         </div>
 
+        <div className="pfp-toolbar" hidden={inLibrary}>
+          <span>
+            {visible.length} image{visible.length === 1 ? "" : "s"}
+          </span>
+          <label>
+            Sort
+            <select
+              aria-label="Sort files"
+              value={sort}
+              onChange={(event) => setSort(event.currentTarget.value as SortKey)}
+            >
+              {SORT_OPTIONS.map((option) => (
+                <option key={option.value} value={option.value}>
+                  {option.label}
+                </option>
+              ))}
+            </select>
+          </label>
+        </div>
+
         <div className="pfp-list">
           {busy && <p className="pfp-empty">Loading…</p>}
           {!busy && inLibrary && libraryAssets.length === 0 && (
@@ -249,39 +357,63 @@ export function ProjectFilePicker({
               from a folder tab above.
             </p>
           )}
-          {!busy &&
-            inLibrary &&
-            libraryAssets.map((asset) => (
-              <button
-                className={`pfp-entry pfp-asset${selected.has(asset.id) ? " selected" : ""}`}
-                key={asset.id}
-                onClick={() => toggle(asset.id)}
-                title={asset.name}
-              >
-                <span className="pfp-thumb" aria-hidden="true">
-                  {thumbs[asset.id] ? <img alt="" src={thumbs[asset.id]} /> : null}
-                </span>
-                <span className="pfp-name">{asset.name}</span>
-                <span className="pfp-meta">{libraryAssetSource(asset)}</span>
-                {selected.has(asset.id) && <Check size={14} />}
-              </button>
-            ))}
           {!busy && !inLibrary && visible.length === 0 && (
             <p className="pfp-empty">No images here</p>
           )}
-          {!busy &&
-            !inLibrary &&
-            visible.map((entry) => (
-              <button
-                className={`pfp-entry${selected.has(entry.path) ? " selected" : ""}`}
-                key={entry.path}
-                onClick={() => openEntry(entry)}
-              >
-                {entry.type === "dir" ? <Folder size={15} /> : <FileCode2 size={15} />}
-                <span className="pfp-name">{entry.name}</span>
-                {entry.type === "file" && selected.has(entry.path) && <Check size={14} />}
-              </button>
-            ))}
+          <div className="pfp-grid">
+            {!busy &&
+              inLibrary &&
+              libraryAssets.map((asset) => (
+                <button
+                  className={`pfp-card${selected.has(asset.id) ? " selected" : ""}`}
+                  key={asset.id}
+                  onClick={() => toggle(asset.id)}
+                  title={asset.name}
+                >
+                  <span className="pfp-card-art" aria-hidden="true">
+                    {thumbs[asset.id] ? (
+                      <img alt="" src={thumbs[asset.id]} />
+                    ) : (
+                      <ImageIcon size={18} />
+                    )}
+                  </span>
+                  <span className="pfp-card-label">
+                    <span className="pfp-card-name">{asset.name}</span>
+                    <span className="pfp-card-meta">{libraryAssetSource(asset)}</span>
+                  </span>
+                  {selected.has(asset.id) && <Check className="pfp-card-check" size={13} />}
+                </button>
+              ))}
+            {!busy &&
+              !inLibrary &&
+              sorted.map((entry) => {
+                const key = thumbKey(rootId, entry.path);
+                const isDir = entry.type === "dir";
+                return (
+                  <button
+                    className={`pfp-card${isDir ? " is-dir" : ""}${
+                      selected.has(entry.path) ? " selected" : ""
+                    }`}
+                    key={entry.path}
+                    onClick={() => openEntry(entry)}
+                    title={entry.name}
+                  >
+                    <span className="pfp-card-art" aria-hidden="true">
+                      <EntryArt entry={entry} thumb={fileThumbs[key]} />
+                    </span>
+                    <span className="pfp-card-label">
+                      <span className="pfp-card-name">{entry.name}</span>
+                      {!isDir && entry.size ? (
+                        <span className="pfp-card-meta">{formatSize(entry.size)}</span>
+                      ) : null}
+                    </span>
+                    {!isDir && selected.has(entry.path) && (
+                      <Check className="pfp-card-check" size={13} />
+                    )}
+                  </button>
+                );
+              })}
+          </div>
         </div>
 
         {error && <p className="pfp-error">{error}</p>}

@@ -13,6 +13,7 @@ describe("TanStack desktop routes", () => {
     ["/packages/svg-compose", "/packages/svg-compose"],
     ["/packages/screenshot-studio", "/packages/screenshot-studio"],
     ["/packages/screenshot-studio/board/launch", "/packages/screenshot-studio/board/$projectId"],
+    ["/packages/web-store", "/packages/$slug"],
     ["/packages/cabra-sound", "/packages/cabra-sound"],
     ["/packages/social-inspect", "/packages/social-inspect"],
     ["/packages/expo-assets", "/packages/expo-assets"],

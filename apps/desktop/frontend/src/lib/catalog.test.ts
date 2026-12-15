@@ -4,7 +4,7 @@ import { filterPackages, findPackage, toolPackages } from "./catalog";
 
 describe("desktop catalog", () => {
   it("registers every tool with a stable TanStack route", () => {
-    expect(toolPackages).toHaveLength(7);
+    expect(toolPackages).toHaveLength(8);
     for (const tool of toolPackages) {
       expect(tool.route).toBe(`/packages/${tool.id}`);
       expect(findPackage(tool.id)).toBe(tool);
@@ -17,5 +17,6 @@ describe("desktop catalog", () => {
       "brand-assets",
       "expo-assets",
     ]);
+    expect(filterPackages("chrome web store", "All").map((tool) => tool.id)).toEqual(["web-store"]);
   });
 });

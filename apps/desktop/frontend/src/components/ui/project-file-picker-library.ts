@@ -24,6 +24,7 @@ const TOOL_NAMES: Record<ToolId, string> = {
   brand: "Brand Assets",
   expo: "Expo Assets",
   studio: "Screenshot Studio",
+  "web-store": "Web Store Shots",
   sound: "Cabra Sound",
   inspect: "Social Inspect",
   ai: "AI Generate",

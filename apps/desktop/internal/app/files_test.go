@@ -1,8 +1,13 @@
 package app
 
 import (
+	"bytes"
+	"encoding/base64"
 	"encoding/json"
 	"fmt"
+	"image"
+	"image/color"
+	"image/png"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -97,6 +102,64 @@ func TestFilesHandlerListsAndReadsImages(t *testing.T) {
 	handler.ServeHTTP(escape, httptest.NewRequest(http.MethodGet, "/api/files/read?root=pictures&path=../notes.txt", nil))
 	if escape.Code != http.StatusBadRequest {
 		t.Fatalf("escape status = %d, want 400", escape.Code)
+	}
+}
+
+func TestFilesHandlerServesShrunkThumbnails(t *testing.T) {
+	app, home := newTestFileApp(t)
+	pictures := filepath.Join(home, "Pictures")
+	source := image.NewRGBA(image.Rect(0, 0, 640, 480))
+	for x := 0; x < 640; x++ {
+		for y := 0; y < 480; y++ {
+			source.Set(x, y, color.RGBA{R: uint8(x % 256), G: uint8(y % 256), B: 120, A: 255})
+		}
+	}
+	var encoded bytes.Buffer
+	if err := png.Encode(&encoded, source); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(pictures, "shot.png"), encoded.Bytes(), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	handler := app.filesHandler()
+	thumb := httptest.NewRecorder()
+	handler.ServeHTTP(thumb, httptest.NewRequest(http.MethodGet, "/api/files/read?root=pictures&path=shot.png&thumb=1", nil))
+	if thumb.Code != http.StatusOK {
+		t.Fatalf("thumb status = %d: %s", thumb.Code, thumb.Body.String())
+	}
+	var result struct {
+		DataURL string `json:"dataURL"`
+	}
+	if err := json.Unmarshal(thumb.Body.Bytes(), &result); err != nil {
+		t.Fatal(err)
+	}
+	comma := strings.IndexByte(result.DataURL, ',')
+	if comma < 0 || !strings.HasPrefix(result.DataURL, "data:image/png;base64,") {
+		t.Fatalf("thumb dataURL = %q", result.DataURL)
+	}
+	raw, err := base64.StdEncoding.DecodeString(result.DataURL[comma+1:])
+	if err != nil {
+		t.Fatal(err)
+	}
+	preview, err := png.Decode(bytes.NewReader(raw))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if bounds := preview.Bounds(); bounds.Dx() != 320 || bounds.Dy() != 240 {
+		t.Fatalf("thumb size = %v, want 320x240", bounds)
+	}
+
+	full := httptest.NewRecorder()
+	handler.ServeHTTP(full, httptest.NewRequest(http.MethodGet, "/api/files/read?root=pictures&path=shot.png", nil))
+	var original struct {
+		DataURL string `json:"dataURL"`
+	}
+	if err := json.Unmarshal(full.Body.Bytes(), &original); err != nil {
+		t.Fatal(err)
+	}
+	if original.DataURL == result.DataURL {
+		t.Fatal("the full read should not be shrunk")
 	}
 }
 

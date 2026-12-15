@@ -5,6 +5,7 @@ export type PackageIconName =
   | "swatchbook"
   | "device"
   | "frame"
+  | "monitor"
   | "waveform"
   | "sparkles";
 export type ToolId =
@@ -13,6 +14,7 @@ export type ToolId =
   | "brand-assets"
   | "expo-assets"
   | "screenshot-studio"
+  | "web-store"
   | "cabra-sound"
   | "ai-generate";
 export type ToolRoute = `/packages/${ToolId}`;
@@ -99,6 +101,20 @@ const packageSeed = [
     source: "packages/screenshot-studio",
     stack: "TanStack Router + Konva",
     mount: "Original React canvas with browser-local board storage",
+    mounted: true,
+  },
+  {
+    id: "web-store",
+    name: "Web Store Shots",
+    shortName: "Web Store Shots",
+    description:
+      "Crop or compose Chrome Web Store screenshots and promo tiles at the exact listing sizes.",
+    category: "Create",
+    icon: "monitor",
+    tags: ["Chrome Web Store", "Screenshots", "Promo tiles"],
+    source: "apps/desktop/frontend/src/routes/WebStoreRoute.tsx",
+    stack: "React + Canvas",
+    mount: "Desktop-only screen; exports exact Chrome Web Store asset sizes",
     mounted: true,
   },
   {

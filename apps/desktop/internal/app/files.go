@@ -1,13 +1,22 @@
 package app
 
 import (
+	"bytes"
 	"encoding/base64"
 	"fmt"
+	"image"
+	_ "image/gif"
+	_ "image/jpeg"
+	"image/png"
+	"math"
 	"net/http"
 	"os"
 	"path/filepath"
 	"sort"
 	"strings"
+
+	"golang.org/x/image/draw"
+	_ "golang.org/x/image/webp"
 
 	"github.com/tigawanna/assets-toolbox/apps/desktop/internal/httpx"
 )
@@ -35,11 +44,12 @@ type fileRoot struct {
 }
 
 type fileEntry struct {
-	Name string `json:"name"`
-	Path string `json:"path"`
-	Type string `json:"type"`
-	Size int64  `json:"size,omitempty"`
-	Mime string `json:"mime,omitempty"`
+	Name     string `json:"name"`
+	Path     string `json:"path"`
+	Type     string `json:"type"`
+	Size     int64  `json:"size,omitempty"`
+	Mime     string `json:"mime,omitempty"`
+	Modified int64  `json:"modified,omitempty"`
 }
 
 // fileRoots exposes the current project folder plus the conventional image
@@ -135,7 +145,14 @@ func (a *App) listPickerFiles(rootID, relative string) (string, []fileEntry, err
 		if err != nil || info.Size() > maxPickerFileBytes {
 			continue
 		}
-		entries = append(entries, fileEntry{Name: name, Path: path, Type: "file", Size: info.Size(), Mime: mime})
+		entries = append(entries, fileEntry{
+			Name:     name,
+			Path:     path,
+			Type:     "file",
+			Size:     info.Size(),
+			Mime:     mime,
+			Modified: info.ModTime().UnixMilli(),
+		})
 	}
 	sort.Slice(entries, func(i, j int) bool {
 		if entries[i].Type != entries[j].Type {
@@ -146,7 +163,7 @@ func (a *App) listPickerFiles(rootID, relative string) (string, []fileEntry, err
 	return relative, entries, nil
 }
 
-func (a *App) readPickerFile(rootID, relative string) (map[string]any, error) {
+func (a *App) readPickerFile(rootID, relative string, thumb bool) (map[string]any, error) {
 	root, ok := a.resolveFileRoot(rootID)
 	if !ok {
 		return nil, fmt.Errorf("unknown folder")
@@ -155,7 +172,51 @@ func (a *App) readPickerFile(rootID, relative string) (map[string]any, error) {
 	if err != nil {
 		return nil, err
 	}
-	return readImageFile(path)
+	file, err := readImageFile(path)
+	if err != nil || !thumb {
+		return file, err
+	}
+	if dataURL, ok := file["dataURL"].(string); ok {
+		file["dataURL"] = thumbDataURL(dataURL)
+	}
+	return file, nil
+}
+
+// thumbMaxSide bounds the decoded preview. The picker grid shows cards a few
+// hundred pixels wide, so a folder of full-size screenshots stays cheap.
+const thumbMaxSide = 320
+
+// thumbDataURL shrinks one image data URL for the picker grid. Formats Go
+// cannot decode (SVG, AVIF) are returned unchanged: the webview can still show
+// them, and the grid falls back to the original artwork.
+func thumbDataURL(dataURL string) string {
+	comma := strings.IndexByte(dataURL, ',')
+	if comma < 0 || !strings.HasPrefix(dataURL, "data:") {
+		return dataURL
+	}
+	data, err := base64.StdEncoding.DecodeString(dataURL[comma+1:])
+	if err != nil {
+		return dataURL
+	}
+	source, _, err := image.Decode(bytes.NewReader(data))
+	if err != nil {
+		return dataURL
+	}
+	bounds := source.Bounds()
+	width, height := bounds.Dx(), bounds.Dy()
+	if width <= thumbMaxSide && height <= thumbMaxSide {
+		return dataURL
+	}
+	scale := float64(thumbMaxSide) / float64(max(width, height))
+	targetWidth := max(1, int(math.Round(float64(width)*scale)))
+	targetHeight := max(1, int(math.Round(float64(height)*scale)))
+	target := image.NewRGBA(image.Rect(0, 0, targetWidth, targetHeight))
+	draw.CatmullRom.Scale(target, target.Bounds(), source, bounds, draw.Over, nil)
+	var encoded bytes.Buffer
+	if err := png.Encode(&encoded, target); err != nil {
+		return dataURL
+	}
+	return "data:image/png;base64," + base64.StdEncoding.EncodeToString(encoded.Bytes())
 }
 
 // readImageFile loads one supported image as a data URL, enforcing the same
@@ -229,7 +290,11 @@ func (a *App) filesHandler() http.Handler {
 			}
 			httpx.WriteJSON(w, http.StatusOK, map[string]any{"path": path, "entries": entries})
 		case "/api/files/read":
-			file, err := a.readPickerFile(r.URL.Query().Get("root"), r.URL.Query().Get("path"))
+			file, err := a.readPickerFile(
+				r.URL.Query().Get("root"),
+				r.URL.Query().Get("path"),
+				r.URL.Query().Get("thumb") == "1",
+			)
 			if err != nil {
 				http.Error(w, err.Error(), http.StatusBadRequest)
 				return

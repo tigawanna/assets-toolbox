@@ -96,7 +96,7 @@ describe("project assets source", () => {
     expect(host.textContent).toContain("mark.svg");
     expect(host.textContent).not.toContain("old.png");
 
-    const entry = host.querySelector<HTMLButtonElement>(".pfp-asset");
+    const entry = host.querySelector<HTMLButtonElement>(".pfp-card");
     await act(async () => entry?.click());
     const importButton = Array.from(host.querySelectorAll("button")).find((button) =>
       button.textContent?.startsWith("Import"),

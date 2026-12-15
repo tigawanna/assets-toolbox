@@ -25,6 +25,7 @@ const TOOL_LABELS: Record<string, string> = {
   brand: "Brand Assets",
   expo: "Expo Assets",
   studio: "Screenshot Studio",
+  "web-store": "Web Store Shots",
   compose: "Icon Compose",
   sound: "Cabra Sound",
   inspect: "Social Inspect",

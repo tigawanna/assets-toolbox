@@ -144,22 +144,45 @@ func newAssetHandle() (string, error) {
 	return hex.EncodeToString(bytes), nil
 }
 
+// iconImageRoles are the roles consumed by the asset generators, which only
+// accept SVG or PNG artwork.
+func isIconImageRole(role string) bool {
+	switch role {
+	case "icon", "darkIcon", "tintedIcon":
+		return true
+	}
+	return false
+}
+
+// previewableImageExtensions can be shown in the webview and stored in the
+// project library. Icon roles are still limited to SVG/PNG.
+var previewableImageExtensions = map[string]bool{
+	".png": true, ".jpg": true, ".jpeg": true, ".webp": true,
+	".svg": true, ".gif": true, ".avif": true, ".ico": true,
+}
+
 // SelectAssetImage opens a native file dialog and registers a handle for the
 // selected source image. The WebView never chooses an arbitrary filesystem path.
 func (a *App) SelectAssetImage(role string) (AssetInput, error) {
-	switch role {
-	case "icon", "darkIcon", "tintedIcon":
-	default:
-		return AssetInput{}, fmt.Errorf("unknown image role %q", role)
+	role = strings.TrimSpace(role)
+	if role == "" {
+		return AssetInput{}, errors.New("an image role is required")
+	}
+	iconRole := isIconImageRole(role)
+
+	filter := application.FileFilter{
+		DisplayName: "Image",
+		Pattern:     "*.png;*.jpg;*.jpeg;*.webp;*.svg;*.gif;*.avif;*.ico",
+	}
+	if iconRole {
+		filter = application.FileFilter{DisplayName: "SVG or PNG", Pattern: "*.svg;*.png"}
 	}
 
 	selected, err := a.app.Dialog.OpenFileWithOptions(&application.OpenFileDialogOptions{
 		Title:          "Choose a source image",
 		Directory:      directories.Existing(a.directories.Get(directories.KeyOpen)),
 		CanChooseFiles: true,
-		Filters: []application.FileFilter{
-			{DisplayName: "SVG or PNG", Pattern: "*.svg;*.png"},
-		},
+		Filters:        []application.FileFilter{filter},
 	}).PromptForSingleSelection()
 	if err != nil {
 		return AssetInput{}, err
@@ -176,8 +199,12 @@ func (a *App) SelectAssetImage(role string) (AssetInput, error) {
 		return AssetInput{}, errors.New("the selected image must be a regular file under 8 MiB")
 	}
 	extension := strings.ToLower(filepath.Ext(selected))
-	if extension != ".svg" && extension != ".png" {
-		return AssetInput{}, errors.New("choose an SVG or PNG image")
+	if iconRole {
+		if extension != ".svg" && extension != ".png" {
+			return AssetInput{}, errors.New("choose an SVG or PNG image")
+		}
+	} else if !previewableImageExtensions[extension] {
+		return AssetInput{}, errors.New("choose an image file")
 	}
 
 	handle, err := newAssetHandle()

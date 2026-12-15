@@ -1,6 +1,6 @@
 import { notifySaved } from "./toast";
 
-export type ExportTool = "compose" | "studio" | "brand" | "expo";
+export type ExportTool = "compose" | "studio" | "brand" | "expo" | "web-store";
 
 /** Native export bindings. Optional so browser previews keep their downloads. */
 export interface ExportApp {

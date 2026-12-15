@@ -144,9 +144,10 @@ for (const watcher of uiWatchers) {
   });
 }
 
-// The frontend dev server defaults to 6174; set WAILS_VITE_PORT to use another
-// port. wails3 uses it for FRONTEND_DEVSERVER_URL and passes it on to Vite.
-const devPort = process.env.WAILS_VITE_PORT || "6174";
+// The frontend dev server uses this app's own port (6175), separate from the
+// Wails defaults (9245 in v3, 34115 in v2); set WAILS_VITE_PORT to override it.
+// wails3 uses it for FRONTEND_DEVSERVER_URL and passes it on to Vite.
+const devPort = process.env.WAILS_VITE_PORT || "6175";
 const cliArgs = command === "dev" ? [command, "-port", devPort, ...args] : [command, ...args];
 const child = spawn("wails3", cliArgs, {
   cwd: desktopDirectory,

@@ -11,6 +11,8 @@ export type FileEntry = {
   type: "dir" | "file";
   size?: number;
   mime?: string;
+  /** Milliseconds since the epoch, from the Go fileEntry JSON. */
+  modified?: number;
 };
 // Matches the Go JSON key in readImageFile (files.go).
 export type PickedFile = { name: string; mime: string; dataURL: string };
@@ -46,8 +48,13 @@ export async function listFiles(
   return getJson(`/api/files/list?${query}`);
 }
 
-export async function readFile(root: string, path: string): Promise<PickedFile> {
+export async function readFile(
+  root: string,
+  path: string,
+  options: { thumb?: boolean } = {},
+): Promise<PickedFile> {
   const query = new URLSearchParams({ root, path });
+  if (options.thumb) query.set("thumb", "1");
   return getJson(`/api/files/read?${query}`);
 }
 

@@ -30,6 +30,9 @@ const SvgComposeRoute = lazy(() =>
 const AiGenerateRoute = lazy(() =>
   import("./AiGenerateRoute").then((module) => ({ default: module.AiGenerateRoute })),
 );
+const WebStoreRoute = lazy(() =>
+  import("./WebStoreRoute").then((module) => ({ default: module.WebStoreRoute })),
+);
 const Studio = lazy(() =>
   import("@tigawanna/screenshot-studio/ui").then((module) => ({
     default: module.Studio,
@@ -99,6 +102,12 @@ function ProjectTool({ tool, projectId }: { tool: ToolId; projectId: `p_${string
       );
     case "studio":
       return <ProjectStudio projectId={projectId} />;
+    case "web-store":
+      return (
+        <ToolTourHost slug="web-store">
+          <WebStoreRoute />
+        </ToolTourHost>
+      );
     case "ai":
       return <AiGenerateRoute />;
     default:
