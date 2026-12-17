@@ -9,9 +9,7 @@
           "name": "logo.svg"
         }
       ],
-      "skipped": [
-        "notes.txt"
-      ],
+      "skipped": ["notes.txt"],
       "x": 12,
       "y": 34
     }

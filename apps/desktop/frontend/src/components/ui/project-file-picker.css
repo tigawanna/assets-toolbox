@@ -189,8 +189,8 @@
 .pfp-card-art {
   align-items: center;
   aspect-ratio: 4 / 3;
-  background: repeating-conic-gradient(rgb(128 128 128 / 18%) 0 25%, transparent 0 50%) 0 0 /
-    10px 10px;
+  background: repeating-conic-gradient(rgb(128 128 128 / 18%) 0 25%, transparent 0 50%) 0 0 / 10px
+    10px;
   border-radius: 5px;
   color: var(--text-subtle);
   display: grid;

@@ -27,7 +27,6 @@ shows the released entries below, so an update can explain itself without openin
 - The project file picker is now a thumbnail grid with sorting by newest, name or size - and
   Web Store Shots offers it next to the system file dialog.
 
-
 ## [0.2.7] - 2026-12-12
 
 ### Added
