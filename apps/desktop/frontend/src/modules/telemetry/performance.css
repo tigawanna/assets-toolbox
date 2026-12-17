@@ -1,0 +1,141 @@
+.perf-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 18px;
+  padding: 18px 0 0;
+  scroll-margin-top: 16px;
+}
+@media (max-width: 900px) {
+  .perf-grid {
+    grid-template-columns: 1fr;
+  }
+}
+.perf-muted {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: var(--font-size-small, 12px);
+}
+.perf-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+}
+.perf-stats {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+  margin: 0;
+}
+.perf-stats dt {
+  color: var(--text-muted);
+  font-size: var(--font-size-small, 12px);
+}
+.perf-stats dd {
+  margin: 0;
+  font-size: 18px;
+  font-variant-numeric: tabular-nums;
+}
+.perf-chart {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0;
+}
+.perf-chart figcaption {
+  display: flex;
+  justify-content: space-between;
+  color: var(--text-muted);
+  font-size: 11px;
+}
+.perf-chart svg {
+  width: 100%;
+  height: 112px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+}
+.perf-bars {
+  display: flex;
+  height: 110px;
+  align-items: stretch;
+  gap: 4px;
+}
+.perf-bar {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  justify-content: flex-end;
+  gap: 4px;
+  min-width: 0;
+}
+/* Bar height comes from --bar-height, set per bar in charts.tsx. */
+.perf-bar-fill {
+  display: block;
+  height: var(--bar-height, 0%);
+  border-radius: 3px 3px 0 0;
+  background: var(--accent);
+  opacity: 0.75;
+}
+.perf-bar small {
+  overflow: hidden;
+  color: var(--text-muted);
+  font-size: 10px;
+  text-align: center;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.perf-spikes {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.perf-spikes li {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 8px 0;
+  border-top: 1px solid var(--line);
+}
+.perf-spikes li:first-child {
+  border-top: 0;
+}
+.perf-toggle {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  cursor: pointer;
+}
+.perf-toggle span {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.perf-toggle small {
+  color: var(--text-muted);
+}
+.perf-select {
+  padding: 4px 8px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  color: var(--text);
+}
+.perf-clear {
+  width: auto;
+  padding: 6px 10px;
+}
+.perf-numeric {
+  font-variant-numeric: tabular-nums;
+}
+.perf-tone-accent {
+  color: var(--accent);
+}
+.perf-tone-muted {
+  color: var(--text-muted);
+}
+.perf-tone-bright {
+  color: var(--accent-bright);
+}

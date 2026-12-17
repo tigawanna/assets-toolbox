@@ -6,6 +6,7 @@ import (
 	"log"
 	"net/http"
 	"os"
+	"path/filepath"
 	"runtime"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
@@ -15,11 +16,13 @@ import (
 	"github.com/tigawanna/assets-toolbox/apps/desktop/internal/app"
 	"github.com/tigawanna/assets-toolbox/apps/desktop/internal/buildinfo"
 	"github.com/tigawanna/assets-toolbox/apps/desktop/internal/desktopentry"
+	"github.com/tigawanna/assets-toolbox/apps/desktop/internal/fsutil"
 	"github.com/tigawanna/assets-toolbox/apps/desktop/internal/headless"
 	"github.com/tigawanna/assets-toolbox/apps/desktop/internal/keybindings"
 	"github.com/tigawanna/assets-toolbox/apps/desktop/internal/projects"
 	"github.com/tigawanna/assets-toolbox/apps/desktop/internal/singleinstance"
 	"github.com/tigawanna/assets-toolbox/apps/desktop/internal/socialinspect"
+	"github.com/tigawanna/assets-toolbox/apps/desktop/internal/telemetry"
 	"github.com/tigawanna/assets-toolbox/apps/desktop/internal/updater"
 )
 
@@ -31,6 +34,12 @@ var assets embed.FS
 //
 //go:embed build/appicon.png
 var appIcon []byte
+
+func init() {
+	// Typed events for the generated bindings (frontend/bindings/events).
+	application.RegisterEvent[telemetry.Sample](telemetry.SampleEvent)
+	application.RegisterEvent[telemetry.Spike](telemetry.SpikeEvent)
+}
 
 // appVersion is overridden at build time with -X main.appVersion=<release tag without v>.
 var appVersion = "0.1.0"
@@ -85,6 +94,24 @@ func main() {
 	// servers above: its proxy spends the user's API credit.
 	aiHandler := ai.NewService(ai.NewKeyStore(ai.DefaultKeysFallbackPath()), logger.Slog()).Handler()
 
+	// Performance monitor: CPU and memory of the app and its WebView every
+	// 2 s, spikes with what was running, unclean exits. Settings → Performance.
+	telemetryMonitor := telemetry.NewMonitor(telemetry.Options{
+		DBPath:       filepath.Join(fsutil.DataRoot(), "telemetry.db"),
+		SettingsPath: filepath.Join(fsutil.DataRoot(), "telemetry.json"),
+		Log:          logger.Slog(),
+		OnSample: func(sample telemetry.Sample) {
+			if wails := application.Get(); wails != nil {
+				wails.Event.Emit(telemetry.SampleEvent, sample)
+			}
+		},
+		OnSpike: func(spike telemetry.Spike) {
+			if wails := application.Get(); wails != nil {
+				wails.Event.Emit(telemetry.SpikeEvent, spike)
+			}
+		},
+	})
+
 	wailsApp := application.New(application.Options{
 		Name:   buildinfo.Name,
 		Icon:   appIcon,
@@ -95,6 +122,7 @@ func main() {
 		KeyBindings: keybindings.UndoRedo(runtime.GOOS),
 		Services: []application.Service{
 			application.NewService(desktop),
+			application.NewService(telemetry.NewService(telemetryMonitor)),
 		},
 		Assets: application.AssetOptions{
 			Handler: app.SPAHandler(frontend),

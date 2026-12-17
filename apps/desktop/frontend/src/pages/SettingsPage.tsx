@@ -6,6 +6,7 @@ import {
   type FormEvent,
   type ReactNode,
 } from "react";
+import { PerformanceSettings } from "../modules/telemetry/PerformanceSettings";
 import { Link, useNavigate, useParams } from "@tanstack/react-router";
 import {
   ArrowLeft,
@@ -729,6 +730,8 @@ function SettingsView({ back, projectId }: { back: ReactNode; projectId?: string
           </div>
         </section>
       </div>
+
+      <PerformanceSettings />
     </section>
   );
 }

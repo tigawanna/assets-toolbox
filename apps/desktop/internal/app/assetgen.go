@@ -16,6 +16,8 @@ import (
 
 	"github.com/tigawanna/assets-toolbox/apps/desktop/internal/assetgen"
 	"github.com/tigawanna/assets-toolbox/apps/desktop/internal/directories"
+
+	"github.com/tigawanna/assets-toolbox/apps/desktop/internal/telemetry"
 )
 
 const maxAssetInputBytes = 8 << 20
@@ -249,6 +251,7 @@ func (a *App) GetAssetInputPreview(handle string) (string, error) {
 
 // GenerateExpoAssets runs the canonical Expo generator in an isolated job.
 func (a *App) GenerateExpoAssets(request ExpoGenerateRequest) (assetgen.Result, error) {
+	defer telemetry.Begin("generate: expo assets")()
 	if request.Icon == "" {
 		return assetgen.Result{}, errors.New("choose a primary icon")
 	}
@@ -302,6 +305,7 @@ func (a *App) GenerateExpoAssets(request ExpoGenerateRequest) (assetgen.Result, 
 
 // GenerateBrandAssets runs the canonical icon/OG/manifest generators in an isolated job.
 func (a *App) GenerateBrandAssets(request BrandGenerateRequest) (assetgen.Result, error) {
+	defer telemetry.Begin("generate: brand assets")()
 	if request.Icon == "" {
 		return assetgen.Result{}, errors.New("choose a brand icon")
 	}

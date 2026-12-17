@@ -1,4 +1,5 @@
 import { Check, Copy, FolderOpen } from "lucide-react";
+import { PerfStatusItem } from "../../modules/telemetry/PerfStatusItem";
 
 export interface StatusBarProps {
   backendLabel: string;
@@ -57,6 +58,7 @@ export function StatusBar({
         ) : null}
       </div>
       <div className="statusbar-group">
+        <PerfStatusItem />
         <span className="statusbar-item muted" title={backendLabel}>
           <span className={`statusbar-dot${connected ? " ok" : ""}`} aria-hidden="true" />
           <span>{backendLabel}</span>
