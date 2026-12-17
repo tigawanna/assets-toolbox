@@ -45,6 +45,15 @@ for (const type of ["dragenter", "dragover", "drop"]) {
   );
 }
 
+// Dev-only element picker: hover to highlight, click to copy a unique selector.
+// Hotkeys: Ctrl/Cmd+Shift+E (pick one), Ctrl/Cmd+Shift+L (multi-select), Esc to exit.
+// import.meta.env.DEV is false in production builds, so Vite drops this block.
+if (import.meta.env.DEV) {
+  void import("@tigawanna/picker/dev").then(({ installPickerHotkeys }) => {
+    installPickerHotkeys();
+  });
+}
+
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
     <DesktopFlushProvider>

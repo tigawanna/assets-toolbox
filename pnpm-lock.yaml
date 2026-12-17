@@ -62,6 +62,9 @@ importers:
       '@tigawanna/expo-assets':
         specifier: workspace:*
         version: link:../../../packages/expo-assets
+      '@tigawanna/picker':
+        specifier: ^0.1.1
+        version: 0.1.1
       '@tigawanna/screenshot-studio':
         specifier: workspace:*
         version: link:../../../packages/screenshot-studio
@@ -2791,6 +2794,10 @@ packages:
     engines: {node: '>=12', npm: '>=6'}
     peerDependencies:
       '@testing-library/dom': '>=7.21.4'
+
+  '@tigawanna/picker@0.1.1':
+    resolution: {integrity: sha512-kgOzJgRf1gPmOUO2i5Q6LG66aJ1Z0l4SkEotUKGdzoQPR66flplVAWI+uC6oDCeO+3kTIJXCuWQ6sE/6HGkTbg==}
+    engines: {node: '>=18'}
 
   '@turbo/darwin-64@2.11.13':
     resolution: {integrity: sha512-5IT29i4j55E5O66+la7L8Y46ut7dFaNZqrgUIYYNtcpMt9Ql7aYnSQb/6tZ+prE2AfX1RBCAtRJE41txS2rG3w==}
@@ -7050,6 +7057,8 @@ snapshots:
   '@testing-library/user-event@14.6.13(@testing-library/dom@10.4.2)':
     dependencies:
       '@testing-library/dom': 10.4.2
+
+  '@tigawanna/picker@0.1.1': {}
 
   '@turbo/darwin-64@2.11.13':
     optional: true

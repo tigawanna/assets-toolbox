@@ -19,6 +19,7 @@
     "@tigawanna/brand-assets": "workspace:*",
     "@tigawanna/cabra-sound": "workspace:*",
     "@tigawanna/expo-assets": "workspace:*",
+    "@tigawanna/picker": "^0.1.1",
     "@tigawanna/screenshot-studio": "workspace:*",
     "@tigawanna/social-inspect": "workspace:*",
     "@tigawanna/svg-compose": "workspace:*",
