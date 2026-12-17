@@ -427,6 +427,26 @@ func (s *Store) handleProjectAssets(w http.ResponseWriter, r *http.Request, proj
 			writeProjectsStoreError(w, err)
 			return
 		}
+		if payload.Replace {
+			scope := s.scopePath(projectID)
+			replaced, found, err := replaceAssetLocked(scope, &index, name, payload, mime, contents, hash)
+			if err != nil {
+				writeProjectsStoreError(w, err)
+				return
+			}
+			if found {
+				if err := s.saveAssetIndexLocked(projectID, index); err != nil {
+					writeProjectsStoreError(w, err)
+					return
+				}
+				if err := s.touchProjectLocked(projectID); err != nil {
+					writeProjectsStoreError(w, err)
+					return
+				}
+				httpx.WriteJSON(w, http.StatusOK, map[string]any{"asset": replaced})
+				return
+			}
+		}
 		used := make(map[string]bool, len(index.Assets))
 		for _, existing := range index.Assets {
 			used[existing.ID] = true

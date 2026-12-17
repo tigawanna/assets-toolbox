@@ -149,6 +149,11 @@ type addAssetRequest struct {
 	Refs   []ModuleRef  `json:"refs,omitempty"`
 	Width  int          `json:"width,omitempty"`
 	Height int          `json:"height,omitempty"`
+	// Replace overwrites an existing asset with the same name and origin tool
+	// instead of adding a new one, so re-saving an icon you are still working
+	// on keeps one file holding the latest version (undo in the editor is the
+	// way back to an older one).
+	Replace bool `json:"replace,omitempty"`
 }
 
 type assetMoveRequest struct {

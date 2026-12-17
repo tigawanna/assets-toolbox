@@ -15,6 +15,7 @@ import (
 
 	"github.com/tigawanna/assets-toolbox/apps/desktop/internal/fsutil"
 	"github.com/tigawanna/assets-toolbox/apps/desktop/internal/projects"
+	"github.com/tigawanna/assets-toolbox/apps/desktop/internal/telemetry"
 )
 
 const maxProjectExportBytes = 32 << 20
@@ -71,7 +72,8 @@ func (a *App) registerProjectExport(projectID, name, tool, kind string, contents
 		fmt.Fprintf(os.Stderr, "assets-toolbox: export %q is too large to index\n", name)
 		return
 	}
-	// Saving the same artifact again should not create a duplicate library card.
+	// Saving the same artifact again should not touch the library at all; a
+	// changed one replaces its card (see "replace" below).
 	sum := sha256.Sum256(contents)
 	hash := hex.EncodeToString(sum[:])
 	listed, err := a.projectsCall(http.MethodGet, "/api/projects/"+projectID+"/assets", nil)
@@ -103,6 +105,9 @@ func (a *App) registerProjectExport(projectID, name, tool, kind string, contents
 		"name": name, "mime": exportMime(name),
 		"base64": base64.StdEncoding.EncodeToString(contents),
 		"kind":   kind, "origin": map[string]any{"tool": tool},
+		// The file on disk was just overwritten by name, so the library card
+		// follows it: one card per export name, holding the latest version.
+		"replace": true,
 	})
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "assets-toolbox: could not index export %q: %v\n", name, err)
@@ -117,6 +122,7 @@ func (a *App) registerProjectExport(projectID, name, tool, kind string, contents
 // the current project's folder and returns its absolute path. The WebView only
 // supplies a data URL; Go resolves and validates the destination.
 func (a *App) SaveProjectExport(projectID, tool, name, dataURL string) (string, error) {
+	defer telemetry.Begin("export: " + tool)()
 	filename, err := safeExportName(name)
 	if err != nil {
 		return "", err

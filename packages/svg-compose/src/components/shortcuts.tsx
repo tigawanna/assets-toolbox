@@ -44,6 +44,8 @@ const SECTIONS: Section[] = [
       { label: "Scale from a corner box", keys: ["Shift", "Drag"] },
       { label: "Rotate from the top handle", keys: ["Drag"] },
       { label: "Delete selection", keys: ["Del"] },
+      { label: "Copy selection as SVG", keys: ["Ctrl", "C"] },
+      { label: "Export each selected object as SVG", keys: ["Ctrl", "Shift", "E"] },
       { label: "Duplicate selection", keys: ["Ctrl", "D"] },
       { label: "Smooth / corner node", keys: ["S"] },
       { label: "Delete focused node", keys: ["Del"] },

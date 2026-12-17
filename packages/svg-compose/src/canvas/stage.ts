@@ -10,6 +10,7 @@
  */
 import { toHexColor } from "../doc/color";
 import { downloadText, safeBBox, serializeDocument } from "../doc/export";
+import { exportFileName, serializeElements } from "../doc/export-selection";
 import { importIntoDocument, parseSvg, type ImportBox } from "../doc/import";
 import { assignIds, nextId, regenerateIds } from "../doc/ids";
 import { makeCorner, makeSmooth, modelToPath, pathToModel, shapeToPathData } from "../doc/path";
@@ -500,6 +501,36 @@ export class Stage {
     } catch {
       return null;
     }
+  }
+
+  /**
+   * The selected objects (or `ids`) as one standalone SVG, for "Copy as SVG".
+   * Measured in the tool overlay, which is never exported.
+   */
+  exportSelectionSvg(ids: string[] = this.selectedIds, padding = 0): string | null {
+    const elements = ids
+      .map((id) => this.elementFor(id))
+      .filter((element): element is SVGGraphicsElement => element !== null);
+    return serializeElements({
+      elements,
+      docGroup: this.docGroup,
+      host: this.toolOverlay,
+      padding,
+    });
+  }
+
+  /** One SVG file per selected object, each with a stable name (see exportFileName). */
+  exportSelectionFiles(ids: string[] = this.selectedIds): { name: string; svg: string }[] {
+    return ids.flatMap((id) => {
+      const element = this.elementFor(id);
+      if (!element) return [];
+      const svg = serializeElements({
+        elements: [element],
+        docGroup: this.docGroup,
+        host: this.toolOverlay,
+      });
+      return svg ? [{ name: exportFileName({ element, docGroup: this.docGroup }), svg }] : [];
+    });
   }
 
   downloadSvg(name: string, padding = 8) {

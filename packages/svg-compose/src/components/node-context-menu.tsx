@@ -1,6 +1,6 @@
 import { useEffect, type CSSProperties } from "react";
 
-import { CopyIcon, TrashIcon } from "./icons";
+import { CopyIcon, ExportIcon, TrashIcon } from "./icons";
 
 export type NodeContextMenuProps = {
   x: number;
@@ -9,6 +9,10 @@ export type NodeContextMenuProps = {
   locked: boolean;
   hidden: boolean;
   onClose: () => void;
+  /** Copy this object to the clipboard as SVG markup. */
+  onCopySvg: () => void;
+  /** Save this object as its own SVG file. */
+  onExportSvg: () => void;
   onDuplicate: () => void;
   onToggleLock: () => void;
   onToggleVisibility: () => void;
@@ -25,6 +29,8 @@ export function NodeContextMenu({
   locked,
   hidden,
   onClose,
+  onCopySvg,
+  onExportSvg,
   onDuplicate,
   onToggleLock,
   onToggleVisibility,
@@ -52,7 +58,7 @@ export function NodeContextMenu({
 
   // Keep the whole menu inside the window, including near the bottom edge.
   const left = Math.max(8, Math.min(x, window.innerWidth - 216));
-  const top = Math.max(8, Math.min(y, window.innerHeight - 256));
+  const top = Math.max(8, Math.min(y, window.innerHeight - 336));
   const position = { "--menu-x": `${left}px`, "--menu-y": `${top}px` } as CSSProperties;
 
   return (
@@ -66,6 +72,17 @@ export function NodeContextMenu({
       <div className="node-context-title" title={label}>
         {label}
       </div>
+      <button onClick={run(onCopySvg)}>
+        <CopyIcon />
+        Copy as SVG
+        <kbd>⌘C</kbd>
+      </button>
+      <button onClick={run(onExportSvg)}>
+        <ExportIcon />
+        Export SVG
+        <kbd>⌘⇧E</kbd>
+      </button>
+      <div className="node-context-separator" />
       <button disabled={locked} onClick={run(onDuplicate)}>
         <CopyIcon />
         Duplicate

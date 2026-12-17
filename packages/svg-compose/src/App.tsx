@@ -47,7 +47,8 @@ import {
   UngroupIcon,
   UpIcon,
 } from "./components/icons";
-import { textDataUrl } from "./doc/export";
+import { downloadText, textDataUrl } from "./doc/export";
+import { copyText } from "./lib/clipboard";
 import { historyIntent, isTextEntry } from "./lib/hotkeys";
 import { createSaveQueue } from "./lib/save-queue";
 import { toolById } from "./tools/shapes";
@@ -461,6 +462,58 @@ export default function App({
     });
   }, [saveExport]);
 
+  /** Figma-style "Copy as SVG": the selection as one SVG on the clipboard. */
+  const copySelectionSvg = useCallback(
+    async (ids?: string[]) => {
+      const svg = stageRef.current?.exportSelectionSvg(ids);
+      if (!svg) {
+        setError("Select one or more objects to copy them as SVG");
+        return;
+      }
+      if (await copyText(svg)) {
+        setError(null);
+        notify("Copied as SVG", "⌘C");
+      } else {
+        setError("Could not reach the clipboard");
+      }
+    },
+    [notify],
+  );
+
+  /**
+   * Save each selected object as its own SVG. Names are stable per object,
+   * so saving again overwrites the earlier file instead of adding a copy.
+   */
+  const exportSelection = useCallback(
+    async (ids?: string[]) => {
+      const files = stageRef.current?.exportSelectionFiles(ids) ?? [];
+      if (files.length === 0) {
+        setError("Select one or more objects to export them");
+        return;
+      }
+      const host = capabilitiesRef.current;
+      let saved = 0;
+      for (const file of files) {
+        const dataURL = textDataUrl("image/svg+xml", file.svg);
+        try {
+          const path = await host.export?.save(file.name, dataURL, projectId);
+          if (path) {
+            saved += 1;
+            continue;
+          }
+        } catch (cause) {
+          setError(cause instanceof Error ? cause.message : "Could not save the file");
+          return;
+        }
+        downloadText(file.name, file.svg, "image/svg+xml");
+        saved += 1;
+      }
+      setError(null);
+      notify(saved === 1 ? `Saved ${files[0]!.name}` : `Saved ${saved} SVGs`);
+    },
+    [notify, projectId],
+  );
+
   const exportPng = useCallback(() => {
     const data = stageRef.current?.exportPng(2);
     if (!data) {
@@ -574,6 +627,25 @@ export default function App({
         if (stage.activeToolId) chooseTool(null);
         else setToolId(null);
       }
+      // Ctrl/Cmd+C copies the selection as SVG markup (pasting SVG back in
+      // imports it). Leave it alone when the user has text selected.
+      if (
+        meta &&
+        !event.shiftKey &&
+        !event.altKey &&
+        event.key.toLowerCase() === "c" &&
+        stage.selectedIds.length > 0 &&
+        !window.getSelection()?.toString()
+      ) {
+        event.preventDefault();
+        void copySelectionSvg();
+        return;
+      }
+      if (meta && event.shiftKey && event.key.toLowerCase() === "e") {
+        event.preventDefault();
+        void exportSelection();
+        return;
+      }
       if (meta && event.shiftKey && event.key.toLowerCase() === "c") {
         event.preventDefault();
         stage.convertSelectionToPath();
@@ -611,7 +683,7 @@ export default function App({
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [chooseTool, embedded, notify, toggleFocus]);
+  }, [chooseTool, copySelectionSvg, embedded, exportSelection, notify, toggleFocus]);
 
   const activeTool = toolId ? (toolById(toolId)?.label ?? toolId) : null;
   const hasSelection = selectedIds.length > 0;
@@ -734,13 +806,12 @@ export default function App({
               type="button"
               className="button"
               disabled={!hasSelection}
-              onClick={() => {
-                stageRef.current?.duplicateSelection();
-                notify("Duplicated", "⌘D");
-              }}
+              title="Copy the selection as SVG · ⌘C"
+              data-test="svg-copy-selection"
+              onClick={() => void copySelectionSvg()}
             >
               <CopyIcon />
-              <span>Copy</span>
+              <span>Copy SVG</span>
             </button>
             <button type="button" className="button" data-svg-primary onClick={exportSvg}>
               <ExportIcon />
@@ -865,6 +936,8 @@ export default function App({
             locked={contextNode.locked}
             hidden={contextNode.hidden}
             onClose={() => setNodeMenu(null)}
+            onCopySvg={() => void copySelectionSvg([nodeMenu.id])}
+            onExportSvg={() => void exportSelection([nodeMenu.id])}
             onDuplicate={() => {
               stageRef.current?.duplicateById(nodeMenu.id);
               notify("Duplicated", "⌘D");
@@ -965,6 +1038,24 @@ export default function App({
                   : "Click a shape to select it. Drag to move, Ctrl+drag to copy."}
               </p>
               <div className="action-list">
+                <ActionButton
+                  label="Copy as SVG"
+                  icon={<CopyIcon />}
+                  hint="Put the selection on the clipboard as SVG, ready to paste anywhere."
+                  shortcut="⌘C"
+                  disabled={!hasSelection}
+                  onClick={() => void copySelectionSvg()}
+                />
+                <ActionButton
+                  label={
+                    selectedIds.length > 1 ? `Export ${selectedIds.length} SVGs` : "Export SVG"
+                  }
+                  icon={<ExportIcon />}
+                  hint="Save each selected object as its own SVG in the project. Saving again replaces the earlier file."
+                  shortcut="⌘⇧E"
+                  disabled={!hasSelection}
+                  onClick={() => void exportSelection()}
+                />
                 <ActionButton
                   label="Duplicate"
                   icon={<CopyIcon />}
