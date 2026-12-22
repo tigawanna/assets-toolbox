@@ -269,6 +269,25 @@ function apply(value: AppearanceState): void {
 // Match the pre-hydration script in index.html before React mounts.
 apply(state);
 
+type ColorOverrides = Pick<AppearanceState, "accent" | "primary" | "background" | "text">;
+
+function pickColors(value: AppearanceState): ColorOverrides {
+  return {
+    accent: value.accent,
+    primary: value.primary,
+    background: value.background,
+    text: value.text,
+  };
+}
+
+/** The colours the user started from: what Cancel goes back to. It moves whenever colours
+ *  are settled (a theme applied or saved, a mode picked, a reset), not on each tweak. */
+let colorBaseline: ColorOverrides = pickColors(state);
+
+function rebaseline(): void {
+  colorBaseline = pickColors(state);
+}
+
 function publish(next: AppearanceState): void {
   state = next;
   apply(state);
@@ -299,6 +318,7 @@ export function setThemeMode(mode: ThemeMode): void {
   writeStorage(THEME_KEY, mode);
   const cleared = mode === "custom" ? {} : clearActiveCustomColors();
   publish({ ...state, ...cleared, mode });
+  rebaseline();
 }
 
 /** Switches to a saved custom theme, restoring all of its colours at once. */
@@ -326,6 +346,7 @@ export function applyCustomTheme(theme: CustomTheme): void {
     background,
     text,
   });
+  rebaseline();
 }
 
 /** Kept for existing callers. */
@@ -387,11 +408,36 @@ export function resetAppearance(): void {
   removeStorage(BACKGROUND_KEY);
   removeStorage(TEXT_KEY);
   publish({ ...DEFAULT_STATE, systemDark: prefersDark() });
+  rebaseline();
+}
+
+/** True once any colour differs from where the user started. */
+export function hasColorEdits(value: AppearanceState = state): boolean {
+  const current = pickColors(value);
+  return (Object.keys(current) as Array<keyof ColorOverrides>).some(
+    (key) => current[key] !== colorBaseline[key],
+  );
+}
+
+/** Puts the colours back to where the user started. */
+export function cancelColorEdits(): void {
+  const { accent, primary, background, text } = colorBaseline;
+  setAccent(accent);
+  setPrimary(primary);
+  setBackground(background);
+  setTextColor(text);
+}
+
+/** Accepts the current colours as the new starting point (after saving them). */
+export function commitColorEdits(): void {
+  rebaseline();
+  publish({ ...state });
 }
 
 /** Re-reads the localStorage mirror after global settings were loaded. */
 export function reloadAppearanceFromStorage(): void {
   publish({ ...readState(), systemDark: prefersDark() });
+  rebaseline();
 }
 
 /** Applies a persisted preference arriving from another window/tab. */

@@ -209,6 +209,18 @@
           <li><span>Binary</span><span>15 MB · Linux · Windows · macOS</span></li>
           <li><span>Theme</span><span>Light · Dark · Black · System · Custom</span></li>
         </ul>
+        <div class="desktop-install footer-cmd">
+          <code class="mono"
+            ><span class="prompt" aria-hidden="true">$</span> {installCommands[0]}</code
+          >
+          <button
+            class="footer-copy mono"
+            onclick={() => copyCommand(installCommands[0], "desktop")}
+            aria-label="Copy {installCommands[0]}"
+          >
+            {copiedCommand === "desktop" ? "Copied" : "Copy"}
+          </button>
+        </div>
       </div>
       <div class="desktop-visual">
         <div class="app-mark-card">

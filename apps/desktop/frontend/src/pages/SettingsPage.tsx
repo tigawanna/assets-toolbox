@@ -7,6 +7,7 @@ import {
   type ReactNode,
 } from "react";
 import { PerformanceSettings } from "../modules/telemetry/PerformanceSettings";
+import { VersionSettings } from "../modules/releases/VersionSettings";
 import { Link, useNavigate, useParams } from "@tanstack/react-router";
 import {
   ArrowLeft,
@@ -34,7 +35,6 @@ import {
   deleteCustomTheme,
   getCustomTheme,
   saveCustomTheme,
-  themeHasUnsavedChanges,
   updateCustomTheme,
   useCustomThemes,
 } from "../lib/custom-themes";
@@ -53,7 +53,10 @@ import {
   SCALE_MIN,
   SCALE_STEP,
   THEME_LABELS,
+  cancelColorEdits,
   clampScale,
+  commitColorEdits,
+  hasColorEdits,
   isSystemDefault,
   resetAppearance,
   resolveTheme,
@@ -88,15 +91,15 @@ const THEME_OPTIONS: ReadonlyArray<{
   { mode: "system", label: "System", hint: "Follow your device", icon: Monitor },
 ];
 
-const ACCENT_PRESETS: ReadonlyArray<{ name: string; color: string }> = [
-  { name: "Terracotta", color: "#b65e37" },
-  { name: "Indigo", color: "#6366f1" },
-  { name: "Violet", color: "#8b5cf6" },
-  { name: "Teal", color: "#0d9488" },
+/** The rainbow, so no two quick picks look alike. */
+const PRIMARY_PRESETS: ReadonlyArray<{ name: string; color: string }> = [
+  { name: "Red", color: "#dc2626" },
+  { name: "Orange", color: "#ea580c" },
+  { name: "Yellow", color: "#eab308" },
+  { name: "Green", color: "#16a34a" },
   { name: "Blue", color: "#2563eb" },
-  { name: "Lime", color: "#65a30d" },
-  { name: "Rose", color: "#e11d48" },
-  { name: "Amber", color: "#d97706" },
+  { name: "Indigo", color: "#4338ca" },
+  { name: "Violet", color: "#9333ea" },
 ];
 
 interface ScaleControlProps {
@@ -247,10 +250,10 @@ function SettingsView({ back, projectId }: { back: ReactNode; projectId?: string
     background: currentBackground,
     text: currentText,
   };
-  // Tweaks to a saved theme are only applied to the live preview. Compare the
-  // four editable colours with the stored preset so unsaved edits are obvious.
-  const activeThemeDirty =
-    activeTheme !== undefined && themeHasUnsavedChanges(currentColors, activeTheme);
+  // Save and Cancel wake up only once a colour has changed since the user
+  // started; Cancel puts back what was there.
+  const colorsChanged = hasColorEdits(appearance);
+  const activeThemeDirty = activeTheme !== undefined && colorsChanged;
   let modeHint = `Using ${THEME_LABELS[resolved]} theme.`;
   if (appearance.mode === "custom") {
     modeHint = `Using your ${activeTheme?.name ?? "custom"} theme.`;
@@ -263,6 +266,17 @@ function SettingsView({ back, projectId }: { back: ReactNode; projectId?: string
     const created = saveCustomTheme({ ...currentColors, name: themeName });
     if (created === null) return;
     applyCustomTheme(created);
+    setThemeName("");
+    setCreatingTheme(false);
+  }
+
+  function handleUpdateTheme(theme: CustomTheme): void {
+    updateCustomTheme(theme.id, { ...currentColors, name: theme.name });
+    commitColorEdits();
+  }
+
+  function handleCancelColors(): void {
+    cancelColorEdits();
     setThemeName("");
     setCreatingTheme(false);
   }
@@ -408,9 +422,9 @@ function SettingsView({ back, projectId }: { back: ReactNode; projectId?: string
           </div>
 
           <div className="settings-custom-config">
-            <div className="settings-swatch-row" role="group" aria-label="Accent color presets">
-              {ACCENT_PRESETS.map((preset) => {
-                const selected = appearance.accent?.toLowerCase() === preset.color;
+            <div className="settings-swatch-row" role="group" aria-label="Primary color presets">
+              {PRIMARY_PRESETS.map((preset) => {
+                const selected = appearance.primary?.toLowerCase() === preset.color;
                 return (
                   <button
                     key={preset.color}
@@ -419,20 +433,20 @@ function SettingsView({ back, projectId }: { back: ReactNode; projectId?: string
                     data-selected={selected}
                     style={{ "--swatch": preset.color } as CSSProperties}
                     title={preset.name}
-                    aria-label={`${preset.name} accent`}
+                    aria-label={`${preset.name} primary`}
                     aria-pressed={selected}
-                    onClick={() => setAccent(preset.color)}
+                    onClick={() => setPrimary(preset.color)}
                   />
                 );
               })}
               <button
                 type="button"
                 className="settings-swatch settings-swatch-default"
-                title="Use the theme's default accent"
-                aria-label="Use theme default accent"
-                aria-pressed={appearance.accent === null}
-                data-selected={appearance.accent === null}
-                onClick={() => setAccent(null)}
+                title="Use the theme's default primary"
+                aria-label="Use theme default primary"
+                aria-pressed={appearance.primary === null}
+                data-selected={appearance.primary === null}
+                onClick={() => setPrimary(null)}
               >
                 <Palette size={14} aria-hidden="true" />
               </button>
@@ -534,9 +548,7 @@ function SettingsView({ back, projectId }: { back: ReactNode; projectId?: string
                       ? `Save your changes to ${activeTheme.name}`
                       : `${activeTheme.name} is already saved`
                   }
-                  onClick={() =>
-                    updateCustomTheme(activeTheme.id, { ...currentColors, name: activeTheme.name })
-                  }
+                  onClick={() => handleUpdateTheme(activeTheme)}
                 >
                   {activeThemeDirty ? <Check size={14} aria-hidden="true" /> : null}
                   {activeThemeDirty
@@ -547,6 +559,7 @@ function SettingsView({ back, projectId }: { back: ReactNode; projectId?: string
               <button
                 type="button"
                 className="settings-new-theme"
+                disabled={!colorsChanged || creatingTheme}
                 onClick={() => {
                   setThemeName("");
                   setCreatingTheme(true);
@@ -554,6 +567,24 @@ function SettingsView({ back, projectId }: { back: ReactNode; projectId?: string
               >
                 <Plus size={14} aria-hidden="true" />
                 Save as a new theme
+              </button>
+              <button
+                type="button"
+                className="settings-discard-button"
+                disabled={!colorsChanged}
+                onClick={handleCancelColors}
+              >
+                <X size={14} aria-hidden="true" />
+                Cancel
+              </button>
+              <button
+                type="button"
+                className="settings-reset-inline"
+                disabled={atDefaults}
+                onClick={resetAppearance}
+              >
+                <RotateCcw size={14} aria-hidden="true" />
+                Reset to system defaults
               </button>
               {activeThemeDirty && activeTheme ? (
                 <p className="settings-dirty-hint" role="status">
@@ -577,6 +608,9 @@ function SettingsView({ back, projectId }: { back: ReactNode; projectId?: string
                     autoFocus
                     value={themeName}
                     onChange={(event) => setThemeName(event.target.value)}
+                    onKeyDown={(event) => {
+                      if (event.key === "Escape") setCreatingTheme(false);
+                    }}
                   />
                   <button
                     type="submit"
@@ -587,16 +621,6 @@ function SettingsView({ back, projectId }: { back: ReactNode; projectId?: string
                     Save theme
                   </button>
                 </div>
-                <button
-                  type="button"
-                  className="settings-cancel-button"
-                  onClick={() => {
-                    setThemeName("");
-                    setCreatingTheme(false);
-                  }}
-                >
-                  Cancel
-                </button>
               </form>
             )}
           </div>
@@ -732,6 +756,7 @@ function SettingsView({ back, projectId }: { back: ReactNode; projectId?: string
       </div>
 
       <PerformanceSettings />
+      <VersionSettings />
     </section>
   );
 }

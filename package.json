@@ -6,7 +6,7 @@
   "type": "module",
   "scripts": {
     "build": "turbo run build --filter=!desktop --filter=!@assets-toolbox/desktop --filter=!go-workspace",
-    "dev": "turbo run dev dev:ui --filter=!desktop --filter=!@assets-toolbox/desktop --filter=!go-workspace",
+    "dev": "turbo run dev dev:ui --concurrency=20 --filter=!desktop --filter=!@assets-toolbox/desktop --filter=!go-workspace",
     "dev:ui": "turbo run dev:ui",
     "test": "turbo run test --filter=!desktop --filter=!@assets-toolbox/desktop --filter=!go-workspace",
     "desktop:dev": "node scripts/desktop.mjs dev",

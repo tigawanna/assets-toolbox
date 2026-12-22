@@ -1,0 +1,65 @@
+.statusbar-item.version-update {
+  color: var(--accent);
+}
+.version-row,
+.version-update-banner,
+.version-list li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.version-update-banner {
+  padding: 10px 12px;
+  border: 1px solid var(--accent);
+  border-radius: var(--radius-sm);
+}
+.version-muted {
+  color: var(--text-muted);
+}
+.version-error {
+  color: var(--danger, var(--accent));
+}
+.version-list-head {
+  color: var(--text-muted);
+  font-size: 11px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+.version-list {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  list-style: none;
+}
+.version-list li {
+  padding: 8px 12px;
+  border-top: 1px solid var(--line);
+}
+.version-list li:first-child {
+  border-top: 0;
+}
+.version-download {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.version-button {
+  padding: 5px 10px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--surface-muted);
+  color: var(--text);
+  cursor: pointer;
+}
+.version-button:hover:not(:disabled) {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+.version-button:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}

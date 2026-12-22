@@ -630,7 +630,8 @@
   background: var(--canvas);
   color: var(--text);
   font: inherit;
-  font-size: calc(12px * var(--text-scale, 1));
+  font-size: calc(11px * var(--text-scale, 1));
+  font-weight: 600;
   outline: none;
 }
 
@@ -922,4 +923,50 @@
   .settings-system-links {
     grid-template-columns: minmax(0, 1fr);
   }
+}
+
+/* Save / Cancel stay asleep until a colour actually changes. */
+.settings-new-theme:disabled,
+.settings-discard-button:disabled,
+.settings-reset-inline:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.settings-new-theme:disabled:hover {
+  border-color: var(--line-strong);
+  color: var(--text);
+}
+
+.settings-discard-button,
+.settings-reset-inline {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 11px;
+  border: 1px solid transparent;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--text-subtle);
+  cursor: pointer;
+  font: inherit;
+  font-size: calc(11px * var(--text-scale, 1));
+  font-weight: 600;
+}
+
+.settings-reset-inline {
+  margin-left: auto;
+  border-color: var(--line);
+}
+
+.settings-discard-button:not(:disabled):hover,
+.settings-reset-inline:not(:disabled):hover {
+  color: var(--text);
+  background: var(--surface-muted);
+}
+
+.settings-discard-button:focus-visible,
+.settings-reset-inline:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
 }

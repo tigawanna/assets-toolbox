@@ -17,7 +17,9 @@ import { getProjectClient } from "../lib/projects/client";
 import { useProject } from "../lib/projects/context";
 import type { AssetId, AssetRecord, ToolId } from "../lib/projects/types";
 import { TOOL_IDS } from "../lib/projects/types";
+import { decodeBase64Text, formatPreviewText, isTextAsset } from "../lib/text-preview";
 import { PreviewGalleryDialog, type PreviewGalleryItem } from "./PreviewGalleryDialog";
+import { TextPreviewDialog } from "./TextPreviewDialog";
 import { ToolHeaderButton } from "./ToolHeader";
 import { Checkbox } from "./ui/checkbox";
 
@@ -38,6 +40,8 @@ export function AssetLibrary() {
   const { projectId } = useProject();
   const navigate = useNavigate();
   const [thumbs, setThumbs] = useState<Record<string, string>>({});
+  const [texts, setTexts] = useState<Record<string, { text: string; truncated: boolean }>>({});
+  const [textViewerId, setTextViewerId] = useState<AssetId | null>(null);
   const [owners, setOwners] = useState<Partial<Record<AssetId, ToolId>>>({});
   const [sources, setSources] = useState<Partial<Record<AssetId, AssetId>>>({});
   const [selected, setSelected] = useState<AssetId[]>([]);
@@ -135,17 +139,28 @@ export function AssetLibrary() {
   useEffect(() => {
     let active = true;
     const next: Record<string, string> = {};
+    const nextTexts: Record<string, { text: string; truncated: boolean }> = {};
     void Promise.all(
       assets.map(async (asset) => {
-        if (!asset.mime.startsWith("image/")) return;
+        const isImage = asset.mime.startsWith("image/");
+        const isText = !isImage && isTextAsset(asset);
+        if (!isImage && !isText) return;
         try {
-          next[asset.id] = await preview(asset);
+          const dataUrl = await preview(asset);
+          if (isImage) {
+            next[asset.id] = dataUrl;
+          } else {
+            const decoded = decodeBase64Text(dataUrl.slice(dataUrl.indexOf(",") + 1));
+            nextTexts[asset.id] = { ...decoded, text: formatPreviewText(asset, decoded.text) };
+          }
         } catch {
           // A missing blob simply has no thumbnail.
         }
       }),
     ).then(() => {
-      if (active) setThumbs(next);
+      if (!active) return;
+      setThumbs(next);
+      setTexts(nextTexts);
     });
     return () => {
       active = false;
@@ -419,6 +434,15 @@ export function AssetLibrary() {
                 {groupAssets.map((asset) => {
                   const previewable = groupAssets.filter((item) => thumbs[item.id]);
                   const position = previewable.findIndex((item) => item.id === asset.id);
+                  const textPreview = texts[asset.id];
+                  let previewContent = <span>{asset.mime.split("/").at(-1)?.slice(0, 4)}</span>;
+                  if (thumbs[asset.id]) {
+                    previewContent = <img src={thumbs[asset.id]} alt="" />;
+                  } else if (textPreview) {
+                    previewContent = (
+                      <pre aria-hidden="true">{textPreview.text.slice(0, 1200)}</pre>
+                    );
+                  }
                   const sourceId = asset.origin?.derivedFrom ?? sources[asset.id];
                   const source = sourceId ? assetById.get(sourceId as AssetId) : undefined;
                   return (
@@ -429,19 +453,19 @@ export function AssetLibrary() {
                       <div className="project-assets-preview-wrap">
                         <button
                           type="button"
-                          className="project-assets-preview"
+                          className={`project-assets-preview${textPreview ? " project-assets-preview-text" : ""}`}
                           aria-label={`Preview ${asset.name}`}
-                          disabled={position < 0}
+                          disabled={position < 0 && !textPreview}
                           onClick={() => {
+                            if (textPreview) {
+                              setTextViewerId(asset.id);
+                              return;
+                            }
                             setGalleryTool(tool);
                             setGalleryIndex(Math.max(0, position));
                           }}
                         >
-                          {thumbs[asset.id] ? (
-                            <img src={thumbs[asset.id]} alt="" />
-                          ) : (
-                            <span>{asset.mime.split("/").at(-1)?.slice(0, 4)}</span>
-                          )}
+                          {previewContent}
                         </button>
                         <div className="project-assets-card-controls">
                           <button
@@ -524,6 +548,15 @@ export function AssetLibrary() {
           );
         })
       )}
+
+      {textViewerId && texts[textViewerId] ? (
+        <TextPreviewDialog
+          title={assetById.get(textViewerId)?.name ?? "Preview"}
+          text={texts[textViewerId].text}
+          truncated={texts[textViewerId].truncated}
+          onClose={() => setTextViewerId(null)}
+        />
+      ) : null}
 
       {galleryTool ? (
         <PreviewGalleryDialog

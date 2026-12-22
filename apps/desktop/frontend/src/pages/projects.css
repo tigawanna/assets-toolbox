@@ -964,3 +964,23 @@
     padding: 20px 12px 40px;
   }
 }
+
+.project-assets-preview-text {
+  place-items: stretch;
+  cursor: pointer;
+}
+
+.project-assets-preview-text pre {
+  min-width: 0;
+  margin: 0;
+  overflow: hidden;
+  padding: 10px 12px;
+  color: var(--text-muted);
+  font-family: var(--font-mono);
+  font-size: calc(9px * var(--text-scale, 1));
+  line-height: 1.45;
+  text-align: left;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  mask-image: linear-gradient(to bottom, #000 70%, transparent);
+}

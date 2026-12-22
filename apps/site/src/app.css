@@ -605,6 +605,36 @@ img {
   color: var(--muted);
 }
 
+/* The desktop install command, on the page's own colours rather than the dark footer block. */
+.desktop-install {
+  margin-top: 28px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+
+.desktop-install.footer-cmd code,
+.desktop-install .footer-copy:hover {
+  color: var(--ink);
+}
+
+.desktop-install .prompt,
+.desktop-install .footer-copy {
+  color: var(--muted);
+}
+
+.desktop-install .prompt {
+  margin-right: 8px;
+  user-select: none;
+}
+
+.desktop-install .footer-copy {
+  border-color: var(--line);
+}
+
+.desktop-install .footer-copy:hover {
+  border-color: var(--ink);
+}
+
 .desktop-visual {
   display: flex;
   flex-direction: column;

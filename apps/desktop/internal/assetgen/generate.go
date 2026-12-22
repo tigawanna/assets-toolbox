@@ -20,6 +20,11 @@ const (
 	expoIconSize   = 1024
 )
 
+// AdaptiveSafeSize is the default longest side of the adaptive foreground art
+// on the 1024px layer: the largest square whose corners stay inside Android's
+// 66dp safe-zone circle on the 108dp layer (1024 × 66/108 ÷ √2 ≈ 432).
+const AdaptiveSafeSize = 432
+
 // ExpoOptions mirrors the options of @tigawanna/expo-assets. Zero values take
 // the package defaults.
 type ExpoOptions struct {
@@ -36,7 +41,7 @@ var expoDefaults = ExpoOptions{
 	BrandColor:       "#0f100f",
 	SplashBackground: "#ffffff",
 	ImageWidth:       200,
-	ForegroundSize:   660,
+	ForegroundSize:   AdaptiveSafeSize,
 	SplashLogoSize:   620,
 }
 
@@ -247,15 +252,17 @@ func generateExpo(ctx context.Context, root, outDir string, inputs map[string]st
 		{"icon.png", false, func() (imageWithBounds, error) {
 			return icon.plate(ctx, expoIconSize, iconLogoSize, brand)
 		}},
-		// Android adaptive layers. The foreground stays inside the safe zone.
+		// Android adaptive layers. The launcher shows only the middle 72 of the
+		// layer's 108dp and masks that to a circle or squircle, so the visible
+		// art (margins trimmed) is sized here, not the source's canvas.
 		{"adaptive-icon.png", false, func() (imageWithBounds, error) {
-			return icon.plate(ctx, expoIconSize, options.ForegroundSize, transparent)
+			return icon.plateMark(ctx, expoIconSize, options.ForegroundSize, transparent, true)
 		}},
 		{"android-icon-background.png", false, func() (imageWithBounds, error) {
 			return solid(expoIconSize, brand), nil
 		}},
 		{"android-icon-monochrome.png", options.NoMonochrome, func() (imageWithBounds, error) {
-			return icon.silhouette(ctx, expoIconSize, options.ForegroundSize)
+			return icon.silhouette(ctx, expoIconSize, options.ForegroundSize, true)
 		}},
 		// Splash icon: transparent, imageWidth in the config sets its on-screen size.
 		{"splash-icon.png", false, func() (imageWithBounds, error) {
@@ -269,7 +276,7 @@ func generateExpo(ctx context.Context, root, outDir string, inputs map[string]st
 			return icon.plate(ctx, 48, 40, brand)
 		}},
 		{"notification-icon.png", false, func() (imageWithBounds, error) {
-			return icon.silhouette(ctx, 96, 72)
+			return icon.silhouette(ctx, 96, 72, false)
 		}},
 		{"ios-tinted.png", tinted == nil, func() (imageWithBounds, error) {
 			return tinted.plate(ctx, expoIconSize, iconLogoSize, brand)

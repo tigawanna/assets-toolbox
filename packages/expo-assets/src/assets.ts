@@ -21,13 +21,35 @@ function rasterize(source: Buffer, size: number): Promise<Buffer> {
     .toBuffer();
 }
 
+/**
+ * Rasterize only the logo's visible art: transparent margins (a viewBox wider
+ * than the drawing, or a padded PNG) are trimmed before the longer side is
+ * scaled to size. Android launchers crop and mask adaptive layers, so their
+ * padding has to come from here rather than from the source file.
+ */
+async function rasterizeArt(source: Buffer, size: number): Promise<Buffer> {
+  const full = await sharp(source, { density: 300 }).png().toBuffer();
+  let trimmed: Buffer;
+  try {
+    trimmed = await sharp(full).trim({ background: TRANSPARENT, threshold: 0 }).toBuffer();
+  } catch {
+    // Fully transparent or nothing to trim.
+    trimmed = full;
+  }
+  return sharp(trimmed)
+    .resize(size, size, { fit: "contain", background: TRANSPARENT })
+    .png()
+    .toBuffer();
+}
+
 async function canvas(
   size: number,
   logo: Buffer,
   logoSize: number,
   background: Color,
+  trim = false,
 ): Promise<Buffer> {
-  const raster = await rasterize(logo, logoSize);
+  const raster = await (trim ? rasterizeArt : rasterize)(logo, logoSize);
   return sharp({
     create: { width: size, height: size, channels: 4, background },
   })
@@ -37,8 +59,13 @@ async function canvas(
 }
 
 /** White silhouette derived from the source alpha — Android 13+ themed icons. */
-async function silhouette(size: number, logo: Buffer, logoSize: number): Promise<Buffer> {
-  const raster = await rasterize(logo, logoSize);
+async function silhouette(
+  size: number,
+  logo: Buffer,
+  logoSize: number,
+  trim = false,
+): Promise<Buffer> {
+  const raster = await (trim ? rasterizeArt : rasterize)(logo, logoSize);
   return sharp({
     create: { width: size, height: size, channels: 4, background: WHITE },
   })
@@ -102,9 +129,14 @@ export async function generateExpoAssets(options: ExpoAssetOptions): Promise<Exp
   // App icon: opaque brand background, logo centered. iOS masks the corners.
   await emit("icon.png", await canvas(SIZE, logo, Math.round(SIZE * 0.68), brand), SIZE);
 
-  // Android adaptive layers. Foreground stays inside the safe zone so launcher
-  // masks do not clip the logo.
-  await emit("adaptive-icon.png", await canvas(SIZE, logo, foregroundSize, TRANSPARENT), SIZE);
+  // Android adaptive layers. The launcher shows only the middle 72 of the
+  // layer's 108dp and masks it, so the visible art (margins trimmed) is sized
+  // to stay inside the safe zone.
+  await emit(
+    "adaptive-icon.png",
+    await canvas(SIZE, logo, foregroundSize, TRANSPARENT, true),
+    SIZE,
+  );
   await emit(
     "android-icon-background.png",
     await sharp({
@@ -115,7 +147,11 @@ export async function generateExpoAssets(options: ExpoAssetOptions): Promise<Exp
     SIZE,
   );
   if (!options.noMonochrome) {
-    await emit("android-icon-monochrome.png", await silhouette(SIZE, logo, foregroundSize), SIZE);
+    await emit(
+      "android-icon-monochrome.png",
+      await silhouette(SIZE, logo, foregroundSize, true),
+      SIZE,
+    );
   }
 
   // Splash icon: transparent PNG, logo centered. imageWidth in the config

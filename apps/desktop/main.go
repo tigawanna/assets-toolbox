@@ -20,6 +20,7 @@ import (
 	"github.com/tigawanna/assets-toolbox/apps/desktop/internal/headless"
 	"github.com/tigawanna/assets-toolbox/apps/desktop/internal/keybindings"
 	"github.com/tigawanna/assets-toolbox/apps/desktop/internal/projects"
+	"github.com/tigawanna/assets-toolbox/apps/desktop/internal/releases"
 	"github.com/tigawanna/assets-toolbox/apps/desktop/internal/singleinstance"
 	"github.com/tigawanna/assets-toolbox/apps/desktop/internal/socialinspect"
 	"github.com/tigawanna/assets-toolbox/apps/desktop/internal/telemetry"
@@ -112,6 +113,20 @@ func main() {
 		},
 	})
 
+	// Versions for the status bar and Settings: the running one, the newest
+	// on GitHub, and the five before this one (downloaded on request into
+	// ~/Downloads/Assets Toolbox/<version>/).
+	home, _ := os.UserHomeDir()
+	releasesService := releases.NewReleasesService(releases.Options{
+		Repository:     "tigawanna/assets-toolbox",
+		TagPrefix:      "v",
+		CurrentVersion: appVersion,
+		DevBuild:       updater.DevBuild,
+		MatchAsset:     releases.AssetMatcher("assets-toolbox", runtime.GOOS, runtime.GOARCH),
+		DownloadDir:    filepath.Join(home, "Downloads", buildinfo.Name),
+		Reveal:         releases.RevealInFileManager,
+	})
+
 	wailsApp := application.New(application.Options{
 		Name:   buildinfo.Name,
 		Icon:   appIcon,
@@ -123,6 +138,7 @@ func main() {
 		Services: []application.Service{
 			application.NewService(desktop),
 			application.NewService(telemetry.NewService(telemetryMonitor)),
+			application.NewService(releasesService),
 		},
 		Assets: application.AssetOptions{
 			Handler: app.SPAHandler(frontend),
@@ -144,6 +160,8 @@ func main() {
 	desktopentry.Install(logger.Slog(), appIcon)
 	if err := updater.Init(wailsApp, logger.Slog()); err != nil {
 		logger.Slog().Error("updater unavailable", "error", err)
+	} else {
+		releases.SetInstaller(releasesService, updater.Installer(wailsApp))
 	}
 
 	mainWindow := wailsApp.Window.NewWithOptions(application.WebviewWindowOptions{

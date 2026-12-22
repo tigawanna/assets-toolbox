@@ -15,6 +15,7 @@
     "SOCIAL_INSPECT_API_ADDR",
     "SOCIAL_INSPECT_API_URL"
   ],
+  "concurrency": "100%",
   "tasks": {
     "build": {
       "dependsOn": ["^build"],

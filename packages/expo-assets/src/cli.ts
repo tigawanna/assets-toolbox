@@ -61,7 +61,8 @@ Options:
       --brand-color <hex>    App icon / adaptive background. Default #0f100f.
       --splash-bg <hex>      expo-splash-screen backgroundColor. Default #ffffff.
       --image-width <px>     expo-splash-screen imageWidth. Default 200.
-      --foreground-size <px> Logo size in adaptive foreground. Default 660.
+      --foreground-size <px> Longest side of the trimmed logo art in the adaptive
+                             foreground (Android safe zone). Default 432.
       --splash-logo-size <px> Logo size in splash icon. Default 620.
       --dark-icon <path>     Transparent logo for the dark splash icon.
       --tinted-icon <path>   Grayscale logo for the iOS tinted icon.

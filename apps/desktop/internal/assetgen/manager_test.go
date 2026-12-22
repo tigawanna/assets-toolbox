@@ -19,6 +19,45 @@ const testLogo = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 50">
   <rect x="0" y="0" width="100" height="50" rx="8" fill="#e01b24"/>
 </svg>`
 
+// TestAdaptiveForegroundTrimsMargins checks that the adaptive layer sizes the
+// drawn shape, not the SVG's viewBox: a logo drawn edge to edge and the same
+// logo with wide empty margins come out the same size.
+func TestAdaptiveForegroundTrimsMargins(t *testing.T) {
+	padded := `<svg xmlns="http://www.w3.org/2000/svg" viewBox="-100 -75 300 200">
+  <rect x="0" y="0" width="100" height="50" rx="8" fill="#e01b24"/>
+</svg>`
+	ctx := context.Background()
+	measure := func(svg string) image.Rectangle {
+		img, err := (&logo{svg: []byte(svg)}).plateMark(ctx, expoIconSize, AdaptiveSafeSize, color.Transparent, true)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return opaqueBounds(img)
+	}
+	tight, loose := measure(testLogo), measure(padded)
+	if tight.Dx() < AdaptiveSafeSize-2 || tight.Dx() > AdaptiveSafeSize {
+		t.Fatalf("tight logo art is %dpx wide, want %d", tight.Dx(), AdaptiveSafeSize)
+	}
+	if abs(loose.Dx()-tight.Dx()) > 2 || abs(loose.Dy()-tight.Dy()) > 2 {
+		t.Fatalf("padded logo art %v, edge-to-edge logo art %v: margins should be trimmed", loose, tight)
+	}
+	// Every corner of the art stays inside Android's 66dp-of-108dp safe circle.
+	radius := float64(expoIconSize) * 66 / 108 / 2
+	for _, p := range []image.Point{tight.Min, tight.Max} {
+		dx, dy := float64(p.X-expoIconSize/2), float64(p.Y-expoIconSize/2)
+		if dx*dx+dy*dy > radius*radius {
+			t.Fatalf("art corner %v is outside the safe zone", p)
+		}
+	}
+}
+
+func abs(v int) int {
+	if v < 0 {
+		return -v
+	}
+	return v
+}
+
 func writeInput(t *testing.T, name string, content []byte) string {
 	t.Helper()
 	path := filepath.Join(t.TempDir(), name)
@@ -125,11 +164,11 @@ func TestExpoGeneration(t *testing.T) {
 	if got := rgbaAt(adaptive, 2, 2); got.A != 0 {
 		t.Fatalf("adaptive foreground corner should be transparent, got %v", got)
 	}
-	// The 660px foreground keeps a 2:1 logo at 660x330, centred.
-	if got := rgbaAt(adaptive, 512, 512-160); got != red {
+	// The default 432px foreground keeps a 2:1 logo at 432x216, centred.
+	if got := rgbaAt(adaptive, 512, 512-100); got != red {
 		t.Fatalf("adaptive logo top edge = %v", got)
 	}
-	if got := rgbaAt(adaptive, 512, 512-175); got.A != 0 {
+	if got := rgbaAt(adaptive, 512, 512-115); got.A != 0 {
 		t.Fatalf("adaptive logo should be letterboxed, got %v", got)
 	}
 	mono := decodePNG(t, byName["android-icon-monochrome.png"].Path)

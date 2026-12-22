@@ -33,7 +33,11 @@ export interface ExpoAssetOptions {
   splashBackground?: string | undefined;
   /** `imageWidth` for expo-splash-screen. Default 200. */
   imageWidth?: number | undefined;
-  /** Logo size inside the 1024px adaptive foreground. Default 660. */
+  /**
+   * Longest side of the logo's visible art inside the 1024px adaptive
+   * foreground; transparent margins in the source are trimmed first. Default
+   * 432, the largest square that stays inside Android's 66dp safe zone.
+   */
   foregroundSize?: number | undefined;
   /** Logo size inside the 1024px splash icon. Default 620. */
   splashLogoSize?: number | undefined;
@@ -63,6 +67,6 @@ export const EXPO_ASSET_DEFAULTS = {
   brandColor: "#0f100f",
   splashBackground: "#ffffff",
   imageWidth: 200,
-  foregroundSize: 660,
+  foregroundSize: 432,
   splashLogoSize: 620,
 } as const;

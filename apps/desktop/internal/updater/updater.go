@@ -111,3 +111,12 @@ func matchReleaseAsset(req updater.CheckRequest, assets []github.ReleaseAsset) i
 	}
 	return -1
 }
+
+// Installer returns a func that hands the newest release to the built-in
+// updater window, for the status bar's update chip and Settings → Version.
+func Installer(app *application.App) func(ctx context.Context) error {
+	return func(ctx context.Context) error { return app.Updater.CheckAndInstall(ctx) }
+}
+
+// DevBuild is false in builds that can update themselves (see updater_dev.go).
+const DevBuild = false

@@ -425,21 +425,33 @@
   font-weight: 600;
 }
 
+/* The part of the 108dp adaptive layer a launcher shows (the middle 72dp),
+   masked to a rounded square. No padding: the art is sized from the
+   foreground setting, as in the generated file. */
 .expo-icon-preview {
+  position: relative;
   display: grid;
-  width: clamp(112px, 34cqw, 280px);
-  height: clamp(112px, 34cqw, 280px);
+  width: clamp(112px, 34cqw, 224px);
+  aspect-ratio: 1;
   place-items: center;
   overflow: hidden;
-  padding: clamp(14px, 5cqw, 38px);
-  border-radius: clamp(20px, 7cqw, 56px);
+  border-radius: 24%;
   box-shadow: 0 12px 30px rgb(0 0 0 / 24%);
 }
 
 .expo-icon-preview img {
-  width: 100%;
-  height: 100%;
+  grid-area: 1 / 1;
   object-fit: contain;
+}
+
+/* Android's 66dp safe zone: everything outside it may be clipped by a mask. */
+.expo-icon-safe-zone {
+  grid-area: 1 / 1;
+  width: calc(66 / 72 * 100%);
+  aspect-ratio: 1;
+  border: 1px dashed rgb(255 255 255 / 45%);
+  border-radius: 50%;
+  pointer-events: none;
 }
 
 .expo-phone-preview {

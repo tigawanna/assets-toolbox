@@ -1,4 +1,5 @@
 import { Check, Copy, FolderOpen } from "lucide-react";
+import { VersionStatusItem } from "../../modules/releases/VersionStatusItem";
 import { PerfStatusItem } from "../../modules/telemetry/PerfStatusItem";
 
 export interface StatusBarProps {
@@ -66,7 +67,7 @@ export function StatusBar({
         {platform !== backendLabel ? (
           <span className="statusbar-item muted">{platform}</span>
         ) : null}
-        {version ? <span className="statusbar-item muted">v{version}</span> : null}
+        <VersionStatusItem fallback={version} />
       </div>
     </footer>
   );

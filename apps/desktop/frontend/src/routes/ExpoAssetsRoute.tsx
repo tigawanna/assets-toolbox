@@ -17,6 +17,7 @@ import { ToolHeader, ToolHeaderButton } from "../components/ToolHeader";
 import { Checkbox } from "../components/ui/checkbox";
 import { selectProjectImage, selectWebImage } from "../lib/asset-input";
 import { getExportApp } from "../lib/exports";
+import { trimTransparent } from "../lib/trim-image";
 import { getProjectClient } from "../lib/projects/client";
 import { mergeDocumentDefaults, useProject, useProjectDocument } from "../lib/projects/context";
 import type { AssetId } from "../lib/projects/types";
@@ -67,14 +68,20 @@ const EXPO_DOCUMENT_DEFAULTS: ExpoDocumentData = {
   sourceAssetIds: {},
 };
 
-function iconPreviewSize(foregroundSize: number): number {
+/** Foreground sizes saved before the art was trimmed and 432 became the default. */
+const LEGACY_FOREGROUND_DEFAULT = 660;
+
+/**
+ * Width of the trimmed art as a share of what a launcher shows. The adaptive
+ * layer is 108dp and launchers display its middle 72dp, so a 1024px layer
+ * shows its middle 683px.
+ */
+function launcherArtPercent(foregroundSize: number): number {
   const value =
     Number.isFinite(foregroundSize) && foregroundSize > 0
       ? foregroundSize
       : EXPO_ASSET_DEFAULTS.foregroundSize;
-  return Math.round(
-    Math.min(224, Math.max(96, (value / EXPO_ASSET_DEFAULTS.foregroundSize) * 140)),
-  );
+  return Math.min(100, (value / ((1024 * 72) / 108)) * 100);
 }
 
 function splashPreviewSize(logoSize: number): number {
@@ -102,6 +109,21 @@ export function ExpoAssetsRoute() {
   const [result, setResult] = useState<AssetJobResult | null>(null);
   const [previews, setPreviews] = useState<Record<string, string>>({});
   const [sourcePreviews, setSourcePreviews] = useState<Record<string, string>>({});
+  // The source logo without its transparent margins: what the adaptive
+  // foreground is sized from.
+  const [trimmedIcon, setTrimmedIcon] = useState<string | null>(null);
+  useEffect(() => {
+    const source = sourcePreviews.icon;
+    setTrimmedIcon(null);
+    if (!source) return;
+    let cancelled = false;
+    void trimTransparent(source).then((trimmed) => {
+      if (!cancelled) setTrimmedIcon(trimmed);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [sourcePreviews.icon]);
   const [sourceAssetIds, setSourceAssetIds] = useState<Partial<Record<SourceRole, AssetId>>>({});
   const { projectId } = useProject();
   const [galleryIndex, setGalleryIndex] = useState(0);
@@ -125,7 +147,13 @@ export function ExpoAssetsRoute() {
     setBrandColor(form.brandColor);
     setSplashBackground(form.splashBackground);
     setImageWidth(form.imageWidth);
-    setForegroundSize(form.foregroundSize);
+    // 660 was the old default, sized for the SVG's whole canvas; with margins
+    // trimmed it fills the launcher icon edge to edge.
+    setForegroundSize(
+      form.foregroundSize === LEGACY_FOREGROUND_DEFAULT
+        ? EXPO_ASSET_DEFAULTS.foregroundSize
+        : form.foregroundSize,
+    );
     setSplashLogoSize(form.splashLogoSize);
     setNoMonochrome(form.noMonochrome);
     setWriteConfig(form.writeConfig);
@@ -611,19 +639,20 @@ export function ExpoAssetsRoute() {
               <h2>Preview</h2>
               <div className="expo-preview-grid">
                 <article className="expo-preview-card">
-                  <span className="expo-preview-label">App icon</span>
-                  <div
-                    className="expo-icon-preview"
-                    style={{
-                      backgroundColor: brandColor,
-                      width: iconPreviewSize(foregroundSize),
-                      height: iconPreviewSize(foregroundSize),
-                    }}
-                  >
-                    <img src={sourcePreviews.icon} alt="App icon preview" />
+                  <span className="expo-preview-label">Android launcher icon</span>
+                  <div className="expo-icon-preview" style={{ backgroundColor: brandColor }}>
+                    <img
+                      src={trimmedIcon ?? sourcePreviews.icon}
+                      alt="Android launcher icon preview"
+                      style={{
+                        width: `${launcherArtPercent(foregroundSize)}%`,
+                        height: `${launcherArtPercent(foregroundSize)}%`,
+                      }}
+                    />
+                    <span className="expo-icon-safe-zone" aria-hidden="true" />
                   </div>
                   <span className="expo-preview-meta">
-                    1024×1024 · {foregroundSize}px foreground · {brandColor}
+                    {foregroundSize}px art · dashed circle is the safe zone · {brandColor}
                   </span>
                 </article>
                 <article className="expo-preview-card">

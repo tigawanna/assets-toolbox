@@ -1,4 +1,4 @@
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import sharp from "sharp";
@@ -21,7 +21,56 @@ afterEach(() => {
 
 const icon = join(import.meta.dirname, "fixtures", "logo.svg");
 
+/** Width and height of the non-transparent pixels in a PNG. */
+async function artSize(file: string): Promise<{ width: number; height: number }> {
+  const { data, info } = await sharp(file)
+    .ensureAlpha()
+    .raw()
+    .toBuffer({ resolveWithObject: true });
+  let minX = info.width;
+  let minY = info.height;
+  let maxX = -1;
+  let maxY = -1;
+  for (let y = 0; y < info.height; y++) {
+    for (let x = 0; x < info.width; x++) {
+      if (data[(y * info.width + x) * 4 + 3] === 0) continue;
+      minX = Math.min(minX, x);
+      minY = Math.min(minY, y);
+      maxX = Math.max(maxX, x);
+      maxY = Math.max(maxY, y);
+    }
+  }
+  return { width: maxX - minX + 1, height: maxY - minY + 1 };
+}
+
 describe("generateExpoAssets", () => {
+  it("sizes the adaptive foreground by the drawn art, not the SVG viewBox", async () => {
+    const shape = '<rect width="100" height="50" rx="8" fill="#e01b24"/>';
+    const dir = makeTempDir();
+    const tight = join(dir, "tight.svg");
+    const padded = join(dir, "padded.svg");
+    writeFileSync(
+      tight,
+      `<svg xmlns="http://www.w3.org/2000/svg" width="100" height="50" viewBox="0 0 100 50">${shape}</svg>`,
+    );
+    writeFileSync(
+      padded,
+      `<svg xmlns="http://www.w3.org/2000/svg" width="300" height="200" viewBox="-100 -75 300 200">${shape}</svg>`,
+    );
+    const sizes = [];
+    for (const source of [tight, padded]) {
+      const out = makeTempDir();
+      await generateExpoAssets({ icon: source, outDir: out, writeConfig: false });
+      sizes.push(await artSize(join(out, "adaptive-icon.png")));
+    }
+    for (const size of sizes) {
+      expect(size.width).toBeGreaterThanOrEqual(430);
+      expect(size.width).toBeLessThanOrEqual(432);
+      expect(size.height).toBeGreaterThanOrEqual(214);
+      expect(size.height).toBeLessThanOrEqual(217);
+    }
+  });
+
   it("writes the Expo asset set with the expected dimensions", async () => {
     const out = makeTempDir();
     const result = await generateExpoAssets({ icon, outDir: out });
