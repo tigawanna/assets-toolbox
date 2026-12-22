@@ -2,6 +2,7 @@ package app
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 
@@ -358,11 +359,17 @@ func (a *App) mcpCatalog() map[string]mcpToolEntry {
 					BackgroundColor: optString(args, "backgroundColor"), StartUrl: optString(args, "startUrl"),
 					Display: optString(args, "display"), OutDir: optString(args, "outDir"),
 				}
+				if request.OgEnabled {
+					request.OgImage = a.savedOGImage(projectID)
+					if request.OgImage == "" {
+						return nil, errors.New("this project has no saved social card: design one in Brand Assets " +
+							"(Open visual editor), or call brand.generate with ogEnabled false")
+					}
+				}
 				result, err := a.GenerateBrandAssets(request)
 				if err != nil {
 					return nil, err
 				}
-				a.applySavedOGArtifact(projectID, result.JobID, result.Artifacts)
 				outputIDs, err := a.commitMCPArtifacts(projectID, result.JobID, "brand", assetID, result.Artifacts)
 				if err != nil {
 					return nil, err

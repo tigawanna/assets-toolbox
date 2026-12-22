@@ -1,16 +1,13 @@
 package assetgen
 
 import (
-	"bytes"
 	"context"
 	"crypto/rand"
 	"encoding/hex"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"regexp"
 	"sort"
@@ -36,32 +33,21 @@ type jobRecord struct {
 	artifacts map[string]string // artifact name -> path relative to root
 }
 
-// Manager stages inputs, runs the worker sidecar, and owns the lifetime of
-// every job's temporary directory. It is safe for concurrent use.
+// Manager stages inputs, runs the native generators, and owns the lifetime
+// of every job's temporary directory. It is safe for concurrent use.
 type Manager struct {
-	mu         sync.Mutex
-	workerPath string
-	jobs       map[string]*jobRecord
-	closed     bool
+	mu     sync.Mutex
+	jobs   map[string]*jobRecord
+	closed bool
 }
 
-// NewManager creates a Manager that invokes workerPath with `node`. A relative
-// workerPath is resolved against the current working directory immediately so
-// it keeps working after a job changes the child process's directory.
-func NewManager(workerPath string) *Manager {
-	if workerPath != "" {
-		if absolute, err := filepath.Abs(workerPath); err == nil {
-			workerPath = absolute
-		}
-	}
-	return &Manager{
-		workerPath: workerPath,
-		jobs:       make(map[string]*jobRecord),
-	}
+// NewManager creates an empty Manager.
+func NewManager() *Manager {
+	return &Manager{jobs: make(map[string]*jobRecord)}
 }
 
-// Start stages req.InputPaths into a private job root, runs the worker and
-// returns validated results. On any error the staging root is removed. On
+// Start stages req.InputPaths into a private job root, generates the asset
+// set and returns the result. On any error the staging root is removed. On
 // success the root is retained until Discard or Close.
 func (m *Manager) Start(ctx context.Context, req Request) (result Result, err error) {
 	if ctx == nil {
@@ -74,10 +60,6 @@ func (m *Manager) Start(ctx context.Context, req Request) (result Result, err er
 		return Result{}, ErrManagerClosed
 	}
 	if err := validateRequest(req); err != nil {
-		return Result{}, err
-	}
-	worker, err := m.resolveWorkerPath()
-	if err != nil {
 		return Result{}, err
 	}
 
@@ -132,140 +114,36 @@ func (m *Manager) Start(ctx context.Context, req Request) (result Result, err er
 		return Result{}, err
 	}
 
-	options := req.Options
-	if options == nil {
-		options = make(map[string]any)
+	var output generated
+	switch req.Tool {
+	case "expo":
+		output, err = generateExpo(jobCtx, root, outDir, inputs, req.Expo)
+	case "brand":
+		output, err = generateBrand(jobCtx, root, outDir, inputs, req.Brand)
 	}
-	payload, err := json.Marshal(workerRequest{
-		Tool:    req.Tool,
-		JobID:   jobID,
-		Root:    root,
-		Inputs:  inputs,
-		Options: options,
-		OutDir:  outDir,
-	})
-	if err != nil {
-		return Result{}, fmt.Errorf("encode worker request: %w", err)
-	}
-
-	cmd := exec.CommandContext(jobCtx, "node", worker)
-	cmd.Dir = root
-	stdout := &boundedBuffer{limit: maxWorkerStdout}
-	stderr := &boundedBuffer{limit: maxWorkerStderr}
-	cmd.Stdout = stdout
-	cmd.Stderr = stderr
-
-	stdin, err := cmd.StdinPipe()
-	if err != nil {
-		return Result{}, fmt.Errorf("open worker stdin: %w", err)
-	}
-	writeResult := make(chan error, 1)
-	go func() {
-		_, writeErr := stdin.Write(payload)
-		closeErr := stdin.Close()
-		if writeErr == nil {
-			writeErr = closeErr
-		}
-		writeResult <- writeErr
-	}()
-
-	runErr := cmd.Run()
-	// Wait closes the parent side of the stdin pipe. Closing it here as well
-	// unblocks the writer if the process never started at all.
-	_ = stdin.Close()
-	stdinErr := <-writeResult
 	if cause := jobCtx.Err(); cause != nil {
 		return Result{}, fmt.Errorf("job %q canceled: %w", jobID, cause)
 	}
+	if err != nil {
+		return Result{}, err
+	}
 
-	out := stdout.Bytes()
-	diagnostics := strings.TrimSpace(stderr.String())
-	if len(bytes.TrimSpace(out)) == 0 {
-		return Result{}, fmt.Errorf("worker produced no output (exit: %v, stderr: %q)", runErr, preview(diagnostics))
-	}
-	line := out
-	if index := bytes.IndexByte(out, '\n'); index >= 0 {
-		line = out[:index]
-	}
-	line = bytes.TrimSpace(line)
-	var response workerResponse
-	if err = json.Unmarshal(line, &response); err != nil {
-		return Result{}, fmt.Errorf("decode worker response: %w (stdout: %q, stderr: %q)", err, preview(string(line)), preview(diagnostics))
-	}
-	if !response.OK {
-		code := response.Code
-		if code == "" {
-			code = "WORKER_ERROR"
+	artifactPaths := make(map[string]string, len(output.artifacts))
+	for _, artifact := range output.artifacts {
+		relative, relErr := filepath.Rel(root, artifact.Path)
+		if relErr != nil {
+			return Result{}, relErr
 		}
-		return Result{}, fmt.Errorf("worker error [%s]: %s", code, response.Error)
+		artifactPaths[artifact.Name] = relative
 	}
-	if runErr != nil {
-		return Result{}, fmt.Errorf("worker exited with error: %w (stderr: %q)", runErr, preview(diagnostics))
-	}
-	if stdinErr != nil && !isIgnorableWriteError(stdinErr) {
-		return Result{}, fmt.Errorf("write worker stdin: %w", stdinErr)
-	}
-
-	artifactPaths := make(map[string]string, len(response.Artifacts))
 	result = Result{
 		JobID:       jobID,
-		Config:      response.Config,
-		ConfigPath:  "",
-		AgentPrompt: response.AgentPrompt,
+		Artifacts:   output.artifacts,
+		Config:      output.config,
+		AgentPrompt: output.agentPrompt,
 	}
-	for _, reported := range response.Artifacts {
-		if !safeArtifactNameRE.MatchString(reported.Name) {
-			return Result{}, fmt.Errorf("invalid artifact name %q", reported.Name)
-		}
-		if _, duplicate := artifactPaths[reported.Name]; duplicate {
-			return Result{}, fmt.Errorf("duplicate artifact %q", reported.Name)
-		}
-		if reported.Bytes < 0 || reported.Width < 0 || reported.Height < 0 {
-			return Result{}, fmt.Errorf("artifact %q: negative size or dimension", reported.Name)
-		}
-		absolute, relative, resolveErr := resolveInRoot(root, reported.Path)
-		if resolveErr != nil {
-			return Result{}, fmt.Errorf("artifact %q: %w", reported.Name, resolveErr)
-		}
-		if filepath.Base(relative) != reported.Name {
-			return Result{}, fmt.Errorf("artifact %q: path %q has an unexpected name", reported.Name, reported.Path)
-		}
-		info, statErr := os.Stat(absolute)
-		if statErr != nil {
-			return Result{}, fmt.Errorf("artifact %q: %w", reported.Name, statErr)
-		}
-		if !info.Mode().IsRegular() {
-			return Result{}, fmt.Errorf("artifact %q: not a regular file", reported.Name)
-		}
-		if info.Size() > maxArtifactBytes {
-			return Result{}, fmt.Errorf("artifact %q: exceeds %d MiB", reported.Name, maxArtifactBytes>>20)
-		}
-		if reported.Bytes != info.Size() {
-			return Result{}, fmt.Errorf("artifact %q: reported %d bytes, found %d on disk", reported.Name, reported.Bytes, info.Size())
-		}
-		result.Artifacts = append(result.Artifacts, Artifact{
-			Name:   reported.Name,
-			Path:   absolute,
-			Bytes:  info.Size(),
-			Width:  reported.Width,
-			Height: reported.Height,
-		})
-		artifactPaths[reported.Name] = relative
-	}
-
-	if response.ConfigPath != "" {
-		absolute, _, resolveErr := resolveInRoot(root, response.ConfigPath)
-		if resolveErr != nil {
-			return Result{}, fmt.Errorf("configPath: %w", resolveErr)
-		}
-		info, statErr := os.Stat(absolute)
-		if statErr != nil {
-			return Result{}, fmt.Errorf("configPath: %w", statErr)
-		}
-		if !info.Mode().IsRegular() || info.Size() > maxArtifactBytes {
-			return Result{}, fmt.Errorf("configPath: not a regular file or exceeds %d MiB", maxArtifactBytes>>20)
-		}
-		result.ConfigPath = absolute
+	if output.configPath != "" {
+		result.ConfigPath = filepath.Join(root, output.configPath)
 	}
 
 	m.mu.Lock()
@@ -406,20 +284,6 @@ func (m *Manager) discard(jobID string) {
 	_ = os.RemoveAll(job.root)
 }
 
-func (m *Manager) resolveWorkerPath() (string, error) {
-	if m.workerPath == "" {
-		return "", errors.New("worker path is required")
-	}
-	info, err := os.Stat(m.workerPath)
-	if err != nil {
-		return "", fmt.Errorf("worker: %w", err)
-	}
-	if !info.Mode().IsRegular() {
-		return "", errors.New("worker path is not a regular file")
-	}
-	return m.workerPath, nil
-}
-
 func validateRequest(req Request) error {
 	if req.Tool != "expo" && req.Tool != "brand" {
 		return fmt.Errorf("%w: %q", ErrUnsupportedTool, req.Tool)
@@ -546,7 +410,7 @@ func copyRegularFile(source, destination string, expected, limit int64) error {
 	return nil
 }
 
-// resolveInRoot validates a worker-supplied relative path and walks every
+// resolveInRoot validates a job-relative path and walks every
 // component with Lstat so neither ".." nor a symlink can escape root. The
 // protocol uses forward slashes; backslashes are rejected because their
 // meaning differs between platforms. It returns both the absolute path and
@@ -598,65 +462,4 @@ func randomJobID() (string, error) {
 		return "", err
 	}
 	return "job_" + hex.EncodeToString(seed[:]), nil
-}
-
-// boundedBuffer keeps child output from exhausting memory. Writes beyond the
-// limit are discarded but still reported as consumed so exec does not stall.
-type boundedBuffer struct {
-	mu        sync.Mutex
-	buffer    bytes.Buffer
-	limit     int
-	truncated bool
-}
-
-func (b *boundedBuffer) Write(p []byte) (int, error) {
-	b.mu.Lock()
-	defer b.mu.Unlock()
-	written := len(p)
-	free := b.limit - b.buffer.Len()
-	if free <= 0 {
-		if written > 0 {
-			b.truncated = true
-		}
-		return written, nil
-	}
-	if written > free {
-		_, _ = b.buffer.Write(p[:free])
-		b.truncated = true
-	} else {
-		_, _ = b.buffer.Write(p)
-	}
-	return written, nil
-}
-
-func (b *boundedBuffer) Bytes() []byte {
-	b.mu.Lock()
-	defer b.mu.Unlock()
-	return append([]byte(nil), b.buffer.Bytes()...)
-}
-
-func (b *boundedBuffer) String() string {
-	return string(b.Bytes())
-}
-
-func (b *boundedBuffer) Truncated() bool {
-	b.mu.Lock()
-	defer b.mu.Unlock()
-	return b.truncated
-}
-
-func isIgnorableWriteError(err error) bool {
-	if err == nil {
-		return false
-	}
-	message := err.Error()
-	return errors.Is(err, io.ErrClosedPipe) || errors.Is(err, os.ErrClosed) || strings.Contains(message, "broken pipe")
-}
-
-func preview(value string) string {
-	value = strings.TrimSpace(value)
-	if len(value) > 512 {
-		return value[:512] + "..."
-	}
-	return value
 }

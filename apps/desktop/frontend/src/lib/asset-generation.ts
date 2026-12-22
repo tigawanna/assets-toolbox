@@ -27,8 +27,8 @@ export interface BrandGenerateRequest {
   ogTitle?: string;
   ogDescription?: string;
   ogSiteLabel?: string;
-  ogComponentSource?: string;
-  ogExportName?: string;
+  /** Social card PNG as a data URL or base64, rendered in the webview. */
+  ogImage?: string;
   ogWidth?: number;
   ogHeight?: number;
   manifestEnabled?: boolean;
@@ -65,7 +65,8 @@ interface AssetApp {
   GetAssetArtifact(jobID: string, name: string): Promise<string>;
   ReplaceAssetArtifact(jobID: string, name: string, base64Data: string): Promise<void>;
   SaveAssetArtifact(jobID: string, name: string): Promise<string>;
-  SaveAssetSet(jobID: string, suggestedName: string): Promise<string>;
+  /** Asks for a folder and writes every file of a job into it; returns the folder or "". */
+  SaveAssetSet(jobID: string): Promise<string>;
   CopyAssetText(jobID: string, name: string): Promise<void>;
   CancelAssetGeneration(jobID: string): Promise<boolean>;
   DiscardAssetJob(jobID: string): Promise<void>;

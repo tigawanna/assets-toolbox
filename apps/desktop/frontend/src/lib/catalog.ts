@@ -72,8 +72,8 @@ const packageSeed = [
     icon: "swatchbook",
     tags: ["Favicons", "Icons", "Social cards"],
     source: "packages/brand-assets",
-    stack: "React + Sharp sidecar",
-    mount: "Canonical icon, OG, and manifest generators in a Node sidecar",
+    stack: "React + native Go generator",
+    mount: "Icons and manifest generated in Go; social card drawn in the webview",
     mounted: true,
   },
   {
@@ -85,8 +85,8 @@ const packageSeed = [
     icon: "device",
     tags: ["Expo", "Mobile", "Icons"],
     source: "packages/expo-assets",
-    stack: "React + Sharp sidecar",
-    mount: "Canonical generator in a Node sidecar with native file handling",
+    stack: "React + native Go generator",
+    mount: "Native Go generator with resvg for SVG sources",
     mounted: true,
   },
   {

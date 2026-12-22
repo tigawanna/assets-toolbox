@@ -16,12 +16,8 @@ export interface ExportApp {
     tool: ExportTool,
     name: string,
   ): Promise<string>;
-  SaveAssetSetToProject?(
-    jobID: string,
-    projectID: string,
-    tool: ExportTool,
-    name: string,
-  ): Promise<string>;
+  /** Writes every file of a job into the project's export folder; returns that folder. */
+  SaveAssetSetToProject?(jobID: string, projectID: string, tool: ExportTool): Promise<string>;
 }
 
 interface ExportWindow extends Window {

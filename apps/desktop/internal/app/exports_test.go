@@ -1,7 +1,6 @@
 package app
 
 import (
-	"archive/zip"
 	"context"
 	"encoding/base64"
 	"encoding/json"
@@ -9,7 +8,6 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
-	"strings"
 	"testing"
 
 	"github.com/tigawanna/assets-toolbox/apps/desktop/internal/fsutil"
@@ -171,7 +169,7 @@ func TestSaveProjectExportRejectsInvalidData(t *testing.T) {
 	}
 }
 
-func TestWriteAssetSetZipSkipsInputs(t *testing.T) {
+func TestAssetSetFilesSkipsInputsAndFlattens(t *testing.T) {
 	root := t.TempDir()
 	if err := os.MkdirAll(filepath.Join(root, "inputs"), 0o755); err != nil {
 		t.Fatal(err)
@@ -179,24 +177,52 @@ func TestWriteAssetSetZipSkipsInputs(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(root, "inputs", "icon.png"), []byte("source"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(root, "app-192.png"), []byte("generated"), 0o644); err != nil {
+	if err := os.MkdirAll(filepath.Join(root, "assets", "images"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	destination := filepath.Join(t.TempDir(), "assets.zip")
-	if err := writeAssetSetZip(root, destination); err != nil {
+	if err := os.WriteFile(filepath.Join(root, "assets", "images", "app-192.png"), []byte("generated"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	archive, err := zip.OpenReader(destination)
+	files, err := assetSetFiles(root)
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer archive.Close()
-
-	var names []string
-	for _, file := range archive.File {
-		names = append(names, file.Name)
+	if len(files) != 1 || files[0].name != "app-192.png" || string(files[0].contents) != "generated" {
+		t.Fatalf("files = %+v", files)
 	}
-	if strings.Join(names, ",") != "app-192.png" {
-		t.Fatalf("archive entries = %v", names)
+	if _, err := assetSetFiles(t.TempDir()); err == nil {
+		t.Fatal("expected an error for a job without files")
+	}
+}
+
+func TestSaveAssetSetToProjectWritesIndividualFiles(t *testing.T) {
+	store, handler := newTestProjectsHandler(t)
+	project, directory := openFolderTestProject(t, handler)
+	app := New()
+	defer app.assetManager.Close()
+	app.projects = store
+	app.assetInputs["expo-icon"] = "../../../../packages/expo-assets/test/fixtures/logo.svg"
+
+	result, err := app.GenerateExpoAssets(ExpoGenerateRequest{Icon: "expo-icon", WriteConfig: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	folder, err := app.SaveAssetSetToProject(result.JobID, project.ID, "expo")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if folder != directory {
+		t.Fatalf("folder = %q, want %q", folder, directory)
+	}
+	for _, name := range []string{"icon.png", "favicon.png", "expo-assets.config.json"} {
+		if _, err := os.Stat(filepath.Join(folder, name)); err != nil {
+			t.Fatalf("%s was not saved: %v", name, err)
+		}
+	}
+	if matches, _ := filepath.Glob(filepath.Join(folder, "*.zip")); len(matches) != 0 {
+		t.Fatalf("no archive should be written, found %v", matches)
+	}
+	if assets := listTestAssets(t, handler, project.ID); len(assets) != len(result.Artifacts)+1 {
+		t.Fatalf("library has %d assets, want %d", len(assets), len(result.Artifacts)+1)
 	}
 }

@@ -77,7 +77,7 @@ type App struct {
 	eventCleanup []func()                                      // unsubscribes the listeners bindRuntime added; run on shutdown
 
 	// Asset generation.
-	assetManager  *assetgen.Manager  // runs the Node sidecar that renders Expo and brand asset sets
+	assetManager  *assetgen.Manager  // generates Expo and brand asset sets natively
 	directories   *directories.Store // last folder used by the open/save dialogs, remembered across launches
 	assetInputsMu sync.Mutex         // guards assetInputs
 	assetInputs   map[string]string  // opaque handle -> file path of a chosen input image; the WebView only ever sees the handle

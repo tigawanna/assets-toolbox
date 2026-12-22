@@ -250,6 +250,7 @@
 .brand-group-head button,
 .brand-artifact button,
 .brand-agent button,
+.brand-notes button,
 .brand-copy-config,
 .brand-generate {
   display: inline-flex;
@@ -272,6 +273,7 @@
 .brand-group-head button:hover:not(:disabled),
 .brand-artifact button:hover,
 .brand-agent button:hover,
+.brand-notes button:hover,
 .brand-copy-config:hover {
   border-color: var(--line-strong);
   background: var(--surface-hover);
@@ -696,6 +698,60 @@ button.brand-artifact-preview {
 .brand-copy-config {
   width: 100%;
   margin-top: 10px;
+}
+
+.brand-notes {
+  margin-top: 14px;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+
+.brand-notes > div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.brand-notes h3 {
+  margin: 0;
+  font-size: calc(11px * var(--text-scale, 1));
+}
+
+.brand-notes p {
+  margin: 8px 0 0;
+  color: var(--text-muted);
+  font-size: calc(10px * var(--text-scale, 1));
+  line-height: 1.6;
+}
+
+.brand-notes code {
+  font-size: inherit;
+}
+
+.brand-notes details {
+  margin-top: 8px;
+}
+
+.brand-notes summary {
+  color: var(--text-muted);
+  cursor: pointer;
+  font-size: calc(10px * var(--text-scale, 1));
+}
+
+.brand-notes pre {
+  max-height: 260px;
+  overflow: auto;
+  margin: 8px 0 0;
+  padding: 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--canvas);
+  color: var(--text-muted);
+  font-size: calc(9px * var(--text-scale, 1));
+  line-height: 1.55;
+  white-space: pre-wrap;
 }
 
 @media (prefers-reduced-motion: reduce) {

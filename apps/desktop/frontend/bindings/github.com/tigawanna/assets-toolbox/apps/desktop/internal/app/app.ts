@@ -49,14 +49,16 @@ export function DiscardAssetJob(jobID: string): $CancellablePromise<void> {
 }
 
 /**
- * GenerateBrandAssets runs the canonical icon/OG/manifest generators in an isolated job.
+ * GenerateBrandAssets generates favicons, the web manifest and the social card
+ * in an isolated job. The social card is rendered by the webview and passed in
+ * as OgImage; everything else is produced here.
  */
 export function GenerateBrandAssets(request: $models.BrandGenerateRequest): $CancellablePromise<assetgen$0.Result> {
     return $Call.ByID(4282686794, request);
 }
 
 /**
- * GenerateExpoAssets runs the canonical Expo generator in an isolated job.
+ * GenerateExpoAssets generates the Expo asset set in an isolated job.
  */
 export function GenerateExpoAssets(request: $models.ExpoGenerateRequest): $CancellablePromise<assetgen$0.Result> {
     return $Call.ByID(2801008143, request);
@@ -161,18 +163,20 @@ export function SaveAssetArtifactToProject(jobID: string, projectID: string, too
 }
 
 /**
- * SaveAssetSet writes every generated artifact into one ZIP archive.
+ * SaveAssetSet writes every generated file of a job into a folder the user
+ * picks, as individual files.
  */
-export function SaveAssetSet(jobID: string, suggestedName: string): $CancellablePromise<string> {
-    return $Call.ByID(2286586828, jobID, suggestedName);
+export function SaveAssetSet(jobID: string): $CancellablePromise<string> {
+    return $Call.ByID(2286586828, jobID);
 }
 
 /**
- * SaveAssetSetToProject writes the generated set as a ZIP into the current
- * project's folder instead of opening a native save dialog.
+ * SaveAssetSetToProject writes every generated file of a job into the current
+ * project's export folder as individual files, each added to the project
+ * library. It returns that folder.
  */
-export function SaveAssetSetToProject(jobID: string, projectID: string, tool: string, suggestedName: string): $CancellablePromise<string> {
-    return $Call.ByID(1015981374, jobID, projectID, tool, suggestedName);
+export function SaveAssetSetToProject(jobID: string, projectID: string, tool: string): $CancellablePromise<string> {
+    return $Call.ByID(1015981374, jobID, projectID, tool);
 }
 
 /**

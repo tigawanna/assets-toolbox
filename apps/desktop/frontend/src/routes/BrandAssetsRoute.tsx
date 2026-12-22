@@ -26,7 +26,8 @@ import { ToolHeader, ToolHeaderButton } from "../components/ToolHeader";
 import { Checkbox } from "../components/ui/checkbox";
 import { Select } from "../components/ui/select";
 import { selectProjectImage, selectWebImage } from "../lib/asset-input";
-import { bytesDataUrl, saveProjectExport } from "../lib/exports";
+import { bytesDataUrl, getExportApp, saveProjectExport } from "../lib/exports";
+import { notifySaved } from "../lib/toast";
 import { getProjectClient } from "../lib/projects/client";
 import { mergeDocumentDefaults, useProject, useProjectDocument } from "../lib/projects/context";
 import type { AssetId, ProjectId } from "../lib/projects/types";
@@ -36,18 +37,21 @@ import {
   type AssetInput,
   type BrandGenerateRequest,
 } from "../lib/asset-generation";
-import { dataUrlToBytes, downloadBlob, zipStore } from "../lib/zip";
+import { dataUrlToBytes, downloadBlob } from "../lib/zip";
 import {
   BRAND_ASSET_GROUPS,
   BRAND_GROUP_LABELS,
+  BRAND_INSTRUCTIONS_FILE,
   brandAssetGroup,
   brandAssetMime,
   buildBrandAgentPrompt,
+  buildBrandInstructions,
   mergeGeneratedFiles,
   sortGeneratedFiles,
   type BrandAssetGroup,
   type BrandGeneratedFile,
 } from "../modules/brand-assets/generated-set";
+import { syncBrandInstructions } from "../modules/brand-assets/instructions";
 import "./../modules/brand-assets/brand-assets.css";
 
 /** A preview for one generated file: a data URL for images, text otherwise. */
@@ -197,11 +201,14 @@ export function BrandAssetsRoute() {
         .listAssets(projectId)
         .then((list) => {
           const live = new Map(list.map((asset) => [asset.id as string, asset]));
-          setGenerated((current) =>
-            current
-              .filter((file) => live.has(file.assetId))
-              .map((file) => ({ ...file, path: live.get(file.assetId)?.path ?? file.path })),
-          );
+          const next = savedGenerated
+            .filter((file) => live.has(file.assetId))
+            .map((file) => ({ ...file, path: live.get(file.assetId)?.path ?? file.path }));
+          setGenerated(next);
+          // Projects generated before the notes existed get the README on visit.
+          void syncBrandInstructions(projectId, next, {
+            folderBacked: Boolean(project?.path),
+          });
         })
         .catch(() => {
           // Keep the saved list; previews simply fail for missing files.
@@ -248,7 +255,7 @@ export function BrandAssetsRoute() {
       setOgTitle(project.name);
       setName(project.name);
     }
-  }, [brandDocument, brandReady, project?.name, projectId]);
+  }, [brandDocument, brandReady, project?.name, project?.path, projectId]);
 
   useEffect(() => {
     if (!brandHydrated.current) return;
@@ -298,24 +305,37 @@ export function BrandAssetsRoute() {
     ogAssetId,
   ]);
 
-  useEffect(() => {
-    let active = true;
+  /** Render the social card in the webview: the saved draft, or the default layout. */
+  const renderOgCard = useCallback(() => {
     const width = Number(ogWidth);
     const height = Number(ogHeight);
+    const layers =
+      brandDocument.ogDraft?.layers ??
+      createOgLayers(
+        {
+          title: ogTitle,
+          description: ogDescription,
+          siteLabel: ogSiteLabel,
+          imageUrl: sourcePreview || undefined,
+        },
+        width,
+        height,
+      );
+    return renderOgLayers(layers, width, height);
+  }, [
+    brandDocument.ogDraft,
+    ogDescription,
+    ogHeight,
+    ogSiteLabel,
+    ogTitle,
+    ogWidth,
+    sourcePreview,
+  ]);
+
+  useEffect(() => {
+    let active = true;
     const timer = window.setTimeout(() => {
-      const layers =
-        brandDocument.ogDraft?.layers ??
-        createOgLayers(
-          {
-            title: ogTitle,
-            description: ogDescription,
-            siteLabel: ogSiteLabel,
-            imageUrl: sourcePreview || undefined,
-          },
-          width,
-          height,
-        );
-      void renderOgLayers(layers, width, height)
+      void renderOgCard()
         .then((dataUrl) => {
           if (active) setOgPreview(dataUrl);
         })
@@ -327,15 +347,7 @@ export function BrandAssetsRoute() {
       active = false;
       window.clearTimeout(timer);
     };
-  }, [
-    brandDocument.ogDraft,
-    ogDescription,
-    ogHeight,
-    ogSiteLabel,
-    ogTitle,
-    ogWidth,
-    sourcePreview,
-  ]);
+  }, [renderOgCard]);
 
   const native = hasAssetGeneration();
 
@@ -372,7 +384,21 @@ export function BrandAssetsRoute() {
     () => buildBrandAgentPrompt(generated, { folderBacked: Boolean(project?.path) }),
     [generated, project?.path],
   );
+  const instructions = useMemo(
+    () => buildBrandInstructions(generated, { folderBacked: Boolean(project?.path) }),
+    [generated, project?.path],
+  );
   const manifestFile = generated.find((file) => file.group === "manifest");
+
+  /** Keep the README beside the files in step with the kept set. */
+  const writeInstructions = useCallback(
+    (files: BrandGeneratedFile[]) => {
+      void syncBrandInstructions(projectId, files, {
+        folderBacked: Boolean(project?.path),
+      });
+    },
+    [projectId, project?.path],
+  );
 
   useEffect(() => {
     if (copied === "") return;
@@ -465,11 +491,23 @@ export function BrandAssetsRoute() {
         }
       }
 
+      let ogImage: string | undefined;
+      if (groups.has("og")) {
+        try {
+          ogImage = ogDesign?.dataUrl ?? (await renderOgCard());
+        } catch {
+          setError("Could not render the social card.");
+          setBusy(null);
+          return;
+        }
+      }
+
       const request: BrandGenerateRequest = {
         icon: iconHandle,
         plate,
         copySvg,
         ogEnabled: groups.has("og"),
+        ogImage,
         ogTitle,
         ogDescription,
         ogSiteLabel,
@@ -493,9 +531,6 @@ export function BrandAssetsRoute() {
       try {
         const job = await app.GenerateBrandAssets(request);
         jobId = job.jobId;
-        if (ogDesign && groups.has("og") && job.artifacts.some((item) => item.name === "og.png")) {
-          await app.ReplaceAssetArtifact(jobId, "og.png", ogDesign.dataUrl.split(",")[1] ?? "");
-        }
         const generatedAt = new Date().toISOString();
         for (const artifact of job.artifacts) {
           const group = brandAssetGroup(artifact.name);
@@ -522,8 +557,8 @@ export function BrandAssetsRoute() {
             group,
             bytes: record.bytes,
             path: record.path,
-            width: isOg ? (ogDesign?.width ?? Number(ogWidth)) : undefined,
-            height: isOg ? (ogDesign?.height ?? Number(ogHeight)) : undefined,
+            width: isOg ? artifact.width : undefined,
+            height: isOg ? artifact.height : undefined,
             generatedAt,
           });
           freshPreviews[record.id] = filePreview(artifact.name, base64);
@@ -534,17 +569,18 @@ export function BrandAssetsRoute() {
         }
         setPreviews((current) => ({ ...current, ...freshPreviews }));
         setGenerated(next);
+        writeInstructions(next);
       } catch (cause) {
         // Keep whatever was stored before the failure so the board matches the library.
         if (fresh.length > 0 || removed.size > 0) {
           const freshNames = new Set(fresh.map((file) => file.name));
           setPreviews((current) => ({ ...current, ...freshPreviews }));
-          setGenerated(
-            sortGeneratedFiles([
-              ...kept.filter((file) => !removed.has(file.assetId) && !freshNames.has(file.name)),
-              ...fresh,
-            ]),
-          );
+          const next = sortGeneratedFiles([
+            ...kept.filter((file) => !removed.has(file.assetId) && !freshNames.has(file.name)),
+            ...fresh,
+          ]);
+          setGenerated(next);
+          writeInstructions(next);
         }
         setError(cause instanceof Error ? cause.message : "Could not generate brand assets.");
       } finally {
@@ -560,6 +596,7 @@ export function BrandAssetsRoute() {
       manifestEnabled,
       name,
       ogDesign,
+      renderOgCard,
       ogDescription,
       ogEnabled,
       ogHeight,
@@ -573,6 +610,7 @@ export function BrandAssetsRoute() {
       themeColor,
       sourceAssetId,
       projectId,
+      writeInstructions,
     ],
   );
 
@@ -605,36 +643,52 @@ export function BrandAssetsRoute() {
 
   const saveAll = useCallback(async () => {
     try {
-      const entries = await Promise.all(
+      const notes = buildBrandInstructions(generatedRef.current, {
+        folderBacked: Boolean(project?.path),
+      });
+      const files = await Promise.all(
         generatedRef.current.map(async (file) => ({
           name: file.name,
           data: dataUrlToBytes(await fileDataUrl(file)),
         })),
       );
-      const archive = zipStore(entries);
-      const saved = await saveProjectExport(
-        projectId,
-        "brand",
-        "brand-assets.zip",
-        bytesDataUrl("application/zip", archive),
-        "Brand assets saved",
-      );
-      if (!saved)
+      // Ship the placement notes with the files so an exported set explains itself.
+      const entries = notes
+        ? [{ name: BRAND_INSTRUCTIONS_FILE, data: new TextEncoder().encode(notes) }, ...files]
+        : files;
+      const exporter = getExportApp();
+      if (exporter?.SaveProjectExport && projectId) {
+        let lastPath = "";
+        for (const entry of entries) {
+          lastPath = await exporter.SaveProjectExport(
+            projectId,
+            "brand",
+            entry.name,
+            bytesDataUrl(brandAssetMime(entry.name), entry.data),
+          );
+        }
+        if (lastPath) notifySaved(lastPath, "Brand assets saved");
+        return;
+      }
+      for (const entry of entries) {
         downloadBlob(
-          new Blob([archive as BlobPart], { type: "application/zip" }),
-          "brand-assets.zip",
+          new Blob([entry.data as BlobPart], { type: brandAssetMime(entry.name) }),
+          entry.name,
         );
+      }
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Could not save the brand set.");
     }
-  }, [fileDataUrl, projectId]);
+  }, [fileDataUrl, project?.path, projectId]);
 
   const removeFile = useCallback(
     (file: BrandGeneratedFile) => {
-      setGenerated((current) => current.filter((item) => item.assetId !== file.assetId));
+      const next = generatedRef.current.filter((item) => item.assetId !== file.assetId);
+      setGenerated(next);
+      writeInstructions(next);
       void removeLibraryAsset(projectId, file.assetId);
     },
-    [projectId],
+    [projectId, writeInstructions],
   );
 
   const copyText = useCallback(async (text: string, label: string) => {
@@ -1083,6 +1137,25 @@ export function BrandAssetsRoute() {
                     </button>
                   </div>
                   <p>{agentPrompt}</p>
+                </div>
+              ) : null}
+              {instructions ? (
+                <div className="brand-notes">
+                  <div>
+                    <h3>{BRAND_INSTRUCTIONS_FILE}</h3>
+                    <button type="button" onClick={() => void copyText(instructions, "notes")}>
+                      {copied === "notes" ? "Copied" : "Copy notes"}
+                    </button>
+                  </div>
+                  <p>
+                    Saved next to the files in the brand-assets folder. Point an agent at that
+                    folder and it can follow these notes to place them in Next.js, TanStack Start, a
+                    SPA or plain HTML. <code>Save all</code> includes it in the archive too.
+                  </p>
+                  <details>
+                    <summary>Preview placement notes</summary>
+                    <pre>{instructions}</pre>
+                  </details>
                 </div>
               ) : null}
               {manifestFile && previews[manifestFile.assetId] ? (

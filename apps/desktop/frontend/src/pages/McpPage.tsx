@@ -234,7 +234,6 @@ export function McpPage() {
         <div className="mcp-env">
           <span>ASSETS_TOOLBOX_MCP_HTTP</span> serve the JSON-RPC endpoint on an address
           <span>ASSETS_TOOLBOX_MCP_STDIO</span> speak JSON-RPC lines on stdin/stdout
-          <span>ASSETS_TOOLBOX_WORKER</span> override the generation sidecar path
         </div>
       </section>
 

@@ -10,6 +10,30 @@ shows the released entries below, so an update can explain itself without openin
 
 ## [Unreleased]
 
+## [0.2.11] - 2026-12-22
+
+### Added
+
+- **Brand Assets usage notes.** Generating brand assets now also writes a `README.md` beside
+  them (in `.assets-toolbox/assets/brand-assets/`) with exact placement notes for Next.js
+  (App and Pages Router), TanStack Start, Vite/SPAs and plain HTML. `Save all` saves the
+  notes alongside the files, and the agent handoff prompt points to them.
+
+### Changed
+
+- **Save all writes the files, not a ZIP.** In Expo Assets and Brand Assets, Save all now puts
+  every generated file (plus the config or usage notes) straight into the project folder, each
+  with its own card in the asset library, instead of bundling them into `expo-assets.zip` or
+  `brand-assets.zip`. Outside a project it asks for a folder.
+
+### Fixed
+
+- **Expo Assets and Brand Assets work in installed builds.** Generation failed outside a
+  development checkout with `worker: stat …/sidecar/src/worker.mjs: no such file or directory`,
+  because release packages never shipped the Node worker it ran on. Both generators now run
+  natively inside the app, with no Node.js install required: SVG logos are rendered by resvg,
+  and the social card is drawn by the visual editor and saved as-is.
+
 ## [0.2.8] - 2026-12-15
 
 ### Added
@@ -176,7 +200,8 @@ shows the released entries below, so an update can explain itself without openin
   and named custom themes.
 - Copyable development error reports with stack traces.
 
-[Unreleased]: https://github.com/tigawanna/assets-toolbox/compare/v0.2.2...HEAD
+[Unreleased]: https://github.com/tigawanna/assets-toolbox/compare/v0.2.11...HEAD
+[0.2.11]: https://github.com/tigawanna/assets-toolbox/compare/v0.2.10...v0.2.11
 [0.2.2]: https://github.com/tigawanna/assets-toolbox/releases/tag/v0.2.2
 [0.2.0]: https://github.com/tigawanna/assets-toolbox/releases/tag/v0.2.0
 [0.1.2]: https://github.com/tigawanna/assets-toolbox/releases/tag/v0.1.2

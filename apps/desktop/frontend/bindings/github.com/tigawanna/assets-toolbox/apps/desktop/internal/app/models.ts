@@ -22,8 +22,12 @@ export interface BrandGenerateRequest {
     "ogTitle"?: string;
     "ogDescription"?: string;
     "ogSiteLabel"?: string;
-    "ogComponentSource"?: string;
-    "ogExportName"?: string;
+
+    /**
+     * OgImage is the social card PNG (base64) rendered by the webview's OG
+     * editor. Required when OgEnabled is set.
+     */
+    "ogImage"?: string;
     "ogWidth"?: number;
     "ogHeight"?: number;
     "manifestEnabled"?: boolean;

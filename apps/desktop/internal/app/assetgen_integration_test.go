@@ -1,61 +1,65 @@
 package app
 
 import (
+	"bytes"
 	"context"
 	"encoding/base64"
-	"os"
+	"image"
+	"image/png"
 	"path/filepath"
 	"testing"
 
 	"github.com/tigawanna/assets-toolbox/apps/desktop/internal/assetgen"
 )
 
-func TestBrandGenerationWithCustomOGComponent(t *testing.T) {
-	worker := resolveAssetWorkerPath()
-	if _, err := os.Stat(worker); err != nil {
-		t.Skipf("sidecar is unavailable: %v", err)
-	}
-	if _, err := os.Stat("../../../../packages/brand-assets/dist/index.mjs"); err != nil {
-		t.Skipf("build @tigawanna/brand-assets before running the sidecar integration test: %v", err)
-	}
+// onePixelPNG is a valid 1x1 PNG, too small for a social card.
+const onePixelPNG = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8DwHwAFAAH/q842iQAAAABJRU5ErkJggg=="
 
-	const component = `export default function TestCard(props) {
-  return <div style={{ width: '100%', height: '100%', backgroundColor: '#16304a', color: '#ffffff', fontSize: 48 }}>{props.title}</div>;
-}`
+func socialCardPNG(t *testing.T) string {
+	t.Helper()
+	img := image.NewNRGBA(image.Rect(0, 0, 1200, 630))
+	var out bytes.Buffer
+	if err := png.Encode(&out, img); err != nil {
+		t.Fatal(err)
+	}
+	return "data:image/png;base64," + base64.StdEncoding.EncodeToString(out.Bytes())
+}
 
+func TestBrandGenerationUsesWebviewSocialCard(t *testing.T) {
 	app := New()
 	defer app.assetManager.Close()
-	app.assetInputs["custom-og-icon"] = "../../../../packages/brand-assets/test/fixtures/icon.svg"
+	app.assetInputs["brand-icon"] = "../../../../packages/brand-assets/test/fixtures/icon.svg"
+
+	if _, err := app.GenerateBrandAssets(BrandGenerateRequest{Icon: "brand-icon", OgEnabled: true}); err == nil {
+		t.Fatal("expected an error when the social card image is missing")
+	}
+	if _, err := app.GenerateBrandAssets(BrandGenerateRequest{
+		Icon: "brand-icon", OgEnabled: true, OgImage: onePixelPNG,
+	}); err == nil {
+		t.Fatal("expected a 1x1 social card to be rejected")
+	}
 
 	result, err := app.GenerateBrandAssets(BrandGenerateRequest{
-		Icon:              "custom-og-icon",
-		OgEnabled:         true,
-		OgTitle:           "Custom Card",
-		OgComponentSource: component,
+		Icon: "brand-icon", OgEnabled: true, OgTitle: "Card", OgImage: socialCardPNG(t),
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	found := false
-	for _, artifact := range result.Artifacts {
-		if artifact.Name == "og.png" {
-			found = true
+	var og *assetgen.Artifact
+	for i := range result.Artifacts {
+		if result.Artifacts[i].Name == "og.png" {
+			og = &result.Artifacts[i]
 		}
 	}
-	if !found {
-		t.Fatal("expected og.png from the custom template")
+	if og == nil || og.Width != 1200 || og.Height != 630 {
+		t.Fatalf("og.png artifact = %+v", og)
 	}
-
-	const replacement = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8DwHwAFAAH/q842iQAAAABJRU5ErkJggg=="
-	if err := app.ReplaceAssetArtifact(result.JobID, "og.png", replacement); err != nil {
+	if err := app.ReplaceAssetArtifact(result.JobID, "og.png", onePixelPNG); err != nil {
 		t.Fatal(err)
 	}
 	encoded, err := app.GetAssetArtifact(result.JobID, "og.png")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if encoded != replacement {
-		t.Fatal("the generated og.png was not replaced")
+	if err != nil || encoded != onePixelPNG {
+		t.Fatalf("the generated og.png was not replaced: %v", err)
 	}
 }
 
@@ -77,57 +81,38 @@ func TestGetAssetInputPreview(t *testing.T) {
 	}
 }
 
-func TestBrandGenerationWithCanonicalSidecar(t *testing.T) {
-	worker := resolveAssetWorkerPath()
-	if _, err := os.Stat(worker); err != nil {
-		t.Skipf("sidecar is unavailable: %v", err)
-	}
-	if _, err := os.Stat("../../../../packages/brand-assets/dist/index.mjs"); err != nil {
-		t.Skipf("build @tigawanna/brand-assets before running the sidecar integration test: %v", err)
-	}
-
-	manager := assetgen.NewManager(worker)
+func TestBrandGenerationFixture(t *testing.T) {
+	manager := assetgen.NewManager()
 	defer manager.Close()
 
 	result, err := manager.Start(context.Background(), assetgen.Request{
 		Tool:       "brand",
 		InputPaths: map[string]string{"icon": "../../../../packages/brand-assets/test/fixtures/icon.svg"},
-		Options: map[string]any{
-			"plate":    "#0f100f",
-			"copySvg":  true,
-			"og":       map[string]any{"enabled": true, "title": "Fixture Brand"},
-			"manifest": map[string]any{"enabled": true, "name": "Fixture Brand"},
+		Brand: assetgen.BrandOptions{
+			Plate:    "#0f100f",
+			CopySvg:  true,
+			Manifest: &assetgen.ManifestOptions{Name: "Fixture Brand"},
 		},
 		OutDir: "out",
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(result.Artifacts) < 6 {
-		t.Fatalf("artifacts = %d, want at least 6", len(result.Artifacts))
+	if len(result.Artifacts) != 8 {
+		t.Fatalf("artifacts = %d, want 8", len(result.Artifacts))
 	}
 	if result.ConfigPath == "" || result.AgentPrompt == "" {
 		t.Fatal("expected a manifest path and agent prompt")
 	}
 }
 
-func TestExpoGenerationWithCanonicalSidecar(t *testing.T) {
-	worker := resolveAssetWorkerPath()
-	if _, err := os.Stat(worker); err != nil {
-		t.Skipf("sidecar is unavailable: %v", err)
-	}
-	if _, err := os.Stat("../../../../packages/expo-assets/dist/index.mjs"); err != nil {
-		t.Skipf("build @tigawanna/expo-assets before running the sidecar integration test: %v", err)
-	}
+func TestExpoGenerationFixture(t *testing.T) {
+	app := New()
+	defer app.assetManager.Close()
+	app.assetInputs["expo-icon"] = "../../../../packages/expo-assets/test/fixtures/logo.svg"
 
-	manager := assetgen.NewManager(worker)
-	defer manager.Close()
-
-	result, err := manager.Start(context.Background(), assetgen.Request{
-		Tool:       "expo",
-		InputPaths: map[string]string{"icon": "../../../../packages/expo-assets/test/fixtures/logo.svg"},
-		Options:    map[string]any{"writeConfig": true},
-		OutDir:     "assets/images",
+	result, err := app.GenerateExpoAssets(ExpoGenerateRequest{
+		Icon: "expo-icon", BrandColor: "#3d3846", WriteConfig: true, OutDir: "assets/images",
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -139,7 +124,7 @@ func TestExpoGenerationWithCanonicalSidecar(t *testing.T) {
 		t.Fatal("expected a config path and agent prompt")
 	}
 	for _, artifact := range result.Artifacts {
-		path, err := manager.ArtifactPath(result.JobID, artifact.Name)
+		path, err := app.assetManager.ArtifactPath(result.JobID, artifact.Name)
 		if err != nil {
 			t.Fatalf("artifact %s: %v", artifact.Name, err)
 		}

@@ -742,16 +742,12 @@ export function ExpoAssetsRoute() {
     try {
       const exporter = getExportApp();
       if (exporter?.SaveAssetSetToProject) {
-        const path = await exporter.SaveAssetSetToProject(
-          result.jobId,
-          projectId,
-          "expo",
-          "expo-assets.zip",
-        );
-        notifySaved(path, "Expo assets saved");
+        const folder = await exporter.SaveAssetSetToProject(result.jobId, projectId, "expo");
+        notifySaved(folder, "Expo assets saved");
         return;
       }
-      await getAssetApp()?.SaveAssetSet(result.jobId, "expo-assets.zip");
+      const folder = await getAssetApp()?.SaveAssetSet(result.jobId);
+      if (folder) notifySaved(folder, "Expo assets saved");
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Could not save the asset set.");
     }

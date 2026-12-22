@@ -1,7 +1,6 @@
 package app
 
 import (
-	"archive/zip"
 	"crypto/rand"
 	"encoding/base64"
 	"encoding/hex"
@@ -48,64 +47,30 @@ type ExpoGenerateRequest struct {
 
 // BrandGenerateRequest holds browser-safe options for the Brand Assets generator.
 type BrandGenerateRequest struct {
-	Icon              string `json:"icon"`
-	Plate             string `json:"plate,omitempty"`
-	CopySvg           bool   `json:"copySvg,omitempty"`
-	OgEnabled         bool   `json:"ogEnabled,omitempty"`
-	OgTitle           string `json:"ogTitle,omitempty"`
-	OgDescription     string `json:"ogDescription,omitempty"`
-	OgSiteLabel       string `json:"ogSiteLabel,omitempty"`
-	OgComponentSource string `json:"ogComponentSource,omitempty"`
-	OgExportName      string `json:"ogExportName,omitempty"`
-	OgWidth           int    `json:"ogWidth,omitempty"`
-	OgHeight          int    `json:"ogHeight,omitempty"`
-	ManifestEnabled   bool   `json:"manifestEnabled,omitempty"`
-	Name              string `json:"name,omitempty"`
-	ShortName         string `json:"shortName,omitempty"`
-	ThemeColor        string `json:"themeColor,omitempty"`
-	BackgroundColor   string `json:"backgroundColor,omitempty"`
-	StartUrl          string `json:"startUrl,omitempty"`
-	Display           string `json:"display,omitempty"`
-	OutDir            string `json:"outDir,omitempty"`
+	Icon          string `json:"icon"`
+	Plate         string `json:"plate,omitempty"`
+	CopySvg       bool   `json:"copySvg,omitempty"`
+	OgEnabled     bool   `json:"ogEnabled,omitempty"`
+	OgTitle       string `json:"ogTitle,omitempty"`
+	OgDescription string `json:"ogDescription,omitempty"`
+	OgSiteLabel   string `json:"ogSiteLabel,omitempty"`
+	// OgImage is the social card PNG (base64) rendered by the webview's OG
+	// editor. Required when OgEnabled is set.
+	OgImage         string `json:"ogImage,omitempty"`
+	OgWidth         int    `json:"ogWidth,omitempty"`
+	OgHeight        int    `json:"ogHeight,omitempty"`
+	ManifestEnabled bool   `json:"manifestEnabled,omitempty"`
+	Name            string `json:"name,omitempty"`
+	ShortName       string `json:"shortName,omitempty"`
+	ThemeColor      string `json:"themeColor,omitempty"`
+	BackgroundColor string `json:"backgroundColor,omitempty"`
+	StartUrl        string `json:"startUrl,omitempty"`
+	Display         string `json:"display,omitempty"`
+	OutDir          string `json:"outDir,omitempty"`
 }
 
 func newAssetManager() *assetgen.Manager {
-	return assetgen.NewManager(resolveAssetWorkerPath())
-}
-
-func resolveAssetWorkerPath() string {
-	if override := os.Getenv("ASSETS_TOOLBOX_WORKER"); override != "" {
-		return override
-	}
-	if cwd, err := os.Getwd(); err == nil {
-		directory := cwd
-		for range 6 {
-			candidate := filepath.Join(directory, "sidecar", "src", "worker.mjs")
-			if _, err := os.Stat(candidate); err == nil {
-				return candidate
-			}
-			parent := filepath.Dir(directory)
-			if parent == directory {
-				break
-			}
-			directory = parent
-		}
-	}
-	if executable, err := os.Executable(); err == nil {
-		directory := filepath.Dir(executable)
-		for range 4 {
-			candidate := filepath.Join(directory, "sidecar", "src", "worker.mjs")
-			if _, err := os.Stat(candidate); err == nil {
-				return candidate
-			}
-			parent := filepath.Dir(directory)
-			if parent == directory {
-				break
-			}
-			directory = parent
-		}
-	}
-	return filepath.Join("sidecar", "src", "worker.mjs")
+	return assetgen.NewManager()
 }
 
 func (a *App) rememberAssetDialogDirectory(key, selectedPath string) {
@@ -113,29 +78,6 @@ func (a *App) rememberAssetDialogDirectory(key, selectedPath string) {
 		return
 	}
 	_ = a.directories.Set(key, filepath.Dir(selectedPath))
-}
-
-const maxOgComponentBytes = 256 << 10
-
-func writeOgComponentSource(source string) (string, func(), error) {
-	if len(source) > maxOgComponentBytes {
-		return "", nil, fmt.Errorf("the custom OG template must be under %d KB", maxOgComponentBytes>>10)
-	}
-	file, err := os.CreateTemp("", "assets-toolbox-og-*.tsx")
-	if err != nil {
-		return "", nil, err
-	}
-	cleanup := func() { _ = os.Remove(file.Name()) }
-	if _, err := file.WriteString(source); err != nil {
-		_ = file.Close()
-		cleanup()
-		return "", nil, err
-	}
-	if err := file.Close(); err != nil {
-		cleanup()
-		return "", nil, err
-	}
-	return file.Name(), cleanup, nil
 }
 
 func newAssetHandle() (string, error) {
@@ -249,7 +191,7 @@ func (a *App) GetAssetInputPreview(handle string) (string, error) {
 	return base64.StdEncoding.EncodeToString(contents), nil
 }
 
-// GenerateExpoAssets runs the canonical Expo generator in an isolated job.
+// GenerateExpoAssets generates the Expo asset set in an isolated job.
 func (a *App) GenerateExpoAssets(request ExpoGenerateRequest) (assetgen.Result, error) {
 	defer telemetry.Begin("generate: expo assets")()
 	if request.Icon == "" {
@@ -271,26 +213,6 @@ func (a *App) GenerateExpoAssets(request ExpoGenerateRequest) (assetgen.Result, 
 		inputs[role] = selected
 	}
 
-	options := map[string]any{"writeConfig": request.WriteConfig}
-	if request.BrandColor != "" {
-		options["brandColor"] = request.BrandColor
-	}
-	if request.SplashBackground != "" {
-		options["splashBackground"] = request.SplashBackground
-	}
-	if request.ImageWidth > 0 {
-		options["imageWidth"] = request.ImageWidth
-	}
-	if request.ForegroundSize > 0 {
-		options["foregroundSize"] = request.ForegroundSize
-	}
-	if request.SplashLogoSize > 0 {
-		options["splashLogoSize"] = request.SplashLogoSize
-	}
-	if request.NoMonochrome {
-		options["noMonochrome"] = true
-	}
-
 	outDir := request.OutDir
 	if outDir == "" {
 		outDir = "out"
@@ -298,12 +220,22 @@ func (a *App) GenerateExpoAssets(request ExpoGenerateRequest) (assetgen.Result, 
 	return a.assetManager.Start(a.ctx, assetgen.Request{
 		Tool:       "expo",
 		InputPaths: inputs,
-		Options:    options,
-		OutDir:     outDir,
+		Expo: assetgen.ExpoOptions{
+			BrandColor:       request.BrandColor,
+			SplashBackground: request.SplashBackground,
+			ImageWidth:       request.ImageWidth,
+			ForegroundSize:   request.ForegroundSize,
+			SplashLogoSize:   request.SplashLogoSize,
+			NoMonochrome:     request.NoMonochrome,
+			WriteConfig:      request.WriteConfig,
+		},
+		OutDir: outDir,
 	})
 }
 
-// GenerateBrandAssets runs the canonical icon/OG/manifest generators in an isolated job.
+// GenerateBrandAssets generates favicons, the web manifest and the social card
+// in an isolated job. The social card is rendered by the webview and passed in
+// as OgImage; everything else is produced here.
 func (a *App) GenerateBrandAssets(request BrandGenerateRequest) (assetgen.Result, error) {
 	defer telemetry.Begin("generate: brand assets")()
 	if request.Icon == "" {
@@ -314,65 +246,32 @@ func (a *App) GenerateBrandAssets(request BrandGenerateRequest) (assetgen.Result
 		return assetgen.Result{}, err
 	}
 
-	inputPaths := map[string]string{"icon": selected}
-	if request.OgEnabled && strings.TrimSpace(request.OgComponentSource) != "" {
-		componentPath, cleanup, err := writeOgComponentSource(request.OgComponentSource)
-		if err != nil {
-			return assetgen.Result{}, err
-		}
-		defer cleanup()
-		inputPaths["ogComponent"] = componentPath
-	}
-
-	options := map[string]any{
-		"copySvg":  request.CopySvg,
-		"og":       map[string]any{"enabled": request.OgEnabled},
-		"manifest": map[string]any{"enabled": request.ManifestEnabled},
-	}
-	if request.Plate != "" {
-		options["plate"] = request.Plate
-	}
+	options := assetgen.BrandOptions{Plate: request.Plate, CopySvg: request.CopySvg}
 	if request.OgEnabled {
-		if request.OgTitle == "" {
-			return assetgen.Result{}, errors.New("add a title for the social card")
+		encoded := strings.TrimSpace(request.OgImage)
+		if encoded == "" {
+			return assetgen.Result{}, errors.New("design the social card before generating it")
 		}
-		og := options["og"].(map[string]any)
-		og["title"] = request.OgTitle
-		if request.OgDescription != "" {
-			og["description"] = request.OgDescription
+		if comma := strings.IndexByte(encoded, ','); strings.HasPrefix(encoded, "data:") && comma > 0 {
+			encoded = encoded[comma+1:]
 		}
-		if request.OgSiteLabel != "" {
-			og["siteLabel"] = request.OgSiteLabel
+		image, err := base64.StdEncoding.DecodeString(encoded)
+		if err != nil {
+			return assetgen.Result{}, fmt.Errorf("social card image: %w", err)
 		}
-		if request.OgExportName != "" {
-			og["exportName"] = request.OgExportName
+		if len(image) == 0 || len(image) > 16<<20 {
+			return assetgen.Result{}, errors.New("the social card image must be between 1 byte and 16 MiB")
 		}
-		if request.OgWidth > 0 {
-			og["width"] = request.OgWidth
-		}
-		if request.OgHeight > 0 {
-			og["height"] = request.OgHeight
-		}
+		options.OgImage = image
 	}
 	if request.ManifestEnabled {
-		manifest := options["manifest"].(map[string]any)
-		if request.Name != "" {
-			manifest["name"] = request.Name
-		}
-		if request.ShortName != "" {
-			manifest["shortName"] = request.ShortName
-		}
-		if request.ThemeColor != "" {
-			manifest["themeColor"] = request.ThemeColor
-		}
-		if request.BackgroundColor != "" {
-			manifest["backgroundColor"] = request.BackgroundColor
-		}
-		if request.StartUrl != "" {
-			manifest["startUrl"] = request.StartUrl
-		}
-		if request.Display != "" {
-			manifest["display"] = request.Display
+		options.Manifest = &assetgen.ManifestOptions{
+			Name:            request.Name,
+			ShortName:       request.ShortName,
+			ThemeColor:      request.ThemeColor,
+			BackgroundColor: request.BackgroundColor,
+			StartUrl:        request.StartUrl,
+			Display:         request.Display,
 		}
 	}
 
@@ -382,8 +281,8 @@ func (a *App) GenerateBrandAssets(request BrandGenerateRequest) (assetgen.Result
 	}
 	return a.assetManager.Start(a.ctx, assetgen.Request{
 		Tool:       "brand",
-		InputPaths: inputPaths,
-		Options:    options,
+		InputPaths: map[string]string{"icon": selected},
+		Brand:      options,
 		OutDir:     outDir,
 	})
 }
@@ -446,77 +345,87 @@ func (a *App) SaveAssetArtifact(jobID, name string) (string, error) {
 	return destination, nil
 }
 
-// SaveAssetSet writes every generated artifact into one ZIP archive.
-func (a *App) SaveAssetSet(jobID, suggestedName string) (string, error) {
+// SaveAssetSet writes every generated file of a job into a folder the user
+// picks, as individual files.
+func (a *App) SaveAssetSet(jobID string) (string, error) {
 	root, err := a.assetManager.JobRoot(jobID)
 	if err != nil {
 		return "", err
 	}
-	if suggestedName == "" {
-		suggestedName = "expo-assets.zip"
+	files, err := assetSetFiles(root)
+	if err != nil {
+		return "", err
 	}
-	destination, err := a.app.Dialog.SaveFileWithOptions(&application.SaveFileDialogOptions{
-		Title:     "Save asset set",
-		Directory: directories.Existing(a.directories.Get(directories.KeySave)),
-		Filename:  suggestedName,
-		Filters: []application.FileFilter{
-			{DisplayName: "ZIP archive", Pattern: "*.zip"},
-		},
+	directory, err := a.app.Dialog.OpenFileWithOptions(&application.OpenFileDialogOptions{
+		Title:                "Save assets to folder",
+		Directory:            directories.Existing(a.directories.Get(directories.KeySave)),
+		CanChooseDirectories: true,
+		CanChooseFiles:       false,
+		CanCreateDirectories: true,
 	}).PromptForSingleSelection()
 	if err != nil {
 		return "", err
 	}
-	if destination == "" {
+	if directory == "" {
 		return "", nil
 	}
-
-	if err := writeAssetSetZip(root, destination); err != nil {
-		return "", err
+	for _, file := range files {
+		if _, err := writeProjectExport(directory, file.name, file.contents); err != nil {
+			return "", err
+		}
 	}
-	a.rememberAssetDialogDirectory(directories.KeySave, destination)
-	return destination, nil
+	if a.directories != nil {
+		_ = a.directories.Set(directories.KeySave, directory)
+	}
+	return directory, nil
 }
 
-// writeAssetSetZip packs all generated files of a job, excluding the staged
-// inputs, into one archive at destination.
-func writeAssetSetZip(root, destination string) error {
-	file, err := os.Create(destination)
-	if err != nil {
-		return err
-	}
-	archive := zip.NewWriter(file)
-	err = filepath.WalkDir(root, func(itemPath string, entry os.DirEntry, walkErr error) error {
+type assetSetFile struct {
+	name     string
+	contents []byte
+}
+
+// assetSetFiles collects every generated file of a job, excluding the staged
+// inputs. Generators give each file a unique name, so the set is flattened.
+func assetSetFiles(root string) ([]assetSetFile, error) {
+	var files []assetSetFile
+	seen := map[string]bool{}
+	err := filepath.WalkDir(root, func(itemPath string, entry os.DirEntry, walkErr error) error {
 		if walkErr != nil {
 			return walkErr
-		}
-		if entry.IsDir() {
-			return nil
 		}
 		relative, err := filepath.Rel(root, itemPath)
 		if err != nil {
 			return err
 		}
-		if strings.HasPrefix(relative, "inputs"+string(filepath.Separator)) {
+		if entry.IsDir() {
+			if relative == "inputs" {
+				return filepath.SkipDir
+			}
 			return nil
 		}
-		writer, err := archive.Create(filepath.ToSlash(relative))
-		if err != nil {
-			return err
+		if !entry.Type().IsRegular() {
+			return nil
 		}
+		name := entry.Name()
+		if seen[name] {
+			return fmt.Errorf("two generated files are both named %q", name)
+		}
+		seen[name] = true
 		contents, err := os.ReadFile(itemPath)
 		if err != nil {
 			return err
 		}
-		_, err = writer.Write(contents)
-		return err
+		files = append(files, assetSetFile{name: name, contents: contents})
+		return nil
 	})
-	if err == nil {
-		err = archive.Close()
+	if err != nil {
+		return nil, err
 	}
-	if closeErr := file.Close(); err == nil {
-		err = closeErr
+	if len(files) == 0 {
+		return nil, errors.New("this job has no generated files")
 	}
-	return err
+	return files, nil
 }
 
 // SaveAssetArtifactToProject writes one generated file into the current
@@ -546,37 +455,29 @@ func (a *App) SaveAssetArtifactToProject(jobID, projectID, tool, name string) (s
 	return destination, nil
 }
 
-// SaveAssetSetToProject writes the generated set as a ZIP into the current
-// project's folder instead of opening a native save dialog.
-func (a *App) SaveAssetSetToProject(jobID, projectID, tool, suggestedName string) (string, error) {
+// SaveAssetSetToProject writes every generated file of a job into the current
+// project's export folder as individual files, each added to the project
+// library. It returns that folder.
+func (a *App) SaveAssetSetToProject(jobID, projectID, tool string) (string, error) {
 	root, err := a.assetManager.JobRoot(jobID)
 	if err != nil {
 		return "", err
 	}
-	filename, err := safeExportName(suggestedName)
+	files, err := assetSetFiles(root)
 	if err != nil {
 		return "", err
-	}
-	if !strings.HasSuffix(strings.ToLower(filename), ".zip") {
-		filename += ".zip"
 	}
 	directory, err := a.projectExportDir(projectID)
 	if err != nil {
 		return "", err
 	}
-	if err := os.MkdirAll(directory, 0o755); err != nil {
-		return "", err
+	for _, file := range files {
+		if _, err := writeProjectExport(directory, file.name, file.contents); err != nil {
+			return "", err
+		}
+		a.registerProjectExport(projectID, file.name, tool, "generated", file.contents)
 	}
-	destination := filepath.Join(directory, filename)
-	if err := writeAssetSetZip(root, destination); err != nil {
-		return "", err
-	}
-	contents, err := os.ReadFile(destination)
-	if err != nil {
-		return "", err
-	}
-	a.registerProjectExport(projectID, filename, tool, "export", contents)
-	return destination, nil
+	return directory, nil
 }
 
 // CopyAssetText copies a generated config or prompt to the native clipboard.

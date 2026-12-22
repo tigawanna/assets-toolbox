@@ -101,7 +101,9 @@ HTTP path:
 Brand Assets and Expo Assets still import browser-safe constants/types from
 their packages while the interactive UI remains desktop-owned. Cabra Sound uses
 the canonical Web Audio engine with a native React interface. Expo and Brand
-generation run through the Node sidecar; Go stages inputs, validates artifacts,
+generation run natively in Go (SVG sources are rasterized by resvg compiled to
+WebAssembly and hosted by wazero, so no Node runtime is needed); the social card
+is drawn in the webview's OG editor and handed to Go as a PNG. Go stages inputs
 and writes exports directly into the open project's folder. Every save or export
 (compose, Studio, Expo, brand) reports the resulting path in an in-app toast with
 an "Open folder" action; source images still use a native picker. Native open
