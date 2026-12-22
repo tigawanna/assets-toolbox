@@ -13,6 +13,8 @@ export default defineConfig({
       "references/**",
       // Vendored agent skills and planning notes are not application source.
       ".agents/**",
+      // Project state written by the app itself (minified JSON).
+      ".assets-toolbox/**",
       "MCP_PLAN.md",
       "PROJECTS_PLAN.md",
       "VERIFICATION.md",
