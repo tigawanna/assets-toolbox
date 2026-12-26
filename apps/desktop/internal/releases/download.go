@@ -101,6 +101,9 @@ func get(ctx context.Context, client *http.Client, url string) (io.ReadCloser, e
 	}
 	if response.StatusCode != http.StatusOK {
 		response.Body.Close()
+		if response.StatusCode == http.StatusNotFound {
+			return nil, fmt.Errorf("%w: %s", errNotFound, url)
+		}
 		return nil, fmt.Errorf("releases: download answered %s", response.Status)
 	}
 	return response.Body, nil

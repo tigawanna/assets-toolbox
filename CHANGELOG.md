@@ -10,6 +10,14 @@ shows the released entries below, so an update can explain itself without openin
 
 ## [Unreleased]
 
+### Fixed
+
+- **Update checks work when GitHub refuses them.** GitHub allows 60 checks an hour per internet
+  address, often shared with other people, and the app then said "403 Forbidden" and stayed on the
+  old version. It now reads the public release feed instead.
+- **Updates download on slow connections.** The download was cut off after 30 seconds; it now has
+  15 minutes.
+
 ## [0.2.14] - 2026-12-26
 
 ### Fixed

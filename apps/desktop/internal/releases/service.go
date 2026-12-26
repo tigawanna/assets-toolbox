@@ -67,7 +67,7 @@ type ReleasesService struct {
 func NewReleasesService(opts Options) *ReleasesService {
 	return &ReleasesService{
 		opts:   opts,
-		client: &http.Client{Timeout: 20 * time.Second},
+		client: NewClient(20 * time.Second),
 		info: VersionInfo{
 			Current:       opts.CurrentVersion,
 			DevBuild:      opts.DevBuild || opts.CurrentVersion == "" || opts.CurrentVersion == "0.0.0",

@@ -40,18 +40,24 @@ type Release struct {
 // githubRelease is the part of the GitHub API's release object we read. The
 // struct tags map its snake_case JSON keys onto Go field names.
 type githubRelease struct {
-	TagName     string    `json:"tag_name"`
-	Name        string    `json:"name"`
-	Body        string    `json:"body"`
-	HTMLURL     string    `json:"html_url"`
-	Draft       bool      `json:"draft"`
-	Prerelease  bool      `json:"prerelease"`
-	PublishedAt time.Time `json:"published_at"`
-	Assets      []struct {
-		Name string `json:"name"`
-		Size int64  `json:"size"`
-		URL  string `json:"browser_download_url"`
-	} `json:"assets"`
+	TagName     string        `json:"tag_name"`
+	Name        string        `json:"name"`
+	Body        string        `json:"body"`
+	HTMLURL     string        `json:"html_url"`
+	Draft       bool          `json:"draft"`
+	Prerelease  bool          `json:"prerelease"`
+	PublishedAt time.Time     `json:"published_at"`
+	Assets      []githubAsset `json:"assets"`
+}
+
+type githubAsset struct {
+	Name string `json:"name"`
+	Size int64  `json:"size"` // 0 when read from the feed (see feed.go)
+	URL  string `json:"browser_download_url"`
+}
+
+func (r *githubRelease) addAsset(name, base string) {
+	r.Assets = append(r.Assets, githubAsset{Name: name, URL: base + name})
 }
 
 // fetch lists the repository's published releases, newest version first.

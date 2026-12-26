@@ -14,6 +14,7 @@ import (
 	"github.com/wailsapp/wails/v3/pkg/updater/providers/github"
 
 	"github.com/tigawanna/assets-toolbox/apps/desktop/internal/buildinfo"
+	"github.com/tigawanna/assets-toolbox/apps/desktop/internal/releases"
 )
 
 const updaterRepository = "tigawanna/assets-toolbox"
@@ -29,6 +30,9 @@ func Init(app *application.App, logger *slog.Logger) error {
 		Repository:    updaterRepository,
 		ChecksumAsset: "SHA256SUMS",
 		AssetMatcher:  matchReleaseAsset,
+		// The default client allows 30 seconds for the whole download, too
+		// little for 24 MB on a slow connection.
+		HTTPClient: releases.NewClient(15 * time.Minute),
 	})
 	if err != nil {
 		return err
