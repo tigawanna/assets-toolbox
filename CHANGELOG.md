@@ -10,6 +10,8 @@ shows the released entries below, so an update can explain itself without openin
 
 ## [Unreleased]
 
+## [0.2.14] - 2026-12-26
+
 ### Fixed
 
 - **Agents can send screenshots over MCP.** Requests over 1 MB were cut off, so `studio.put_board`
@@ -211,6 +213,7 @@ shows the released entries below, so an update can explain itself without openin
 - Copyable development error reports with stack traces.
 
 [Unreleased]: https://github.com/tigawanna/assets-toolbox/compare/v0.2.11...HEAD
+[0.2.14]: https://github.com/tigawanna/assets-toolbox/compare/v0.2.13...v0.2.14
 [0.2.11]: https://github.com/tigawanna/assets-toolbox/compare/v0.2.10...v0.2.11
 [0.2.2]: https://github.com/tigawanna/assets-toolbox/releases/tag/v0.2.2
 [0.2.0]: https://github.com/tigawanna/assets-toolbox/releases/tag/v0.2.0
