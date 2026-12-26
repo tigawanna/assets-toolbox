@@ -17,6 +17,7 @@ import {
   fitCamera,
   patchCollection,
   removeSceneCollection,
+  zoomCamera,
 } from "../src/lib/scenes";
 import {
   createDeviceNode,
@@ -171,6 +172,31 @@ describe("store rules", () => {
     expect(camera.pan.y + bounds.minY * camera.zoom).toBeCloseTo(
       (800 - bounds.height * camera.zoom) / 2,
     );
+  });
+
+  it("zooms around the pointer, following a pinch exactly", () => {
+    const start = { zoom: 0.5, pan: { x: 40, y: -20 } };
+    const pointer = { x: 300, y: 200 };
+    // A pinch from 1x to 1.5x, as the many small events a trackpad sends.
+    let camera = start;
+    for (let step = 0; step < 20; step += 1) {
+      camera = zoomCamera(camera, pointer, (-100 * Math.log(1.5)) / 20);
+    }
+    expect(camera.zoom).toBeCloseTo(0.75);
+    const under = (at: typeof start) => ({
+      x: (pointer.x - at.pan.x) / at.zoom,
+      y: (pointer.y - at.pan.y) / at.zoom,
+    });
+    expect(under(camera).x).toBeCloseTo(under(start).x);
+    expect(under(camera).y).toBeCloseTo(under(start).y);
+  });
+
+  it("holds a wheel notch to one step and stays within the zoom limits", () => {
+    const start = { zoom: 1, pan: { x: 0, y: 0 } };
+    expect(zoomCamera(start, { x: 0, y: 0 }, -120).zoom).toBeCloseTo(1.083, 3);
+    expect(zoomCamera(start, { x: 0, y: 0 }, 120).zoom).toBeCloseTo(0.923, 3);
+    const closest = { zoom: 2.5, pan: { x: 7, y: 9 } };
+    expect(zoomCamera(closest, { x: 50, y: 50 }, -120)).toEqual(closest);
   });
 
   it("folds title-bar drag into the filmstrip origin", () => {

@@ -19,6 +19,7 @@ import (
 	"github.com/tigawanna/assets-toolbox/apps/desktop/internal/fsutil"
 	"github.com/tigawanna/assets-toolbox/apps/desktop/internal/headless"
 	"github.com/tigawanna/assets-toolbox/apps/desktop/internal/keybindings"
+	"github.com/tigawanna/assets-toolbox/apps/desktop/internal/pinchzoom"
 	"github.com/tigawanna/assets-toolbox/apps/desktop/internal/projects"
 	"github.com/tigawanna/assets-toolbox/apps/desktop/internal/releases"
 	"github.com/tigawanna/assets-toolbox/apps/desktop/internal/singleinstance"
@@ -189,6 +190,11 @@ func main() {
 			x, y = target.X, target.Y
 		}
 		wailsApp.Event.Emit(app.FilesDroppedEvent, app.ReadDroppedFiles(event.Context().DroppedFiles(), x, y))
+	})
+
+	// A pinch zooms the canvas under the fingers, not the whole page (Linux).
+	mainWindow.OnWindowEvent(events.Linux.WindowLoadFinished, func(*application.WindowEvent) {
+		pinchzoom.Install(mainWindow, logger.Slog())
 	})
 
 	updater.CheckOnLaunch(wailsApp, logger.Slog())

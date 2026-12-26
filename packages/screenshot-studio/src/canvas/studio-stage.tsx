@@ -23,6 +23,8 @@ import {
   findCollectionForBand,
   nodesInCollection,
   parseCollectionSelection,
+  zoomCamera,
+  type Camera,
 } from "@/lib/scenes";
 import {
   DEFAULT_BOARD_ID,
@@ -90,8 +92,8 @@ export function StudioStage({
   const menuTriggerRef = useRef<HTMLSpanElement>(null);
   const transformerRef = useRef<Konva.Transformer>(null);
   const [size, setSize] = useState({ width: 900, height: 600 });
-  const [zoom, setZoom] = useState(0.28);
-  const [pan, setPan] = useState({ x: 40, y: 40 });
+  const [camera, setCamera] = useState<Camera>({ zoom: 0.28, pan: { x: 40, y: 40 } });
+  const { zoom, pan } = camera;
   const [fitted, setFitted] = useState(false);
   const [spaceDown, setSpaceDown] = useState(false);
   const [menu, setMenu] = useState<{ x: number; y: number; id: string | null } | null>(null);
@@ -134,9 +136,7 @@ export function StudioStage({
   function applyFit(): void {
     const view = viewRef.current;
     if (view.size.width < 80 || view.size.height < 80) return;
-    const next = fitCamera(view.bounds, view.size);
-    setZoom(next.zoom);
-    setPan(next.pan);
+    setCamera(fitCamera(view.bounds, view.size));
   }
 
   useEffect(() => {
@@ -206,11 +206,8 @@ export function StudioStage({
       if (stage === null) return;
       const pointer = stage.getPointerPosition();
       if (pointer === null) return;
-      const next = Math.min(2.5, Math.max(0.08, zoom * (native.deltaY > 0 ? 0.92 : 1.08)));
-      const worldX = (pointer.x - pan.x) / zoom;
-      const worldY = (pointer.y - pan.y) / zoom;
-      setZoom(next);
-      setPan({ x: pointer.x - worldX * next, y: pointer.y - worldY * next });
+      // Several events can arrive before the next render, so build on the latest camera.
+      setCamera((current) => zoomCamera(current, pointer, native.deltaY));
       return;
     }
     const across = native.shiftKey || Math.abs(native.deltaX) > Math.abs(native.deltaY);
@@ -220,7 +217,10 @@ export function StudioStage({
       dx = native.shiftKey ? native.deltaY : native.deltaX;
       dy = 0;
     }
-    setPan({ x: pan.x - dx, y: pan.y - dy });
+    setCamera((current) => ({
+      ...current,
+      pan: { x: current.pan.x - dx, y: current.pan.y - dy },
+    }));
   }
 
   function onContextMenu(event: Konva.KonvaEventObject<PointerEvent>) {
@@ -357,7 +357,8 @@ export function StudioStage({
         onContextMenu={onContextMenu}
         onDragEnd={(event) => {
           if (event.target === stageRef.current) {
-            setPan({ x: event.target.x(), y: event.target.y() });
+            const dropped = { x: event.target.x(), y: event.target.y() };
+            setCamera((current) => ({ ...current, pan: dropped }));
             return;
           }
           const id = event.target.id();

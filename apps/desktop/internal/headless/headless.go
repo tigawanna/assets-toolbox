@@ -10,10 +10,12 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+
+	"github.com/tigawanna/assets-toolbox/apps/desktop/internal/httpx"
 )
 
 // maxStdioLine caps one JSON-RPC request read from stdin.
-const maxStdioLine = 1 << 20
+const maxStdioLine = httpx.MaxMCPBody
 
 // ServeHTTP serves handler on addr until it fails.
 func ServeHTTP(addr string, handler http.Handler) error {

@@ -135,9 +135,14 @@ func (a *App) mcpHandler() http.Handler {
 			httpx.WriteError(w, http.StatusMethodNotAllowed, "MCP requires POST")
 			return
 		}
-		body, err := io.ReadAll(io.LimitReader(r.Body, 1<<20))
+		body, err := io.ReadAll(io.LimitReader(r.Body, httpx.MaxMCPBody+1))
 		if err != nil {
 			httpx.WriteError(w, http.StatusBadRequest, "Could not read request body")
+			return
+		}
+		if len(body) > httpx.MaxMCPBody {
+			httpx.WriteError(w, http.StatusRequestEntityTooLarge,
+				fmt.Sprintf("MCP request exceeds %d MB", httpx.MaxMCPBody>>20))
 			return
 		}
 		trimmed := bytes.TrimSpace(body)

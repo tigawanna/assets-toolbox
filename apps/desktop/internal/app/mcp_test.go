@@ -3,6 +3,7 @@ package app
 import (
 	"bytes"
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -180,5 +181,49 @@ func TestMCPRejectsUnknownNestedTool(t *testing.T) {
 	_, response := mcpCall(t, handler, body)
 	if mcpText(t, response)["error"] == nil {
 		t.Fatal("expected an error for an unknown nested tool")
+	}
+}
+
+// A board with a few real screenshots is well over 1 MiB of JSON.
+func TestMCPPutBoardWithScreenshots(t *testing.T) {
+	t.Setenv("ASSETS_TOOLBOX_DATA", t.TempDir())
+	app := New()
+	handler := app.mcpHandler()
+
+	_, response := mcpCall(t, handler, `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"assets_toolbox","arguments":{"op":"call","confirm":true,"tool":"projects.create","args":{"name":"Screens"}}}}`)
+	project, _ := mcpText(t, response)["project"].(map[string]any)
+	projectID, _ := project["id"].(string)
+	if projectID == "" {
+		t.Fatalf("no project: %v", response)
+	}
+
+	image := "data:image/png;base64," + base64.StdEncoding.EncodeToString(make([]byte, 2<<20))
+	request, err := json.Marshal(map[string]any{
+		"jsonrpc": "2.0", "id": 2, "method": "tools/call",
+		"params": map[string]any{"name": "assets_toolbox", "arguments": map[string]any{
+			"op": "call", "confirm": true, "tool": "studio.put_board", "args": map[string]any{
+				"projectId": projectID,
+				"snapshot": map[string]any{
+					"board": map[string]any{"id": "board", "name": "Screens"}, "nodes": []any{},
+					"assets": []any{map[string]any{"id": "a", "name": "a.png", "mime": "image/png", "data": image}},
+				},
+			},
+		}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, response = mcpCall(t, handler, string(request)); mcpText(t, response)["error"] != nil {
+		t.Fatalf("put_board failed: %v", mcpText(t, response)["error"])
+	}
+
+	_, response = mcpCall(t, handler, `{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"assets_toolbox","arguments":{"op":"call","tool":"studio.get_board","args":{"projectId":"`+projectID+`"}}}}`)
+	snapshot, _ := mcpText(t, response)["snapshot"].(map[string]any)
+	assets, _ := snapshot["assets"].([]any)
+	if len(assets) != 1 {
+		t.Fatalf("want one asset, got %v", snapshot["assets"])
+	}
+	if asset, _ := assets[0].(map[string]any); asset["data"] != image {
+		t.Fatal("the screenshot came back different")
 	}
 }

@@ -10,6 +10,16 @@ shows the released entries below, so an update can explain itself without openin
 
 ## [Unreleased]
 
+### Fixed
+
+- **Agents can send screenshots over MCP.** Requests over 1 MB were cut off, so `studio.put_board`
+  could not save a board with a few real screenshots, and `assets.add` failed far below its own
+  16 MB limit. MCP requests can now be 64 MB, and a larger one gets a clear error.
+- **Screenshot Studio exports PNGs without an alpha channel** when nothing in them is see-through.
+  Google Play asks for that in a feature graphic, and every export had one.
+- **Pinching in Screenshot Studio zooms the board** on Linux. It used to magnify the whole window,
+  toolbars and all.
+
 ## [0.2.11] - 2026-12-22
 
 ### Added

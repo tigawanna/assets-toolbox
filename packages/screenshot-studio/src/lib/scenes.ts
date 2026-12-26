@@ -282,22 +282,52 @@ export function boardBounds(board: BoardRow): BoardBounds {
 }
 
 /** Zoom and pan so every filmstrip sits in the viewport. */
+export interface Camera {
+  zoom: number;
+  pan: { x: number; y: number };
+}
+
+const MIN_ZOOM = 0.08;
+const MAX_ZOOM = 2.5;
+
 export function fitCamera(
   bounds: BoardBounds,
   viewport: { width: number; height: number },
   padding = 48,
-): { zoom: number; pan: { x: number; y: number } } {
+): Camera {
   const availW = Math.max(64, viewport.width - padding * 2);
   const availH = Math.max(64, viewport.height - padding * 2);
   const zoom = Math.min(
-    2.5,
-    Math.max(0.08, Math.min(availW / bounds.width, availH / bounds.height)),
+    MAX_ZOOM,
+    Math.max(MIN_ZOOM, Math.min(availW / bounds.width, availH / bounds.height)),
   );
   return {
     zoom,
     pan: {
       x: (viewport.width - bounds.width * zoom) / 2 - bounds.minX * zoom,
       y: (viewport.height - bounds.height * zoom) / 2 - bounds.minY * zoom,
+    },
+  };
+}
+
+/**
+ * Zooms on a Ctrl+wheel event and keeps the board point under `pointer` still.
+ * A pinch sends many small deltas, which it follows exactly. A mouse wheel notch
+ * is far larger and is held to one 8% step.
+ */
+export function zoomCamera(
+  camera: Camera,
+  pointer: { x: number; y: number },
+  deltaY: number,
+): Camera {
+  const factor = Math.exp(-Math.min(8, Math.max(-8, deltaY)) / 100);
+  const zoom = Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, camera.zoom * factor));
+  const ratio = zoom / camera.zoom;
+  return {
+    zoom,
+    pan: {
+      x: pointer.x - (pointer.x - camera.pan.x) * ratio,
+      y: pointer.y - (pointer.y - camera.pan.y) * ratio,
     },
   };
 }

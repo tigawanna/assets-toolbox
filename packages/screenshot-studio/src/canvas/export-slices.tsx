@@ -7,7 +7,8 @@ import { BoardContent } from "@/canvas/board-content";
 import { boardCollections, collectionAsBoard, nodesInCollection } from "@/lib/scenes";
 import { fileSlug } from "@/lib/store-rules";
 import { assetUrl, boardFillFor, boardSize, type StudioSnapshot } from "@/lib/studio";
-import { dataUrlToBytes, downloadBlob, uniqueZipNames, zipStore } from "@/lib/zip";
+import { encodeOpaquePng } from "@/lib/png";
+import { bytesDataUrl, dataUrlToBytes, downloadBlob, uniqueZipNames, zipStore } from "@/lib/zip";
 
 const IMAGE_LOAD_TIMEOUT_MS = 10_000;
 
@@ -153,6 +154,21 @@ function collectionSnapshots(snapshot: StudioSnapshot): StudioSnapshot[] {
   }));
 }
 
+/** One slice as a PNG, without an alpha channel when nothing in it is see-through. */
+async function sliceDataUrl(stage: Konva.Stage, width: number, height: number): Promise<string> {
+  const canvas = stage.toCanvas({ pixelRatio: 1, x: 0, y: 0, width, height });
+  const context = canvas.getContext("2d");
+  if (context !== null && typeof CompressionStream !== "undefined") {
+    const png = await encodeOpaquePng(
+      context.getImageData(0, 0, width, height).data,
+      width,
+      height,
+    );
+    if (png !== null) return bytesDataUrl("image/png", png);
+  }
+  return canvas.toDataURL("image/png");
+}
+
 function ExportStage({
   snapshot,
   expectedImageCount,
@@ -185,15 +201,9 @@ function ExportStage({
           stage.draw();
           files.push({
             name: `${slug}-${String(index + 1).padStart(Math.max(2, pad), "0")}.png`,
-            dataUrl: stage.toDataURL({
-              mimeType: "image/png",
-              pixelRatio: 1,
-              x: 0,
-              y: 0,
-              width: preset.width,
-              height: preset.height,
-            }),
+            dataUrl: await sliceDataUrl(stage, preset.width, preset.height),
           });
+          if (cancelled) return;
         }
         onDone(files);
       } catch (cause: unknown) {

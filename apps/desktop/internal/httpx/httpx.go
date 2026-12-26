@@ -10,6 +10,11 @@ import (
 
 const MaxJSONBody = 1 << 20 // 1 MiB
 
+// MaxMCPBody caps one MCP request. Agents send images inside the JSON, as
+// base64: assets.add takes files up to 16 MiB, and studio.put_board a whole
+// board with its screenshots.
+const MaxMCPBody = 64 << 20 // 64 MiB
+
 var ErrBodyTooLarge = errors.New("Request body exceeds 1 MB")
 
 func WriteJSON(w http.ResponseWriter, status int, value any) {
