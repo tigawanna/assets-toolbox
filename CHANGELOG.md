@@ -10,6 +10,8 @@ shows the released entries below, so an update can explain itself without openin
 
 ## [Unreleased]
 
+## [0.2.15] - 2026-12-26
+
 ### Fixed
 
 - **Update checks work when GitHub refuses them.** GitHub allows 60 checks an hour per internet
@@ -221,6 +223,7 @@ shows the released entries below, so an update can explain itself without openin
 - Copyable development error reports with stack traces.
 
 [Unreleased]: https://github.com/tigawanna/assets-toolbox/compare/v0.2.11...HEAD
+[0.2.15]: https://github.com/tigawanna/assets-toolbox/compare/v0.2.14...v0.2.15
 [0.2.14]: https://github.com/tigawanna/assets-toolbox/compare/v0.2.13...v0.2.14
 [0.2.11]: https://github.com/tigawanna/assets-toolbox/compare/v0.2.10...v0.2.11
 [0.2.2]: https://github.com/tigawanna/assets-toolbox/releases/tag/v0.2.2
