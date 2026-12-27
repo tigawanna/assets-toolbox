@@ -17,6 +17,122 @@ export type ChangelogRelease = {
 
 export const CHANGELOG: ChangelogRelease[] = [
   {
+    version: "0.3.0",
+    date: "2026-12-27",
+    headline: "Design together with your agent",
+    groups: [
+      {
+        title: "Working with agents",
+        items: [
+          "Watch an agent work on the Screenshot Studio board you have open: the canvas moves to each layer, marks it and glides it into place. Connect it from the MCP page.",
+          "Say you want to watch and it works on screen. Say you only need the files and it works in the background, then exports them.",
+          "Step in at any time. An agent cannot overwrite a layer you just changed, and undo takes back a whole group of its edits.",
+          "Right-click a layer, slice or strip and choose Copy ID for agent to point an agent at exactly that one.",
+          "Agents can look at a picture of the result, so they can catch clipped or overlapping text themselves.",
+          "Follow agent opens the page an agent is about to edit, in every tool. Turn it off in the View menu or the status bar.",
+          "Agents can also lay out social cards, draw in Icon Compose and make sounds.",
+        ],
+      },
+      {
+        title: "Added",
+        items: [
+          "The window reopens as you left it: same size, and maximised or full screen if it was.",
+          "Sidebars you close in Screenshot Studio and Icon Compose stay closed.",
+          "OG Images has its own page and six new templates. Cards save as you work.",
+          "Clone a phone strip for tablet or Chromebook in Screenshot Studio.",
+          "Expo Assets makes the 512 × 512 icon Google Play asks for.",
+        ],
+      },
+      {
+        title: "Changed",
+        items: [
+          "Exports are plain files in the project folder, never a ZIP.",
+          "Tablet sizes in Screenshot Studio are 1440 × 2560 and 2560 × 1440, which Google Play accepts.",
+        ],
+      },
+      {
+        title: "Fixed",
+        items: [
+          "Undo no longer wipes a board an agent replaced.",
+          "Every open page shows an agent's edits as they happen, without a reload, and keeps your own unsaved changes.",
+          "Pages with embedded pictures over 1 MB save again.",
+          "Expo Assets keeps the files it generated when you leave the page.",
+          "A Screenshot Studio board opens again after switching tabs, and one that cannot be opened no longer blocks the app.",
+          "Shift + scroll moves the canvas sideways, and the Clone menu is no longer cut off.",
+        ],
+      },
+    ],
+  },
+  {
+    version: "0.2.15",
+    date: "2026-12-26",
+    headline: "Updates that get through",
+    groups: [
+      {
+        title: "Fixed",
+        items: [
+          "Update checks work when GitHub refuses them with a 403 error.",
+          "Updates download on slow connections: they now have 15 minutes instead of 30 seconds.",
+        ],
+      },
+    ],
+  },
+  {
+    version: "0.2.14",
+    date: "2026-12-26",
+    headline: "Bigger agent requests, cleaner PNGs",
+    groups: [
+      {
+        title: "Fixed",
+        items: [
+          "Agents can send boards with real screenshots over MCP, up to 64 MB a request.",
+          "Screenshot Studio exports PNGs without an alpha channel when nothing in them is see-through.",
+          "Pinching in Screenshot Studio zooms the board on Linux, not the whole window.",
+        ],
+      },
+    ],
+  },
+  {
+    version: "0.2.11",
+    date: "2026-12-22",
+    headline: "Expo and Brand Assets in every install",
+    groups: [
+      {
+        title: "Added",
+        items: [
+          "Brand Assets writes a README beside the files, with where to put them in Next.js, TanStack Start, Vite and plain HTML.",
+        ],
+      },
+      {
+        title: "Changed",
+        items: [
+          "Save all in Expo Assets and Brand Assets writes the files into the project folder, not a ZIP.",
+        ],
+      },
+      {
+        title: "Fixed",
+        items: ["Expo Assets and Brand Assets work in installed builds, with no Node.js needed."],
+      },
+    ],
+  },
+  {
+    version: "0.2.8",
+    date: "2026-12-15",
+    headline: "Chrome Web Store images",
+    groups: [
+      {
+        title: "Added",
+        items: [
+          "Web Store Shots: crop or compose listing screenshots and promo tiles at the exact Chrome Web Store sizes.",
+        ],
+      },
+      {
+        title: "Changed",
+        items: ["The project file picker is a thumbnail grid that sorts by newest, name or size."],
+      },
+    ],
+  },
+  {
     version: "0.2.7",
     date: "2026-12-12",
     headline: "Reference images in AI Generate",

@@ -10,6 +10,85 @@ shows the released entries below, so an update can explain itself without openin
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-27
+
+Design together with your agent. It works on the board you have open, one visible change at a time,
+and you can step in whenever you like. Or let it work in the background and hand you the finished files.
+
+### Added
+
+#### Working with agents
+
+- **Live MCP server.** The open app now runs its own MCP server at `http://127.0.0.1:4787/mcp`. Its
+  `studio_*` tools change one layer or strip at a time on the board in front of you: the canvas moves to
+  the layer, marks it and glides it into place, and every step is in your undo history. The status bar
+  says what the agent is doing and when it is finished. The headless server still works with the app closed.
+- **Watch the agent, or let it work quietly.** Say you want to watch and it works on screen. Say you only
+  need the files and it leaves your window alone. You can also start with the `watch` or `quiet` prompt of
+  the live server.
+- **Follow agent.** When an agent starts editing a board, social card, drawing, icon set or listing
+  over MCP, the app opens that page first. If you switch away while it is working, it leaves you where
+  you are. It is on by default; turn it off in the notice, the View menu, the status bar or the MCP page.
+- **Copy ID for agent.** Right-click a layer, slice or strip in Screenshot Studio and paste the ID to an
+  agent, for example `screenshot-studio/p_1234/layer/text-ab12`. The live tools accept it as it is.
+- **Agents can see their work.** `studio_picture` returns slices as they will export, so an agent can
+  catch clipped or overlapping text itself.
+- **Grouped agent edits.** `studio_group` plays up to 20 changes one after another on the board. One undo
+  takes them all back, and if one fails none are kept.
+- **Agents cannot overwrite what you just changed.** Each layer and strip has a version. An edit planned
+  before you moved or changed that layer is refused, and the agent gets its current state.
+- **Agents can export screenshots.** `studio_export` saves the finished PNGs to the project's export folder.
+- **Agents can design, not just fill in forms.** New MCP tools let them lay out a social card
+  (`og.get`, `og.put`), draw in Icon Compose (`compose.get`, `compose.put`), change single fields of
+  a page (`documents.shape`, `documents.patch`), and find or make sounds (`sound.search`,
+  `sound.create`). Cabra Sound lists the sounds made for a project.
+
+#### Tools
+
+- **OG Images has its own page.** The social card editor is no longer a dialog inside Brand Assets.
+  Cards save as you work, and the finished PNG is stored in Brand Assets by itself.
+- **New social card templates.** Six designs in deep, warm colours that size the headline to fit and
+  leave a place for your mark. They replace the five earlier ones; saved templates are kept.
+- **Tablet and Chromebook screenshots for Google Play.** In Screenshot Studio, **Clone for tablet** and
+  **Clone for Chromebook** copy a phone strip into those sizes, with the text and pictures resized and the
+  frames swapped. Replace the phone screenshots with ones from that device before you upload them.
+- **Google Play icon.** Expo Assets now also makes `play-store-icon.png` at 512 × 512, the size Play Console takes.
+
+#### Picking up where you left off
+
+- **The window reopens as you left it:** same size, and maximised or full screen if it was.
+- **Closed sidebars stay closed.** Screenshot Studio and Icon Compose remember which sidebars you closed,
+  and the Studio which sections. They start open until you close one.
+
+### Changed
+
+- **Exports are plain files, never a ZIP.** Screenshot Studio, **Save set** in Web Store Shots and
+  **WAVs** in Cabra Sound now save each image or sound into the project folder, so you can preview
+  them in the library and pick them straight from a store's upload dialog. **Export all** in
+  Screenshot Studio puts each board's images in that board's own project.
+- **Tablet sizes in Screenshot Studio are 1440 × 2560 and 2560 × 1440.** Google Play refused the old 10:16 shape.
+  Strips you already made in it are not changed.
+
+### Fixed
+
+- **Undo no longer wipes a board an agent replaced.** Replacing a whole board leaves no history entry, so
+  Undo could empty it or bring back a much older version. Undo now returns to the board as it was before
+  your last change, and says so when there is nothing earlier.
+- **Every open page shows an agent's edits as they happen.** Screenshot Studio needed a press of Reload,
+  and Icon Compose, Brand Assets, OG Images, Expo Assets, Web Store Shots and Cabra Sound could overwrite
+  the agent's work on their next save. Your unsaved changes to other fields are now kept, and an agent's
+  drawing or card can be undone.
+- **Pages with embedded pictures save again.** Anything over 1 MB was refused without a message.
+- **Expo Assets keeps the files it generated.** They used to disappear when you left the page.
+- **Going back to a Screenshot Studio tab opens its board again.** After switching to another tab and
+  back, the board could stay on "Opening board…" until the app was reloaded.
+- **A board that cannot be opened no longer traps the app.** Its failed load counted as unsaved work,
+  so switching tabs did nothing. The board now offers **Go back** and **Try again**, and says
+  "Project not found" when an old tab points at a removed project.
+- **Shift + scroll moves the canvas sideways** in Screenshot Studio and Icon Compose. With a mouse it did nothing.
+- **The Clone menu in Screenshot Studio is no longer cut off.** The toolbar hid everything below its edge.
+- **What's new lists every release again.** The page in the app had stopped at 0.2.7.
+
 ## [0.2.15] - 2026-12-26
 
 ### Fixed
@@ -222,7 +301,8 @@ shows the released entries below, so an update can explain itself without openin
   and named custom themes.
 - Copyable development error reports with stack traces.
 
-[Unreleased]: https://github.com/tigawanna/assets-toolbox/compare/v0.2.11...HEAD
+[Unreleased]: https://github.com/tigawanna/assets-toolbox/compare/v0.3.0...HEAD
+[0.3.0]: https://github.com/tigawanna/assets-toolbox/compare/v0.2.15...v0.3.0
 [0.2.15]: https://github.com/tigawanna/assets-toolbox/compare/v0.2.14...v0.2.15
 [0.2.14]: https://github.com/tigawanna/assets-toolbox/compare/v0.2.13...v0.2.14
 [0.2.11]: https://github.com/tigawanna/assets-toolbox/compare/v0.2.10...v0.2.11
