@@ -2,6 +2,7 @@ import { lazy, Suspense, useEffect, useState } from "react";
 
 import type { StudioMenuActions } from "@/components/studio-context-menu";
 import type { AssetRow, BoardRow, StudioNode } from "@/lib/studio";
+import type { AgentEdit } from "@/ui/mutations";
 
 const StudioStage = lazy(async () => {
   const module = await import("./studio-stage");
@@ -21,6 +22,7 @@ export interface CanvasHostProps extends StudioMenuActions {
     next: { x: number; y: number; width: number; height: number; rotation: number },
   ) => void;
   subscribeFitCamera: (callback: () => void) => () => void;
+  subscribeShowEdit: (callback: (edit: AgentEdit) => Promise<void>) => () => void;
 }
 
 export function CanvasHost(props: CanvasHostProps) {

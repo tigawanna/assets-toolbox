@@ -11,6 +11,7 @@ import {
 import { configPath, hexToColor, writeAsset } from "./utils";
 
 const SIZE = 1024;
+const PLAY_ICON_SIZE = 512;
 const TRANSPARENT: Color = { r: 0, g: 0, b: 0, alpha: 0 };
 const WHITE: Color = { r: 255, g: 255, b: 255, alpha: 1 };
 
@@ -128,6 +129,14 @@ export async function generateExpoAssets(options: ExpoAssetOptions): Promise<Exp
 
   // App icon: opaque brand background, logo centered. iOS masks the corners.
   await emit("icon.png", await canvas(SIZE, logo, Math.round(SIZE * 0.68), brand), SIZE);
+
+  // Google Play listing icon: the same picture at the only size Play Console
+  // takes. Play rounds the corners itself.
+  await emit(
+    "play-store-icon.png",
+    await canvas(PLAY_ICON_SIZE, logo, Math.round(PLAY_ICON_SIZE * 0.68), brand),
+    PLAY_ICON_SIZE,
+  );
 
   // Android adaptive layers. The launcher shows only the middle 72 of the
   // layer's 108dp and masks it, so the visible art (margins trimmed) is sized

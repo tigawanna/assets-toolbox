@@ -124,7 +124,7 @@ func TestExpoGeneration(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := map[string]int{
-		"icon.png": 1024, "adaptive-icon.png": 1024, "android-icon-background.png": 1024,
+		"icon.png": 1024, "play-store-icon.png": 512, "adaptive-icon.png": 1024, "android-icon-background.png": 1024,
 		"android-icon-monochrome.png": 1024, "splash-icon.png": 1024,
 		"favicon.png": 48, "notification-icon.png": 96,
 	}

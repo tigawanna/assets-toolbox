@@ -8,6 +8,7 @@ export const TOOL_PACKAGE_BY_SLUG: Record<string, string> = {
   sound: "cabra-sound",
   expo: "expo-assets",
   brand: "brand-assets",
+  og: "og-images",
   inspect: "social-inspect",
   ai: "ai-generate",
 };

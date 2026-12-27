@@ -1,4 +1,4 @@
-import type { ProjectClient } from "./client";
+import { DocumentConflictError, type ProjectClient, type SaveDocumentOptions } from "./client";
 import type {
   AssetId,
   AssetMoveRequest,
@@ -26,6 +26,9 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   headers.set("Content-Type", "application/json");
   const response = await fetch(path, { ...init, headers });
   const body = await response.text();
+  if (response.status === 409 && headers.has("X-Document-Base")) {
+    throw new DocumentConflictError(errorMessage(response.status, body));
+  }
   if (!response.ok) throw new Error(errorMessage(response.status, body));
   return body ? (JSON.parse(body) as T) : ({} as T);
 }
@@ -97,10 +100,17 @@ export function createNativeProjectClient(): ProjectClient {
       );
       return document;
     },
-    async saveDocument<T>(projectId: ProjectId, tool: ToolId, data: T) {
+    async saveDocument<T>(
+      projectId: ProjectId,
+      tool: ToolId,
+      data: T,
+      { page = tool, base }: SaveDocumentOptions = {},
+    ) {
+      const headers: Record<string, string> = { "X-Document-Editor": page };
+      if (base) headers["X-Document-Base"] = base;
       const { document } = await request<DocumentEnvelope<T>>(
         `/api/projects/${encodeURIComponent(projectId)}/documents/${encodeURIComponent(tool)}`,
-        { method: "PUT", body: JSON.stringify({ data }) },
+        { method: "PUT", headers, body: JSON.stringify({ data }) },
       );
       if (!document) throw new Error("The projects API did not return the saved document.");
       return document;

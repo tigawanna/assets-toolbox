@@ -3,6 +3,7 @@ import Konva from "konva";
 import { LocateFixed } from "lucide-react";
 import { Group, Layer, Line, Rect, Stage, Text, Transformer } from "react-konva";
 
+import { animate } from "@/canvas/animate";
 import { BoardContent } from "@/canvas/board-content";
 import { Button } from "@/components/ui/button";
 import { StudioContextMenuContent, type StudioMenuActions } from "@/components/studio-context-menu";
@@ -23,6 +24,8 @@ import {
   findCollectionForBand,
   nodesInCollection,
   parseCollectionSelection,
+  panCamera,
+  revealCamera,
   zoomCamera,
   type Camera,
 } from "@/lib/scenes";
@@ -37,6 +40,12 @@ import {
   type LinePointEdit,
   type StudioNode,
 } from "@/lib/studio";
+import type { AgentEdit } from "@/ui/mutations";
+
+/** Panning or zooming yourself stops the camera from following an agent this long. */
+const OWN_CAMERA_MS = 6000;
+const AGENT_MARK_MS = 1800;
+const AGENT_COLOR = "#ffb86b";
 
 interface StudioStageProps extends StudioMenuActions {
   board: BoardRow;
@@ -51,6 +60,7 @@ interface StudioStageProps extends StudioMenuActions {
     next: { x: number; y: number; width: number; height: number; rotation: number },
   ) => void;
   subscribeFitCamera: (callback: () => void) => () => void;
+  subscribeShowEdit: (callback: (edit: AgentEdit) => Promise<void>) => () => void;
 }
 
 function konvaSelectionId(target: Konva.Node): string | null {
@@ -85,7 +95,9 @@ export function StudioStage({
   onPatchNode,
   onBringToFront,
   onSendToBack,
+  onCopyRef,
   subscribeFitCamera,
+  subscribeShowEdit,
 }: StudioStageProps) {
   const wrapper = useRef<HTMLDivElement>(null);
   const stageRef = useRef<Konva.Stage>(null);
@@ -100,8 +112,10 @@ export function StudioStage({
   const collections = boardCollections(board);
   const fallbackId = collections[0]?.id ?? "col-main";
   const bounds = boardBounds(board);
-  const viewRef = useRef({ bounds, size });
-  viewRef.current = { bounds, size };
+  const viewRef = useRef({ bounds, size, camera });
+  viewRef.current = { bounds, size, camera };
+  const movedCameraAt = useRef(-OWN_CAMERA_MS);
+  const agentMarkRef = useRef<Konva.Group>(null);
   const panning = spaceDown;
   const selectedBandId = parseBandSelection(selectedId);
   const selectedSlice = parseSliceSelection(selectedId);
@@ -146,6 +160,117 @@ export function StudioStage({
   }, [fitted, size.height, size.width]);
 
   useEffect(() => subscribeFitCamera(() => applyFit()), [subscribeFitCamera]);
+
+  // Watching an agent: bring its target into view, mark it, and glide it to its
+  // new place. The edit is saved with the same values afterwards, so nothing jumps.
+  useEffect(() => {
+    let turn = 0;
+    let closed = false;
+    let hideTimer: ReturnType<typeof setTimeout> | undefined;
+
+    async function findTarget(id: string): Promise<Konva.Node | undefined> {
+      // A layer added a moment ago may still be on its way to the canvas.
+      for (let attempt = 0; attempt < 10 && !closed; attempt += 1) {
+        const found = stageRef.current?.findOne((node: Konva.Node) => node.id() === id);
+        if (found !== undefined) return found;
+        await new Promise((resolve) => setTimeout(resolve, 30));
+      }
+      return undefined;
+    }
+
+    function boxOf(target: Konva.Node) {
+      const layer = target.getLayer();
+      return target.getClientRect({ relativeTo: layer ?? undefined, skipShadow: true });
+    }
+
+    function mark(target: Konva.Node, label: string): void {
+      const group = agentMarkRef.current;
+      if (group === null) return;
+      const scale = 1 / viewRef.current.camera.zoom;
+      const box = boxOf(target);
+      const pad = 6 * scale;
+      group.visible(true);
+      group.position({ x: box.x - pad, y: box.y - pad });
+      group
+        .findOne<Konva.Rect>(".agent-outline")
+        ?.size({ width: box.width + pad * 2, height: box.height + pad * 2 });
+      const text = group.findOne<Konva.Text>(".agent-text");
+      text?.text(`Agent · ${label}`);
+      const tag = group.findOne<Konva.Group>(".agent-tag");
+      tag?.scale({ x: scale, y: scale });
+      tag?.y(-24 * scale);
+      group.findOne<Konva.Rect>(".agent-tag-back")?.width((text?.width() ?? 0) + 12);
+      group.moveToTop();
+      group.getLayer()?.batchDraw();
+    }
+
+    const unsubscribe = subscribeShowEdit(async (edit) => {
+      turn += 1;
+      const mine = turn;
+      clearTimeout(hideTimer);
+      const target = await findTarget(edit.id);
+      if (closed || target === undefined) return;
+
+      const from = viewRef.current.camera;
+      const current = boxOf(target);
+      // Include the place it is going, so the camera does not chase it.
+      const dx = edit.to?.x === undefined ? 0 : edit.to.x - target.x();
+      const dy = edit.to?.y === undefined ? 0 : edit.to.y - target.y();
+      const path = {
+        x: Math.min(current.x, current.x + dx),
+        y: Math.min(current.y, current.y + dy),
+        width: current.width + Math.abs(dx),
+        height: current.height + Math.abs(dy),
+      };
+      const to = revealCamera(from, path, viewRef.current.size);
+      const ownCamera = performance.now() - movedCameraAt.current < OWN_CAMERA_MS;
+      if (to !== from && !ownCamera) {
+        const started = performance.now();
+        await animate(320, (t) => {
+          if (closed || movedCameraAt.current > started) return;
+          setCamera({
+            zoom: from.zoom + (to.zoom - from.zoom) * t,
+            pan: {
+              x: from.pan.x + (to.pan.x - from.pan.x) * t,
+              y: from.pan.y + (to.pan.y - from.pan.y) * t,
+            },
+          });
+        });
+      }
+      if (closed) return;
+
+      mark(target, edit.label);
+      if (edit.to !== undefined && !target.isDragging()) {
+        const start = {
+          x: target.x(),
+          y: target.y(),
+          rotation: target.rotation(),
+          opacity: target.opacity(),
+        };
+        const end = { ...start, ...edit.to };
+        await animate(360, (t) => {
+          if (closed || target.isDragging()) return;
+          target.setAttrs({
+            x: start.x + (end.x - start.x) * t,
+            y: start.y + (end.y - start.y) * t,
+            rotation: start.rotation + (end.rotation - start.rotation) * t,
+            opacity: start.opacity + (end.opacity - start.opacity) * t,
+          });
+          mark(target, edit.label);
+        });
+      }
+      if (mine !== turn) return;
+      hideTimer = setTimeout(() => {
+        agentMarkRef.current?.visible(false);
+        agentMarkRef.current?.getLayer()?.batchDraw();
+      }, AGENT_MARK_MS);
+    });
+    return () => {
+      closed = true;
+      clearTimeout(hideTimer);
+      unsubscribe();
+    };
+  }, [subscribeShowEdit]);
 
   useEffect(() => {
     const down = (event: KeyboardEvent) => {
@@ -200,6 +325,7 @@ export function StudioStage({
 
   function onWheel(event: Konva.KonvaEventObject<WheelEvent>): void {
     event.evt.preventDefault();
+    movedCameraAt.current = performance.now();
     const native = event.evt;
     if (native.ctrlKey || native.metaKey) {
       const stage = stageRef.current;
@@ -210,17 +336,7 @@ export function StudioStage({
       setCamera((current) => zoomCamera(current, pointer, native.deltaY));
       return;
     }
-    const across = native.shiftKey || Math.abs(native.deltaX) > Math.abs(native.deltaY);
-    let dx = 0;
-    let dy = native.deltaY;
-    if (across) {
-      dx = native.shiftKey ? native.deltaY : native.deltaX;
-      dy = 0;
-    }
-    setCamera((current) => ({
-      ...current,
-      pan: { x: current.pan.x - dx, y: current.pan.y - dy },
-    }));
+    setCamera((current) => panCamera(current, native));
   }
 
   function onContextMenu(event: Konva.KonvaEventObject<PointerEvent>) {
@@ -335,6 +451,7 @@ export function StudioStage({
     onPatchNode,
     onBringToFront,
     onSendToBack,
+    onCopyRef,
   };
 
   return (
@@ -358,6 +475,7 @@ export function StudioStage({
         onDragEnd={(event) => {
           if (event.target === stageRef.current) {
             const dropped = { x: event.target.x(), y: event.target.y() };
+            movedCameraAt.current = performance.now();
             setCamera((current) => ({ ...current, pan: dropped }));
             return;
           }
@@ -550,6 +668,27 @@ export function StudioStage({
               </Group>
             );
           })}
+          <Group ref={agentMarkRef} visible={false} listening={false}>
+            <Rect
+              name="agent-outline"
+              stroke={AGENT_COLOR}
+              strokeWidth={2.5}
+              strokeScaleEnabled={false}
+              cornerRadius={6}
+            />
+            <Group name="agent-tag">
+              <Rect name="agent-tag-back" height={20} fill={AGENT_COLOR} cornerRadius={4} />
+              <Text
+                name="agent-text"
+                x={6}
+                y={4}
+                fontSize={12}
+                fontStyle="bold"
+                fontFamily="Inter, ui-sans-serif, system-ui, sans-serif"
+                fill="#1b140c"
+              />
+            </Group>
+          </Group>
           <Transformer
             ref={transformerRef}
             rotateEnabled

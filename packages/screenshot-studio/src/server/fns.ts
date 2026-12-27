@@ -1,3 +1,4 @@
+import { isCloneFormat, type CloneFormat } from "@/lib/store-rules";
 import { createServerFn } from "@tanstack/react-start";
 
 import type { DeviceModelId } from "@/devices/catalog";
@@ -104,13 +105,23 @@ export const applyStore = createServerFn({ method: "POST" })
   );
 
 export const cloneCollection = createServerFn({ method: "POST" })
-  .validator((data: { projectId?: string; collectionId: string; store?: StoreName }) => {
-    if (data.collectionId.trim() === "") throw new Error("A collection id is required");
-    if (data.store !== undefined && !isStore(data.store)) throw new Error("Unknown store");
-    return data;
-  })
+  .validator(
+    (data: {
+      projectId?: string;
+      collectionId: string;
+      store?: StoreName;
+      format?: CloneFormat;
+    }) => {
+      if (data.collectionId.trim() === "") throw new Error("A collection id is required");
+      if (data.store !== undefined && !isStore(data.store)) throw new Error("Unknown store");
+      if (data.format !== undefined && !isCloneFormat(data.format)) {
+        throw new Error("Unknown clone format");
+      }
+      return data;
+    },
+  )
   .handler(async ({ data }) =>
-    cloneCollectionFn(data.collectionId, data.store, pathOf(data.projectId)),
+    cloneCollectionFn(data.collectionId, data.store, pathOf(data.projectId), data.format),
   );
 
 export const removeCollection = createServerFn({ method: "POST" })

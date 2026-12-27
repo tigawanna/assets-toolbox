@@ -65,3 +65,19 @@ describe("recenter", () => {
     expect(calls).toBeGreaterThan(0);
   });
 });
+
+describe("shift + wheel", () => {
+  it.each([
+    ["turned sideways by the browser", { deltaX: 50, deltaY: 0 }],
+    ["left as a vertical scroll", { deltaX: 0, deltaY: 50 }],
+  ])("moves the canvas sideways when the event is %s", (_, delta) => {
+    const { stage } = makeStage();
+    const [x, y] = viewBox(stage);
+    stage.svg.dispatchEvent(
+      new WheelEvent("wheel", { ...delta, shiftKey: true, cancelable: true }),
+    );
+    const [nextX, nextY] = viewBox(stage);
+    expect(nextX).not.toBe(x);
+    expect(nextY).toBe(y);
+  });
+});

@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"testing"
+	"time"
 )
 
 func mcpCall(t *testing.T, handler http.Handler, body string) (*httptest.ResponseRecorder, map[string]any) {
@@ -163,7 +164,7 @@ func TestMCPBridgeRoundTrip(t *testing.T) {
 			channel <- mcpBridgeResult{result: map[string]any{"ok": true}}
 		}
 	}
-	result, err := app.mcpBridge("studio.get_board", map[string]any{"projectId": "p_test"})
+	result, err := app.mcpBridge("studio.get_board", map[string]any{"projectId": "p_test"}, 3*time.Second)
 	if err != nil {
 		t.Fatalf("bridge failed: %v", err)
 	}

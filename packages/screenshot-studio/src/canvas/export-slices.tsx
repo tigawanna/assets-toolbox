@@ -8,7 +8,8 @@ import { boardCollections, collectionAsBoard, nodesInCollection } from "@/lib/sc
 import { fileSlug } from "@/lib/store-rules";
 import { assetUrl, boardFillFor, boardSize, type StudioSnapshot } from "@/lib/studio";
 import { encodeOpaquePng } from "@/lib/png";
-import { bytesDataUrl, dataUrlToBytes, downloadBlob, uniqueZipNames, zipStore } from "@/lib/zip";
+import { bytesDataUrl, dataUrlToBytes, downloadBlob, uniqueFileNames } from "@/lib/files";
+import type { StudioExportFile, StudioHostApi } from "@/ui/capabilities";
 
 const IMAGE_LOAD_TIMEOUT_MS = 10_000;
 
@@ -83,6 +84,20 @@ async function preloadSnapshotImages(images: SnapshotImage[]): Promise<void> {
   await Promise.all(Array.from(unique.values(), preloadImage));
 }
 
+/** The next frame, or soon anyway: a minimised window gets no frames. */
+function nextFrame(run: () => void): void {
+  let ran = false;
+  const once = () => {
+    if (ran) return;
+    ran = true;
+    window.cancelAnimationFrame(frame);
+    window.clearTimeout(timer);
+    run();
+  };
+  const frame = window.requestAnimationFrame(once);
+  const timer = window.setTimeout(once, 100);
+}
+
 function waitForPaint(stage: Konva.Stage, expectedImageCount: number): Promise<void> {
   return new Promise((resolve, reject) => {
     let frames = 0;
@@ -135,9 +150,9 @@ function waitForPaint(stage: Konva.Stage, expectedImageCount: number): Promise<v
         })();
         return;
       }
-      window.requestAnimationFrame(tick);
+      nextFrame(tick);
     };
-    window.requestAnimationFrame(tick);
+    nextFrame(tick);
   });
 }
 
@@ -169,21 +184,31 @@ async function sliceDataUrl(stage: Konva.Stage, width: number, height: number): 
   return canvas.toDataURL("image/png");
 }
 
-function ExportStage({
+/** The part of a strip an offscreen stage shows, in the strip's own pixels. */
+interface StageView {
+  x: number;
+  width: number;
+  height: number;
+  scale: number;
+}
+
+function OffscreenStage<T>({
   snapshot,
+  view,
   expectedImageCount,
+  draw,
   onDone,
   onError,
 }: {
   snapshot: StudioSnapshot;
+  view: StageView;
   expectedImageCount: number;
-  onDone: (files: { name: string; dataUrl: string }[]) => void;
+  draw: (stage: Konva.Stage) => Promise<T>;
+  onDone: (result: T) => void;
   onError: (cause: unknown) => void;
 }) {
   const stageRef = useRef<Konva.Stage>(null);
   const collection = boardCollections(snapshot.board)[0];
-  const size = boardSize(snapshot.board);
-  const preset = { ...size, sliceCount: snapshot.board.sliceCount };
 
   useLayoutEffect(() => {
     let cancelled = false;
@@ -193,19 +218,8 @@ function ExportStage({
         if (stage === null) throw new Error("Export canvas failed to mount");
         await waitForPaint(stage, expectedImageCount);
         if (cancelled) return;
-        const slug = fileSlug(snapshot.board.name);
-        const files: { name: string; dataUrl: string }[] = [];
-        const pad = String(preset.sliceCount).length;
-        for (let index = 0; index < preset.sliceCount; index += 1) {
-          stage.x(-index * preset.width);
-          stage.draw();
-          files.push({
-            name: `${slug}-${String(index + 1).padStart(Math.max(2, pad), "0")}.png`,
-            dataUrl: await sliceDataUrl(stage, preset.width, preset.height),
-          });
-          if (cancelled) return;
-        }
-        onDone(files);
+        const result = await draw(stage);
+        if (!cancelled) onDone(result);
       } catch (cause: unknown) {
         if (!cancelled) onError(cause);
       }
@@ -213,18 +227,18 @@ function ExportStage({
     return () => {
       cancelled = true;
     };
-  }, [
-    expectedImageCount,
-    onDone,
-    onError,
-    preset.height,
-    preset.sliceCount,
-    preset.width,
-    snapshot,
-  ]);
+  }, [draw, expectedImageCount, onDone, onError]);
 
   return (
-    <Stage ref={stageRef} width={preset.width} height={preset.height} listening={false}>
+    <Stage
+      ref={stageRef}
+      width={Math.round(view.width * view.scale)}
+      height={Math.round(view.height * view.scale)}
+      x={-view.x * view.scale}
+      scaleX={view.scale}
+      scaleY={view.scale}
+      listening={false}
+    >
       <Layer listening={false}>
         <BoardContent
           board={snapshot.board}
@@ -239,9 +253,12 @@ function ExportStage({
   );
 }
 
-async function exportOneStrip(
+/** Draws a one-strip snapshot offscreen and hands its stage to `draw`. */
+async function drawOffscreen<T>(
   snapshot: StudioSnapshot,
-): Promise<{ name: string; dataUrl: string }[]> {
+  view: StageView,
+  draw: (stage: Konva.Stage) => Promise<T>,
+): Promise<T> {
   const images = snapshotImages(snapshot);
   await preloadSnapshotImages(images);
   return new Promise((resolve, reject) => {
@@ -259,12 +276,14 @@ async function exportOneStrip(
     };
     try {
       root.render(
-        <ExportStage
+        <OffscreenStage
           snapshot={snapshot}
+          view={view}
           expectedImageCount={images.length}
-          onDone={(files) => {
+          draw={draw}
+          onDone={(result) => {
             finish();
-            resolve(files);
+            resolve(result);
           }}
           onError={(cause) => {
             finish();
@@ -279,49 +298,93 @@ async function exportOneStrip(
   });
 }
 
-/** Render every scene collection and return one PNG data URL per slice. */
+function exportOneStrip(snapshot: StudioSnapshot): Promise<{ name: string; dataUrl: string }[]> {
+  const { width, height } = boardSize(snapshot.board);
+  const { sliceCount } = snapshot.board;
+  return drawOffscreen(snapshot, { x: 0, width, height, scale: 1 }, async (stage) => {
+    const slug = fileSlug(snapshot.board.name);
+    const files: { name: string; dataUrl: string }[] = [];
+    const pad = String(sliceCount).length;
+    for (let index = 0; index < sliceCount; index += 1) {
+      stage.x(-index * width);
+      stage.draw();
+      files.push({
+        name: `${slug}-${String(index + 1).padStart(Math.max(2, pad), "0")}.png`,
+        dataUrl: await sliceDataUrl(stage, width, height),
+      });
+    }
+    return files;
+  });
+}
+
+export interface StripPicture {
+  /** JPEG data URL. */
+  dataUrl: string;
+  width: number;
+  height: number;
+}
+
+/** One small picture of neighbouring slices, drawn exactly as they would export. */
+export async function pictureOfSlices(
+  snapshot: StudioSnapshot,
+  options: { collectionId: string; start: number; count: number; maxSide: number },
+): Promise<StripPicture> {
+  const index = boardCollections(snapshot.board).findIndex(
+    (item) => item.id === options.collectionId,
+  );
+  const strip = collectionSnapshots(snapshot)[index];
+  if (strip === undefined) throw new Error("That strip is no longer on the board");
+  const size = boardSize(strip.board);
+  const area = { x: options.start * size.width, width: options.count * size.width };
+  const scale = Math.min(1, options.maxSide / Math.max(area.width, size.height));
+  return drawOffscreen(strip, { ...area, height: size.height, scale }, async (stage) => {
+    stage.draw();
+    const drawn = stage.toCanvas({ pixelRatio: 1 });
+    // JPEG has no see-through pixels and would turn them black.
+    const canvas = document.createElement("canvas");
+    canvas.width = drawn.width;
+    canvas.height = drawn.height;
+    const context = canvas.getContext("2d");
+    if (context === null) throw new Error("Could not draw the picture");
+    context.fillStyle = "#ffffff";
+    context.fillRect(0, 0, canvas.width, canvas.height);
+    context.drawImage(drawn, 0, 0);
+    return {
+      dataUrl: canvas.toDataURL("image/jpeg", 0.85),
+      width: canvas.width,
+      height: canvas.height,
+    };
+  });
+}
+
+/** Render every scene collection, or just one, and return one PNG data URL per slice. */
 export async function exportSnapshotSlices(
   snapshot: StudioSnapshot,
-): Promise<{ name: string; dataUrl: string }[]> {
-  const strips = collectionSnapshots(snapshot);
-  const nested = strips.length > 1;
-  const files: { name: string; dataUrl: string }[] = [];
-  for (const strip of strips) {
-    const slices = await exportOneStrip(strip);
-    const folder = fileSlug(strip.board.name);
-    for (const slice of slices) {
-      files.push({
-        name: nested ? `${folder}/${slice.name}` : slice.name,
-        dataUrl: slice.dataUrl,
-      });
-    }
-  }
-  return uniqueZipNames(files);
-}
-
-export async function snapshotsZipBytes(snapshots: StudioSnapshot[]): Promise<Uint8Array> {
-  if (snapshots.length === 0) throw new Error("Nothing to export");
-  const nestedBoards = snapshots.length > 1;
-  const entries = [];
-  for (const snapshot of snapshots) {
-    const slices = await exportSnapshotSlices(snapshot);
-    const boardFolder = fileSlug(snapshot.board.name);
-    for (const slice of slices) {
-      entries.push({
-        name: nestedBoards ? `${boardFolder}/${slice.name}` : slice.name,
-        data: dataUrlToBytes(slice.dataUrl),
-      });
-    }
-  }
-  return zipStore(uniqueZipNames(entries));
-}
-
-export async function downloadSnapshotsZip(
-  snapshots: StudioSnapshot[],
-  filename: string,
-): Promise<void> {
-  downloadBlob(
-    new Blob([(await snapshotsZipBytes(snapshots)) as BlobPart], { type: "application/zip" }),
-    filename,
+  collectionId?: string,
+): Promise<StudioExportFile[]> {
+  const files: StudioExportFile[] = [];
+  const wanted = boardCollections(snapshot.board).map(
+    (item) => collectionId === undefined || item.id === collectionId,
   );
+  // Slice names already start with the board and strip name, so they can share one folder.
+  for (const [index, strip] of collectionSnapshots(snapshot).entries()) {
+    if (wanted[index]) files.push(...(await exportOneStrip(strip)));
+  }
+  return uniqueFileNames(files);
+}
+
+/** Save every slice of a board as its own PNG, through the host when it can write files. */
+export async function saveSnapshotSlices(
+  snapshot: StudioSnapshot,
+  projectId: string,
+  host: StudioHostApi["export"],
+): Promise<void> {
+  const files = await exportSnapshotSlices(snapshot);
+  if (await host?.saveFiles(files, projectId)) return;
+  for (const file of files) {
+    downloadBlob(
+      new Blob([dataUrlToBytes(file.dataUrl) as BlobPart], { type: "image/png" }),
+      file.name,
+    );
+  }
 }

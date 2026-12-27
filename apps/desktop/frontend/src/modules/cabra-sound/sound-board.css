@@ -696,3 +696,29 @@
     opacity: 1;
   }
 }
+
+.sound-made {
+  margin: 4px 0 16px;
+}
+
+.sound-made h2 {
+  margin: 0 0 8px;
+  color: var(--text-muted);
+  font-size: calc(12px * var(--text-scale, 1));
+  font-weight: 600;
+}
+
+.sound-made ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 0;
+  margin: 0;
+  list-style: none;
+}
+
+.sound-made li {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useNavigate } from "@tanstack/react-router";
 import {
   Check,
   Download,
@@ -14,13 +15,9 @@ import { defaultIconSizes } from "@assets/brand-assets/types";
 
 import { AssetPreviewDialog } from "../components/AssetPreviewDialog";
 import { ColorField } from "../components/ColorField";
-import {
-  createOgLayers,
-  OgVisualEditor,
-  renderOgLayers,
-  type OgDesignResult,
-  type OgEditorDraft,
-} from "../components/OgVisualEditor";
+import { createOgLayers } from "../components/og-editor/templates";
+import type { OgDesignResult } from "../components/og-editor/types";
+import { renderOgLayers } from "../components/og-editor/render";
 import { PackageIcon } from "../components/PackageIcon";
 import { ToolHeader, ToolHeaderButton } from "../components/ToolHeader";
 import { Checkbox } from "../components/ui/checkbox";
@@ -37,7 +34,7 @@ import {
   type AssetInput,
   type BrandGenerateRequest,
 } from "../lib/asset-generation";
-import { dataUrlToBytes, downloadBlob } from "../lib/zip";
+import { dataUrlToBytes, downloadBlob } from "../lib/files";
 import {
   BRAND_ASSET_GROUPS,
   BRAND_GROUP_LABELS,
@@ -51,8 +48,14 @@ import {
   type BrandAssetGroup,
   type BrandGeneratedFile,
 } from "../modules/brand-assets/generated-set";
+import { BRAND_DEFAULTS, type BrandDocumentData } from "../modules/brand-assets/document";
 import { syncBrandInstructions } from "../modules/brand-assets/instructions";
 import "./../modules/brand-assets/brand-assets.css";
+
+/** Agents regenerate files in place, so the asset id alone can point at an old preview. */
+function previewKey(file: BrandGeneratedFile): string {
+  return `${file.assetId}@${file.generatedAt}`;
+}
 
 /** A preview for one generated file: a data URL for images, text otherwise. */
 function filePreview(name: string, base64: string): string {
@@ -78,57 +81,9 @@ const ICON_SUMMARY = Object.entries({
   .map(([name, size]) => `${name.replace(".png", "")} · ${size}px`)
   .join("  ·  ");
 
-interface BrandDocumentData {
-  plate: string;
-  copySvg: boolean;
-  ogEnabled: boolean;
-  ogTitle: string;
-  ogDescription: string;
-  ogSiteLabel: string;
-  ogWidth: number;
-  ogHeight: number;
-  manifestEnabled: boolean;
-  name: string;
-  shortName: string;
-  themeColor: string;
-  backgroundColor: string;
-  startUrl: string;
-  display: string;
-  outDir: string;
-  ogDraft: OgEditorDraft | null;
-  ogAssetId: string;
-  sourceAssetId: string;
-  /** Generated files kept on the board; each lives in the project library. */
-  generated: BrandGeneratedFile[];
-  initialized: boolean;
-}
-
-const BRAND_DEFAULTS: BrandDocumentData = {
-  plate: "#0f100f",
-  copySvg: false,
-  ogEnabled: true,
-  ogTitle: "",
-  ogDescription: "",
-  ogSiteLabel: "",
-  ogWidth: 1200,
-  ogHeight: 630,
-  manifestEnabled: true,
-  name: "App",
-  shortName: "",
-  themeColor: "#0f100f",
-  backgroundColor: "#0f100f",
-  startUrl: "/",
-  display: "standalone",
-  outDir: "out",
-  ogDraft: null,
-  ogAssetId: "",
-  sourceAssetId: "",
-  generated: [],
-  initialized: false,
-};
-
 export function BrandAssetsRoute() {
   const { project, projectId } = useProject();
+  const navigate = useNavigate();
   const [icon, setIcon] = useState<AssetInput | null>(null);
   const [sourceAssetId, setSourceAssetId] = useState<AssetId | null>(null);
   const [plate, setPlate] = useState("#0f100f");
@@ -137,7 +92,6 @@ export function BrandAssetsRoute() {
   const [ogTitle, setOgTitle] = useState("");
   const [ogDescription, setOgDescription] = useState("");
   const [ogSiteLabel, setOgSiteLabel] = useState("");
-  const [ogEditorOpen, setOgEditorOpen] = useState(false);
   const [ogDesign, setOgDesign] = useState<OgDesignResult | null>(null);
   const [ogAssetId, setOgAssetId] = useState<string>("");
   const [ogPreview, setOgPreview] = useState("");
@@ -152,7 +106,7 @@ export function BrandAssetsRoute() {
   const [display, setDisplay] = useState("standalone");
   const [outDir, setOutDir] = useState("out");
   const [generated, setGenerated] = useState<BrandGeneratedFile[]>([]);
-  /** Previews keyed by library asset id. */
+  /** Previews keyed by previewKey(). */
   const [previews, setPreviews] = useState<Record<string, string>>({});
   const [sourcePreview, setSourcePreview] = useState("");
   const [expanded, setExpanded] = useState<{ title: string; src: string } | null>(null);
@@ -164,14 +118,14 @@ export function BrandAssetsRoute() {
     data: brandDocument,
     update: updateBrandDocument,
     ready: brandReady,
+    revision: brandRevision,
   } = useProjectDocument<BrandDocumentData>("brand", BRAND_DEFAULTS);
-  const brandHydrated = useRef(false);
-  const ogDraftRef = useRef(brandDocument.ogDraft);
-  ogDraftRef.current = brandDocument.ogDraft;
+  /** The document revision the fields below were last copied from; 0 before loading. */
+  const [hydrated, setHydrated] = useState(0);
 
   useEffect(() => {
-    if (!brandReady || brandHydrated.current) return;
-    brandHydrated.current = true;
+    if (!brandReady || hydrated === brandRevision) return;
+    setHydrated(brandRevision);
     const nested = (brandDocument as unknown as { form?: Partial<BrandDocumentData> }).form;
     const form = mergeDocumentDefaults(BRAND_DEFAULTS, nested, brandDocument);
     setPlate(form.plate);
@@ -228,6 +182,8 @@ export function BrandAssetsRoute() {
           }),
         )
         .catch(() => setOgDesign(null));
+    } else {
+      setOgDesign(null);
     }
 
     const savedSource = form.sourceAssetId || brandDocument.sourceAssetId;
@@ -250,16 +206,21 @@ export function BrandAssetsRoute() {
         .catch(() => {
           // A deleted source simply leaves the picker empty.
         });
+    } else {
+      setSourcePreview("");
+      setIcon(null);
     }
     if (!brandDocument.initialized && !nested && project?.name) {
       setOgTitle(project.name);
       setName(project.name);
     }
-  }, [brandDocument, brandReady, project?.name, project?.path, projectId]);
+  }, [brandDocument, brandReady, brandRevision, hydrated, project?.name, project?.path, projectId]);
 
   useEffect(() => {
-    if (!brandHydrated.current) return;
-    updateBrandDocument({
+    // While a newer document waits to be copied in, these fields are out of date.
+    if (!hydrated || hydrated !== brandRevision) return;
+    updateBrandDocument((current) => ({
+      ...current,
       plate,
       copySvg,
       ogEnabled,
@@ -276,13 +237,14 @@ export function BrandAssetsRoute() {
       startUrl,
       display,
       outDir,
-      ogDraft: ogDraftRef.current,
       ogAssetId: ogAssetId ?? "",
       sourceAssetId: sourceAssetId ?? "",
       generated,
       initialized: true,
-    });
+    }));
   }, [
+    hydrated,
+    brandRevision,
     generated,
     backgroundColor,
     copySvg,
@@ -358,7 +320,7 @@ export function BrandAssetsRoute() {
 
   // Load previews for kept files from the project library.
   useEffect(() => {
-    const missing = generated.filter((file) => previewsRef.current[file.assetId] === undefined);
+    const missing = generated.filter((file) => previewsRef.current[previewKey(file)] === undefined);
     if (missing.length === 0) return;
     let active = true;
     void Promise.all(
@@ -368,7 +330,7 @@ export function BrandAssetsRoute() {
           if (!active) return;
           setPreviews((current) => ({
             ...current,
-            [file.assetId]: filePreview(file.name, base64),
+            [previewKey(file)]: filePreview(file.name, base64),
           }));
         } catch {
           // Previews are best-effort; the file list still shows the entry.
@@ -551,7 +513,7 @@ export function BrandAssetsRoute() {
             origin: { tool: "brand" },
           });
           const isOg = group === "og";
-          fresh.push({
+          const stored: BrandGeneratedFile = {
             name: artifact.name,
             assetId: record.id,
             group,
@@ -560,8 +522,9 @@ export function BrandAssetsRoute() {
             width: isOg ? artifact.width : undefined,
             height: isOg ? artifact.height : undefined,
             generatedAt,
-          });
-          freshPreviews[record.id] = filePreview(artifact.name, base64);
+          };
+          fresh.push(stored);
+          freshPreviews[previewKey(stored)] = filePreview(artifact.name, base64);
         }
         const { next, superseded } = mergeGeneratedFiles(kept, fresh, groups);
         for (const file of superseded) {
@@ -701,12 +664,9 @@ export function BrandAssetsRoute() {
     }
   }, []);
 
-  const saveOgDraft = useCallback(
-    (draft: OgEditorDraft) => {
-      updateBrandDocument((current) => ({ ...current, ogDraft: draft }));
-    },
-    [updateBrandDocument],
-  );
+  const openOgImages = useCallback(() => {
+    void navigate({ to: "/projects/$projectId/$tool", params: { projectId, tool: "og" } });
+  }, [navigate, projectId]);
 
   const downloadOgDesign = useCallback(() => {
     if (!ogDesign) return;
@@ -924,11 +884,7 @@ export function BrandAssetsRoute() {
               </div>
               <div className="brand-custom-og">
                 <div className="brand-og-actions">
-                  <button
-                    type="button"
-                    data-tour="open-og-editor"
-                    onClick={() => setOgEditorOpen(true)}
-                  >
+                  <button type="button" data-tour="open-og-editor" onClick={openOgImages}>
                     Open visual editor
                   </button>
                   {ogDesign ? (
@@ -936,12 +892,17 @@ export function BrandAssetsRoute() {
                       Download PNG
                     </button>
                   ) : null}
-                  {ogDesign ? (
+                  {ogDesign || brandDocument.ogDraft ? (
                     <button
                       type="button"
                       onClick={() => {
                         setOgDesign(null);
-                        updateBrandDocument((current) => ({ ...current, ogDraft: null }));
+                        setOgAssetId("");
+                        updateBrandDocument((current) => ({
+                          ...current,
+                          ogDraft: null,
+                          ogAssetId: "",
+                        }));
                       }}
                     >
                       Clear
@@ -951,7 +912,7 @@ export function BrandAssetsRoute() {
                 <button
                   type="button"
                   className="brand-og-preview"
-                  onClick={() => setOgEditorOpen(true)}
+                  onClick={openOgImages}
                   aria-label="Customize social card"
                 >
                   {ogPreview ? (
@@ -1078,7 +1039,7 @@ export function BrandAssetsRoute() {
                     ) : (
                       <div className="brand-artifact-list">
                         {files.map((file) => {
-                          const preview = previews[file.assetId];
+                          const preview = previews[previewKey(file)];
                           return (
                             <article className="brand-artifact" key={file.assetId}>
                               {preview?.startsWith("data:") ? (
@@ -1125,8 +1086,8 @@ export function BrandAssetsRoute() {
                   </section>
                 );
               })}
-              {manifestFile && previews[manifestFile.assetId] ? (
-                <pre className="brand-config">{previews[manifestFile.assetId]}</pre>
+              {manifestFile && previews[previewKey(manifestFile)] ? (
+                <pre className="brand-config">{previews[previewKey(manifestFile)]}</pre>
               ) : null}
               {agentPrompt ? (
                 <div className="brand-agent">
@@ -1158,11 +1119,11 @@ export function BrandAssetsRoute() {
                   </details>
                 </div>
               ) : null}
-              {manifestFile && previews[manifestFile.assetId] ? (
+              {manifestFile && previews[previewKey(manifestFile)] ? (
                 <button
                   className="brand-copy-config"
                   type="button"
-                  onClick={() => void copyText(previews[manifestFile.assetId], "config")}
+                  onClick={() => void copyText(previews[previewKey(manifestFile)], "config")}
                 >
                   {copied === "config" ? "Manifest copied" : "Copy web manifest"}
                 </button>
@@ -1171,31 +1132,6 @@ export function BrandAssetsRoute() {
           </div>
         ) : null}
       </div>
-      {ogEditorOpen ? (
-        <OgVisualEditor
-          title={ogTitle}
-          description={ogDescription}
-          siteLabel={ogSiteLabel}
-          imageUrl={sourcePreview || undefined}
-          width={Number(ogWidth)}
-          height={Number(ogHeight)}
-          initialDraft={brandDocument.ogDraft}
-          onDraftChange={saveOgDraft}
-          onExport={(design) => {
-            setOgDesign(design);
-            void getProjectClient()
-              .addAsset(projectId, {
-                name: "og-custom.png",
-                mime: "image/png",
-                base64: design.dataUrl.split(",").at(-1) ?? "",
-              })
-              .then((asset) => setOgAssetId(asset.id))
-              .catch(() => setError("Could not save the custom social card in this project."));
-            setOgEditorOpen(false);
-          }}
-          onClose={() => setOgEditorOpen(false)}
-        />
-      ) : null}
       <AssetPreviewDialog
         title={expanded?.title ?? ""}
         src={expanded?.src}

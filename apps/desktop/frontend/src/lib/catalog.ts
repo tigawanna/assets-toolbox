@@ -3,6 +3,7 @@ export type PackageIconName =
   | "shapes"
   | "scan"
   | "swatchbook"
+  | "card"
   | "device"
   | "frame"
   | "monitor"
@@ -12,6 +13,7 @@ export type ToolId =
   | "svg-compose"
   | "social-inspect"
   | "brand-assets"
+  | "og-images"
   | "expo-assets"
   | "screenshot-studio"
   | "web-store"
@@ -74,6 +76,19 @@ const packageSeed = [
     source: "packages/brand-assets",
     stack: "React + native Go generator",
     mount: "Icons and manifest generated in Go; social card drawn in the webview",
+    mounted: true,
+  },
+  {
+    id: "og-images",
+    name: "OG Images",
+    shortName: "OG Images",
+    description: "Design the card people see when your link is shared, layer by layer.",
+    category: "Prepare",
+    icon: "card",
+    tags: ["Open Graph", "Social cards", "Editor"],
+    source: "apps/desktop/frontend/src/routes/OgImagesRoute.tsx",
+    stack: "React + Canvas",
+    mount: "Desktop-only screen; the finished card is saved to Brand Assets",
     mounted: true,
   },
   {

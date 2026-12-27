@@ -12,6 +12,9 @@ export interface StudioStoreState {
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const headers = new Headers(init?.headers);
   headers.set("Content-Type", "application/json");
+  // Keeps the board's own saves from coming back to it as outside changes
+  // (StudioEditorHeader in internal/projects/studio_watch.go).
+  headers.set("X-Studio-Editor", "1");
   const response = await fetch(path, { ...init, headers });
   const body = await response.text();
   if (!response.ok) {

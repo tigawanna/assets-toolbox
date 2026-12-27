@@ -16,7 +16,8 @@ import { PackageIcon } from "../components/PackageIcon";
 import { ToolHeader, ToolHeaderButton } from "../components/ToolHeader";
 import { Checkbox } from "../components/ui/checkbox";
 import { selectProjectImage, selectWebImage } from "../lib/asset-input";
-import { getExportApp } from "../lib/exports";
+import { copyText } from "../lib/dev-error-report";
+import { saveProjectExport } from "../lib/exports";
 import { trimTransparent } from "../lib/trim-image";
 import { getProjectClient } from "../lib/projects/client";
 import { mergeDocumentDefaults, useProject, useProjectDocument } from "../lib/projects/context";
@@ -25,11 +26,27 @@ import {
   getAssetApp,
   hasAssetGeneration,
   type AssetInput,
-  type AssetJobResult,
   type ExpoGenerateRequest,
 } from "../lib/asset-generation";
-import { notifySaved } from "../lib/toast";
+import { dataUrlToBytes, downloadBlob } from "../lib/files";
 import "./../modules/expo-assets/expo-assets.css";
+
+/** A generated file kept in the project library; Go writes the same shape. */
+interface ExpoGeneratedFile {
+  name: string;
+  assetId: string;
+  bytes: number;
+  width?: number;
+  height?: number;
+  generatedAt: string;
+}
+
+const CONFIG_FILE = "expo-assets.config.json";
+
+/** Files are regenerated in place, so the asset id alone can point at an old preview. */
+const previewKey = (file: ExpoGeneratedFile) => `${file.assetId}@${file.generatedAt}`;
+
+const fileMime = (name: string) => (name.endsWith(".png") ? "image/png" : "application/json");
 
 type SourceRole = "icon" | "darkIcon" | "tintedIcon";
 
@@ -54,6 +71,8 @@ interface ExpoDocumentData {
   writeConfig: boolean;
   outDir: string;
   sourceAssetIds: Record<string, string>;
+  generated: ExpoGeneratedFile[];
+  agentPrompt: string;
 }
 
 const EXPO_DOCUMENT_DEFAULTS: ExpoDocumentData = {
@@ -66,6 +85,8 @@ const EXPO_DOCUMENT_DEFAULTS: ExpoDocumentData = {
   writeConfig: true,
   outDir: EXPO_ASSET_DEFAULTS.outDir,
   sourceAssetIds: {},
+  generated: [],
+  agentPrompt: "",
 };
 
 /** Foreground sizes saved before the art was trimmed and 432 became the default. */
@@ -106,7 +127,9 @@ export function ExpoAssetsRoute() {
   const [noMonochrome, setNoMonochrome] = useState(false);
   const [writeConfig, setWriteConfig] = useState(true);
   const [outDir, setOutDir] = useState<string>(EXPO_ASSET_DEFAULTS.outDir);
-  const [result, setResult] = useState<AssetJobResult | null>(null);
+  const [generated, setGenerated] = useState<ExpoGeneratedFile[]>([]);
+  const [agentPrompt, setAgentPrompt] = useState("");
+  /** Keyed by previewKey(). */
   const [previews, setPreviews] = useState<Record<string, string>>({});
   const [sourcePreviews, setSourcePreviews] = useState<Record<string, string>>({});
   // The source logo without its transparent margins: what the adaptive
@@ -136,12 +159,14 @@ export function ExpoAssetsRoute() {
     data: expoDocument,
     update: updateExpoDocument,
     ready: expoReady,
+    revision: expoRevision,
   } = useProjectDocument<ExpoDocumentData>("expo", EXPO_DOCUMENT_DEFAULTS);
-  const expoHydrated = useRef(false);
+  /** The document revision the fields below were last copied from; 0 before loading. */
+  const [hydrated, setHydrated] = useState(0);
 
   useEffect(() => {
-    if (!expoReady || expoHydrated.current) return;
-    expoHydrated.current = true;
+    if (!expoReady || hydrated === expoRevision) return;
+    setHydrated(expoRevision);
     const nested = (expoDocument as unknown as { form?: Partial<ExpoDocumentData> }).form;
     const form = mergeDocumentDefaults(EXPO_DOCUMENT_DEFAULTS, nested, expoDocument);
     setBrandColor(form.brandColor);
@@ -158,6 +183,8 @@ export function ExpoAssetsRoute() {
     setNoMonochrome(form.noMonochrome);
     setWriteConfig(form.writeConfig);
     setOutDir(form.outDir);
+    setGenerated(Array.isArray(form.generated) ? form.generated : []);
+    setAgentPrompt(form.agentPrompt);
 
     const saved = { ...expoDocument.sourceAssetIds, ...form.sourceAssetIds };
     const restored: Partial<Record<SourceRole, AssetId>> = {};
@@ -194,11 +221,13 @@ export function ExpoAssetsRoute() {
       .catch(() => {
         // Missing source assets leave the pickers empty.
       });
-  }, [expoDocument, expoReady, projectId]);
+  }, [expoDocument, expoReady, expoRevision, hydrated, projectId]);
 
   useEffect(() => {
-    if (!expoHydrated.current) return;
-    updateExpoDocument({
+    // While a newer document waits to be copied in, these fields are out of date.
+    if (!hydrated || hydrated !== expoRevision) return;
+    updateExpoDocument((current) => ({
+      ...current,
       brandColor,
       splashBackground,
       imageWidth,
@@ -208,8 +237,14 @@ export function ExpoAssetsRoute() {
       writeConfig,
       outDir,
       sourceAssetIds: sourceAssetIds as Record<string, string>,
-    });
+      generated,
+      agentPrompt,
+    }));
   }, [
+    agentPrompt,
+    expoRevision,
+    generated,
+    hydrated,
     brandColor,
     foregroundSize,
     imageWidth,
@@ -223,51 +258,36 @@ export function ExpoAssetsRoute() {
   ]);
 
   const native = hasAssetGeneration();
-  const galleryItems: PreviewGalleryItem[] = result
-    ? result.artifacts
-        .filter((artifact) => previews[artifact.name]?.startsWith("data:"))
-        .map((artifact) => ({ title: artifact.name, src: previews[artifact.name] }))
-    : [];
+  const galleryItems: PreviewGalleryItem[] = generated.flatMap((file) => {
+    const src = previews[previewKey(file)];
+    return src?.startsWith("data:") ? [{ title: file.name, src }] : [];
+  });
+  const configText =
+    previews[generated.filter((file) => file.name === CONFIG_FILE).map(previewKey)[0] ?? ""];
 
+  const previewsRef = useRef(previews);
+  previewsRef.current = previews;
   useEffect(() => {
-    return () => {
-      if (!result) return;
-      void getAssetApp()?.DiscardAssetJob(result.jobId);
-    };
-  }, [result]);
-
-  useEffect(() => {
-    if (!result) {
-      setPreviews({});
-      return;
-    }
     let active = true;
-    const app = getAssetApp();
-    if (!app) return;
-    void Promise.all(
-      result.artifacts.map(async (artifact) => {
-        if (!artifact.name.endsWith(".png") && !artifact.name.endsWith(".json")) return;
-        try {
-          const encoded = await app.GetAssetArtifact(result.jobId, artifact.name);
-          if (active) {
-            setPreviews((current) => ({
-              ...current,
-              [artifact.name]: artifact.name.endsWith(".png")
-                ? `data:image/png;base64,${encoded}`
-                : new TextDecoder().decode(
-                    Uint8Array.from(atob(encoded), (char) => char.charCodeAt(0)),
-                  ),
-            }));
-          }
-        } catch {
-          // A failed preview does not invalidate the generated file.
-        }
-      }),
-    );
+    for (const file of generated) {
+      if (previewsRef.current[previewKey(file)] !== undefined) continue;
+      void getProjectClient()
+        .getAssetBlob(projectId, file.assetId as AssetId)
+        .then((base64) => {
+          if (!active) return;
+          const preview = file.name.endsWith(".png")
+            ? `data:image/png;base64,${base64}`
+            : new TextDecoder().decode(dataUrlToBytes(`data:application/json;base64,${base64}`));
+          setPreviews((current) => ({ ...current, [previewKey(file)]: preview }));
+        })
+        .catch(() => {
+          // Deleted from the library since: the row stays, without a picture.
+        });
+    }
     return () => {
       active = false;
     };
-  }, [result]);
+  }, [generated, projectId]);
 
   useEffect(() => {
     if (copied === "") return;
@@ -336,10 +356,8 @@ export function ExpoAssetsRoute() {
   const generate = useCallback(async () => {
     const app = getAssetApp();
     if (!app || !sources.icon) return;
-    if (result) void app.DiscardAssetJob(result.jobId);
     setBusy(true);
     setError("");
-    setResult(null);
     setCopied("");
 
     const handles: Partial<Record<SourceRole, string>> = {};
@@ -371,7 +389,48 @@ export function ExpoAssetsRoute() {
     };
 
     try {
-      setResult(await app.GenerateExpoAssets(request));
+      const job = await app.GenerateExpoAssets(request);
+      try {
+        // Kept in the project library, so the set is still here on the next visit.
+        const generatedAt = new Date().toISOString();
+        const files: ExpoGeneratedFile[] = [];
+        for (const artifact of job.artifacts) {
+          const asset = await getProjectClient().addAsset(projectId, {
+            name: artifact.name,
+            mime: fileMime(artifact.name),
+            base64: await app.GetAssetArtifact(job.jobId, artifact.name),
+            kind: "generated",
+            origin: { tool: "expo" },
+            replace: true,
+            width: artifact.width,
+            height: artifact.height,
+          });
+          files.push({
+            name: artifact.name,
+            assetId: asset.id,
+            bytes: asset.bytes,
+            width: artifact.width,
+            height: artifact.height,
+            generatedAt,
+          });
+        }
+        if (job.configPath) {
+          const config = new TextEncoder().encode(JSON.stringify(job.config, null, 2));
+          const asset = await getProjectClient().addAsset(projectId, {
+            name: CONFIG_FILE,
+            mime: fileMime(CONFIG_FILE),
+            base64: btoa(Array.from(config, (byte) => String.fromCharCode(byte)).join("")),
+            kind: "generated",
+            origin: { tool: "expo" },
+            replace: true,
+          });
+          files.push({ name: CONFIG_FILE, assetId: asset.id, bytes: asset.bytes, generatedAt });
+        }
+        setGenerated(files);
+        setAgentPrompt(job.agentPrompt);
+      } finally {
+        void app.DiscardAssetJob(job.jobId);
+      }
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Could not generate Expo assets.");
     } finally {
@@ -383,7 +442,6 @@ export function ExpoAssetsRoute() {
     imageWidth,
     noMonochrome,
     outDir,
-    result,
     sources,
     splashBackground,
     splashLogoSize,
@@ -392,48 +450,31 @@ export function ExpoAssetsRoute() {
     projectId,
   ]);
 
-  const saveOne = useCallback(
-    async (name: string) => {
-      if (!result) return;
+  const saveFile = useCallback(
+    async (file: ExpoGeneratedFile) => {
+      const base64 = await getProjectClient().getAssetBlob(projectId, file.assetId as AssetId);
+      const dataUrl = `data:${fileMime(file.name)};base64,${base64}`;
+      const saved = await saveProjectExport(projectId, "expo", file.name, dataUrl, "Asset saved");
+      if (!saved) downloadBlob(new Blob([dataUrlToBytes(dataUrl) as BlobPart]), file.name);
+    },
+    [projectId],
+  );
+
+  const saveFiles = useCallback(
+    async (files: ExpoGeneratedFile[]) => {
       try {
-        const exporter = getExportApp();
-        if (exporter?.SaveAssetArtifactToProject) {
-          const path = await exporter.SaveAssetArtifactToProject(
-            result.jobId,
-            projectId,
-            "expo",
-            name,
-          );
-          notifySaved(path, "Asset saved");
-          return;
-        }
-        await getAssetApp()?.SaveAssetArtifact(result.jobId, name);
+        for (const file of files) await saveFile(file);
       } catch (cause) {
         setError(cause instanceof Error ? cause.message : "Could not save the asset.");
       }
     },
-    [projectId, result],
+    [saveFile],
   );
 
-  const copyConfig = useCallback(async () => {
-    if (!result?.configPath) return;
-    try {
-      await getAssetApp()?.CopyAssetText(result.jobId, result.configPath.split("/").at(-1) ?? "");
-      setCopied("config");
-    } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "Could not copy the config.");
-    }
-  }, [result]);
-
-  const copyPrompt = useCallback(async () => {
-    if (!result?.agentPrompt) return;
-    try {
-      await navigator.clipboard.writeText(result.agentPrompt);
-      setCopied("prompt");
-    } catch {
-      setError("Clipboard access was blocked.");
-    }
-  }, [result]);
+  const copy = useCallback(async (text: string, label: string) => {
+    if (await copyText(text)) setCopied(label);
+    else setError("Clipboard access was blocked.");
+  }, []);
 
   const resetDefaults = useCallback(() => {
     setBrandColor(EXPO_DOCUMENT_DEFAULTS.brandColor);
@@ -447,7 +488,8 @@ export function ExpoAssetsRoute() {
     setSources({ icon: null, darkIcon: null, tintedIcon: null });
     setSourcePreviews({});
     setSourceAssetIds({});
-    setResult(null);
+    setGenerated([]);
+    setAgentPrompt("");
     setPreviews({});
     setError("");
     updateExpoDocument({ ...EXPO_DOCUMENT_DEFAULTS, sourceAssetIds: {} });
@@ -461,8 +503,8 @@ export function ExpoAssetsRoute() {
         meta={native ? "native generator ready" : "browser preview"}
         actions={
           <>
-            {result ? (
-              <ToolHeaderButton onClick={() => void saveAll()}>
+            {generated.length > 0 ? (
+              <ToolHeaderButton onClick={() => void saveFiles(generated)}>
                 <FileArchive size={13} aria-hidden="true" />
                 Save all
               </ToolHeaderButton>
@@ -486,7 +528,9 @@ export function ExpoAssetsRoute() {
 
       <div
         className={
-          sourcePreviews.icon || result ? "expo-layout" : "expo-layout expo-layout-form-only"
+          sourcePreviews.icon || generated.length > 0
+            ? "expo-layout"
+            : "expo-layout expo-layout-form-only"
         }
       >
         <div className="expo-column">
@@ -609,6 +653,7 @@ export function ExpoAssetsRoute() {
             <ul className="expo-output-list">
               {[
                 ["icon.png", "1024×1024"],
+                ["play-store-icon.png", "512×512"],
                 ["adaptive-icon.png", "1024×1024"],
                 ["android-icon-background.png", "1024×1024"],
                 ...(noMonochrome ? [] : [["android-icon-monochrome.png", "1024×1024"]]),
@@ -673,26 +718,26 @@ export function ExpoAssetsRoute() {
             </div>
           ) : null}
 
-          {result ? (
+          {generated.length > 0 ? (
             <div className="expo-panel expo-results">
               <div className="expo-results-head">
                 <h2>Generated assets</h2>
-                <button type="button" onClick={() => void saveAll()}>
+                <button type="button" onClick={() => void saveFiles(generated)}>
                   <FileArchive size={14} />
                   Save all
                 </button>
               </div>
               <>
                 <div className="expo-score">
-                  <strong>{result.artifacts.length}</strong>
-                  <span>files · {result.agentPrompt ? "config ready" : "no config"}</span>
+                  <strong>{generated.length}</strong>
+                  <span>files · {configText ? "config ready" : "no config"}</span>
                 </div>
                 <div className="expo-asset-list">
-                  {result.artifacts.map((artifact) => {
+                  {generated.map((artifact) => {
                     const galleryPosition = galleryItems.findIndex(
                       (item) => item.title === artifact.name,
                     );
-                    const preview = previews[artifact.name];
+                    const preview = previews[previewKey(artifact)];
                     return (
                       <article className="expo-asset-row" key={artifact.name}>
                         <button
@@ -721,7 +766,7 @@ export function ExpoAssetsRoute() {
                         <button
                           className="expo-asset-save"
                           type="button"
-                          onClick={() => void saveOne(artifact.name)}
+                          onClick={() => void saveFiles([artifact])}
                         >
                           <Download size={13} />
                           Save
@@ -730,22 +775,22 @@ export function ExpoAssetsRoute() {
                     );
                   })}
                 </div>
-                {result.agentPrompt ? (
+                {agentPrompt ? (
                   <div className="expo-agent">
                     <div>
                       <h3>Agent handoff</h3>
-                      <button type="button" onClick={() => void copyPrompt()}>
+                      <button type="button" onClick={() => void copy(agentPrompt, "prompt")}>
                         {copied === "prompt" ? "Copied" : "Copy prompt"}
                       </button>
                     </div>
-                    <p>{result.agentPrompt}</p>
+                    <p>{agentPrompt}</p>
                   </div>
                 ) : null}
-                {result.configPath ? (
+                {configText ? (
                   <button
                     className="expo-copy-config"
                     type="button"
-                    onClick={() => void copyConfig()}
+                    onClick={() => void copy(configText, "config")}
                   >
                     {copied === "config" ? "Config copied" : "Copy app.json config"}
                   </button>
@@ -765,20 +810,4 @@ export function ExpoAssetsRoute() {
       ) : null}
     </section>
   );
-
-  async function saveAll() {
-    if (!result) return;
-    try {
-      const exporter = getExportApp();
-      if (exporter?.SaveAssetSetToProject) {
-        const folder = await exporter.SaveAssetSetToProject(result.jobId, projectId, "expo");
-        notifySaved(folder, "Expo assets saved");
-        return;
-      }
-      const folder = await getAssetApp()?.SaveAssetSet(result.jobId);
-      if (folder) notifySaved(folder, "Expo assets saved");
-    } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "Could not save the asset set.");
-    }
-  }
 }

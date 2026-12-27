@@ -284,13 +284,22 @@ func (s *Store) handleProjectDocument(w http.ResponseWriter, r *http.Request, pr
 			return
 		}
 		var payload map[string]json.RawMessage
-		if err := httpx.DecodeBody(r.Body, httpx.MaxJSONBody, &payload); err != nil {
+		if err := httpx.DecodeBody(r.Body, maxDocumentBody, &payload); err != nil {
 			httpx.WriteError(w, http.StatusBadRequest, err.Error())
 			return
 		}
 		rawData, ok := payload["data"]
 		if !ok {
 			httpx.WriteError(w, http.StatusBadRequest, "data is required")
+			return
+		}
+		movedOn, err := s.documentMovedOnLocked(r, projectID, tool)
+		if err != nil {
+			writeProjectsStoreError(w, err)
+			return
+		}
+		if movedOn {
+			httpx.WriteError(w, http.StatusConflict, "the document changed since it was loaded")
 			return
 		}
 		document := ModuleRecord{
@@ -303,6 +312,7 @@ func (s *Store) handleProjectDocument(w http.ResponseWriter, r *http.Request, pr
 			writeProjectsStoreError(w, err)
 			return
 		}
+		s.noteDocumentWriteLocked(r, document)
 		// Studio has a SQLite event store; keep the compatibility document and
 		// the store in sync when an older client writes through this endpoint.
 		if tool == "studio" {

@@ -12,6 +12,7 @@ import { completeDesktopFlush, onDesktopFlush } from "./desktop";
 import { saveProjectExport } from "./exports";
 import { pickProjectFiles } from "./project-files";
 import { getActiveProjectId, getProjectClient } from "./projects/client";
+import { subscribeToDocument } from "./projects/live-document";
 import { isProjectId, type ProjectId } from "./projects/types";
 
 interface NativeWorkspaceApp {
@@ -76,9 +77,13 @@ const asProjectDocument = (
   return isWorkspaceDocument(document) ? document : null;
 };
 
+/** The version of each project's drawing this window last loaded or saved. */
+const knownVersions = new Map<ProjectId, string>();
+
 async function loadProjectWorkspace(projectId: ProjectId): Promise<WorkspaceDocument | null> {
   const record = await getProjectClient().getDocument(projectId, "compose");
   if (!record) return null;
+  knownVersions.set(projectId, record.updatedAt);
   return asProjectDocument(projectId, record.data, record.updatedAt);
 }
 
@@ -86,7 +91,11 @@ async function saveProjectWorkspace(
   document: WorkspaceInput,
   projectId: ProjectId,
 ): Promise<WorkspaceDocument> {
-  const record = await getProjectClient().saveDocument(projectId, "compose", document);
+  // Refused if an agent saved in the meantime; the editor then loads that version.
+  const record = await getProjectClient().saveDocument(projectId, "compose", document, {
+    base: knownVersions.get(projectId),
+  });
+  knownVersions.set(projectId, record.updatedAt);
   const saved = asProjectDocument(projectId, record.data, record.updatedAt);
   if (!saved) throw new Error("The projects API returned an invalid document");
   return saved;
@@ -128,6 +137,8 @@ export const svgComposeCapabilities: SvgComposeCapabilities = {
       }
       return saved;
     },
+    subscribe: (workspaceId, onChange) =>
+      isProjectId(workspaceId) ? subscribeToDocument(workspaceId, "compose", onChange) : () => {},
   },
   backup: {
     load: loadWorkspaceFromLocal,

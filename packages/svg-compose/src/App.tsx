@@ -51,6 +51,7 @@ import { downloadText, textDataUrl } from "./doc/export";
 import { copyText } from "./lib/clipboard";
 import { historyIntent, isTextEntry } from "./lib/hotkeys";
 import { createSaveQueue } from "./lib/save-queue";
+import { usePanelOpen } from "./lib/panel-state";
 import { toolById } from "./tools/shapes";
 
 type SaveState = "loading" | "saving" | "saved" | "backup" | "error" | "empty";
@@ -106,6 +107,8 @@ export default function App({
   const saveRevisionRef = useRef(0);
   const saveQueueRef = useRef(createSaveQueue());
   const workspaceIdRef = useRef("");
+  /** Version of the host document this editor last loaded or saved. */
+  const hostVersionRef = useRef("");
   const hydrationRef = useRef<Promise<void> | null>(null);
 
   const [zoom, setZoom] = useState(1);
@@ -122,8 +125,8 @@ export default function App({
   const [toolId, setToolId] = useState<string | null>(null);
   const [saveState, setSaveState] = useState<SaveState>("loading");
   const [lastSavedAt, setLastSavedAt] = useState<string | null>(null);
-  const [railExpanded, setRailExpanded] = useState(true);
-  const [rightExpanded, setRightExpanded] = useState(true);
+  const [railExpanded, setRailExpanded] = usePanelOpen("tools");
+  const [rightExpanded, setRightExpanded] = usePanelOpen("inspector");
   const [style, setStyle] = useState<SelectionStyle | null>(null);
   const [nodeMenu, setNodeMenu] = useState<{ id: string; x: number; y: number } | null>(null);
 
@@ -149,6 +152,7 @@ export default function App({
 
       try {
         const saved = await host.workspace.save(pending, workspaceId);
+        hostVersionRef.current = saved.updatedAt;
         if (revision === saveRevisionRef.current) {
           host.backup.save(saved, { workspaceId, updatedAt: saved.updatedAt });
           pendingSaveRef.current = null;
@@ -201,6 +205,8 @@ export default function App({
     hydrationBaselineRef.current = documentKey(stage.snapshot());
     editedDuringHydrationRef.current = false;
     let restoring = false;
+    let takingOutsideEdit = false;
+    let stopWatching: () => void = () => {};
     const sync = () => {
       setZoom(stage.zoomLevel);
       setCanUndo(stage.canUndo);
@@ -226,7 +232,7 @@ export default function App({
       const key = documentKey(snapshot);
       if (key !== lastDocumentKeyRef.current) {
         lastDocumentKeyRef.current = key;
-        queueSave(snapshot);
+        if (!takingOutsideEdit) queueSave(snapshot);
       }
     };
     const unsubscribe = stage.subscribe(sync);
@@ -238,6 +244,28 @@ export default function App({
       finishHydration = resolve;
     });
     hydrationRef.current = hydration;
+    /** Show a drawing saved by someone else. Undo brings the previous one back. */
+    const takeOutsideEdit = async (workspaceId: string) => {
+      const host = capabilitiesRef.current;
+      // A save already on its way settles first, so versions can be compared.
+      await saveQueueRef.current(async () => true);
+      const saved = await host.workspace.load(workspaceId).catch(() => null);
+      if (cancelled || !saved || saved.updatedAt === hostVersionRef.current) return;
+      hostVersionRef.current = saved.updatedAt;
+      if (saveTimerRef.current) window.clearTimeout(saveTimerRef.current);
+      saveRevisionRef.current += 1;
+      pendingSaveRef.current = null;
+      takingOutsideEdit = true;
+      try {
+        stage.replaceDrawing(saved.svg);
+      } finally {
+        takingOutsideEdit = false;
+      }
+      host.backup.save(saved, { workspaceId, updatedAt: saved.updatedAt });
+      setLastSavedAt(saved.updatedAt);
+      setSaveState("saved");
+      notify("Drawing updated by an agent", "Ctrl+Z", "Undo brings yours back");
+    };
     const restore = async () => {
       try {
         setSaveState("loading");
@@ -252,6 +280,7 @@ export default function App({
             .catch(() => null),
         ]);
         if (cancelled) return;
+        hostVersionRef.current = server?.updatedAt ?? "";
         const saved = newestWorkspace(server, local);
         const localWon =
           saved !== null &&
@@ -312,6 +341,13 @@ export default function App({
       } finally {
         finishHydration();
       }
+      if (cancelled) return;
+      const workspaceId = workspaceIdRef.current;
+      stopWatching =
+        capabilitiesRef.current.workspace.subscribe?.(
+          workspaceId,
+          () => void takeOutsideEdit(workspaceId),
+        ) ?? stopWatching;
     };
     void restore();
 
@@ -333,6 +369,7 @@ export default function App({
 
     return () => {
       cancelled = true;
+      stopWatching();
       window.removeEventListener("beforeunload", flush);
       document.removeEventListener("visibilitychange", onVisibility);
       if (saveTimerRef.current) window.clearTimeout(saveTimerRef.current);

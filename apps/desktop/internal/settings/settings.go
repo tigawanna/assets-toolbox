@@ -111,6 +111,22 @@ func (s *Store) patch(values map[string]json.RawMessage) (settingsDocument, erro
 	return document, nil
 }
 
+// Bool reads one true/false setting, or fallback when it is not set.
+func (s *Store) Bool(key string, fallback bool) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	document, err := s.loadLocked()
+	if err != nil {
+		return fallback
+	}
+	value, isSet := document.Values[key]
+	var on bool
+	if !isSet || json.Unmarshal(value, &on) != nil {
+		return fallback
+	}
+	return on
+}
+
 func writeSettingsError(w http.ResponseWriter, status int, message string) {
 	httpx.WriteJSON(w, status, map[string]string{"error": message})
 }

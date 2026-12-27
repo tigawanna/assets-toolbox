@@ -1,3 +1,4 @@
+import { isCloneFormat } from "@/lib/store-rules";
 import { readFileSync } from "node:fs";
 import { extname, basename } from "node:path";
 
@@ -61,13 +62,14 @@ const TOOLS = [
   {
     name: "clone_collection",
     description:
-      "Duplicate a scene strip onto the same board. Pass store app-store or play to retarget devices.",
+      "Duplicate a scene strip onto the same board. Pass store app-store or play to retarget devices, or format tablet or chromebook for a copy in that Google Play size.",
     inputSchema: {
       type: "object",
       properties: {
         projectId: { type: "string" },
         collectionId: { type: "string" },
         store: { type: "string", enum: ["play", "app-store"] },
+        format: { type: "string", enum: ["tablet", "chromebook"] },
       },
       required: ["projectId", "collectionId"],
     },
@@ -100,7 +102,7 @@ const TOOLS = [
   {
     name: "add_device",
     description:
-      "Place a device on a slice. Android models: phone-punch, phone-flat, tablet, foldable-open, foldable-cover.",
+      "Place a device on a slice. Android models: phone-punch, phone-flat, tablet, tablet-portrait, foldable-open, foldable-cover.",
     inputSchema: {
       type: "object",
       properties: {
@@ -243,7 +245,12 @@ async function callTool(name: string, raw: unknown): Promise<unknown> {
   if (name === "clone_collection") {
     const collectionId = typeof params.collectionId === "string" ? params.collectionId : "";
     if (collectionId === "") throw new Error("collectionId is required");
-    const snapshot = cloneCollection(collectionId, asStore(params.store), path);
+    const snapshot = cloneCollection(
+      collectionId,
+      asStore(params.store),
+      path,
+      isCloneFormat(params.format) ? params.format : undefined,
+    );
     return { id: projectId, collections: boardCollections(snapshot.board) };
   }
   if (name === "delete_collection") {

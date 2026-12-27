@@ -28,7 +28,7 @@ npx @tigawanna/screenshot-studio
 3. Right-click a strip title bar for **Duplicate strip** or **Delete strip**. Header **Clone** can also retarget Apple / Android. Home **Clone** still duplicates the whole board file. The last remaining strip cannot be deleted.
 4. Drag the strip title bar to move a collection. Ordinary drag still moves devices and text. **Recenter** (or `0`) fits every strip back in the view if you zoom or pan away.
 5. Click a numbered slice to give it its own fill. Rename the strip in the header or inspector (`Scenes · Apple` → whatever you want).
-6. **Export** zips every scene strip on the board.
+6. **Export** saves every scene strip on the board as separate PNG files.
 
 ## Where files live
 

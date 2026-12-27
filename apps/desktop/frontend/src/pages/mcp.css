@@ -337,3 +337,32 @@
   width: fit-content;
   margin: 12px 0 4px;
 }
+
+.mcp-follow {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 10px;
+  color: var(--text);
+  font-size: calc(12px * var(--text-scale, 1));
+}
+
+.mcp-follow input {
+  accent-color: var(--accent);
+}
+
+.mcp-live-tools {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+}
+
+.mcp-live-tools > div {
+  display: grid;
+  grid-template-columns: 210px minmax(0, 1fr);
+  gap: 12px;
+}
+
+.mcp-live-tools dd {
+  margin: 0;
+}

@@ -15,6 +15,11 @@ export type SvgComposeCapabilities = {
     load(workspaceId?: string): Promise<WorkspaceDocument | null>;
     /** Save a document under the resolved workspace id (optional for legacy hosts). */
     save(document: WorkspaceInput, workspaceId?: string): Promise<WorkspaceDocument>;
+    /**
+     * Report saves made outside this editor, such as by an agent. The editor
+     * then loads the document again and keeps the previous drawing in undo.
+     */
+    subscribe?(workspaceId: string, onChange: () => void): () => void;
   };
   backup: {
     load(workspaceId?: string): WorkspaceDocument | null;

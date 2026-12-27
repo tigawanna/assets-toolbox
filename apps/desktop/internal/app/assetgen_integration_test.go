@@ -117,8 +117,8 @@ func TestExpoGenerationFixture(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(result.Artifacts) != 7 {
-		t.Fatalf("artifacts = %d, want 7", len(result.Artifacts))
+	if len(result.Artifacts) != 8 {
+		t.Fatalf("artifacts = %d, want 8", len(result.Artifacts))
 	}
 	if result.ConfigPath == "" || result.AgentPrompt == "" {
 		t.Fatal("expected a config path and agent prompt")

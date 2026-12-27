@@ -25,8 +25,8 @@ export const TOUR_STEPS: TourStep[] = [
   },
   {
     eyebrow: "Tools",
-    title: "Six tools, one workspace",
-    body: "Icon Compose, Social Inspect, Brand Assets, Expo Assets, Screenshot Studio and Cabra Sound all live inside the project you opened.",
+    title: "Every tool in one workspace",
+    body: "Icon Compose, Brand Assets, OG Images, Expo Assets, Screenshot Studio and the other tools all live inside the project you opened.",
     bullets: [
       "Each tool has a compact header with its actions",
       "Press ? on any screen for shortcuts",

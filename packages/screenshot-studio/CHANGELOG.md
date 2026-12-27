@@ -7,6 +7,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## Unreleased
 
+### Added
+
+- **Clone for tablet** and **Clone for Chromebook** copy a strip into those Google Play sizes. Text and pictures keep
+  their proportions, and device frames become tablets or laptops. `clone_collection` takes `format` for the same.
+- A portrait tablet frame.
+
+### Changed
+
+- The tablet sizes are now 1440×2560 and 2560×1440, because Play only takes 9:16 and 16:9. Strips made in the old
+  10:16 sizes stay as they are, and picking the new size is up to you.
+- Export saves each slice as its own PNG instead of packing them into a ZIP.
+- **Breaking for hosts:** `StudioHostApi.export.saveZip` is now `saveFiles(files, projectId)`. `./core` no longer
+  exports `zipStore`, and `uniqueZipNames` is now `uniqueFileNames`.
+
+### Fixed
+
+- Shift + scroll moves the board sideways.
+
 ## [0.1.0] - 2026-11-24
 
 ### Added

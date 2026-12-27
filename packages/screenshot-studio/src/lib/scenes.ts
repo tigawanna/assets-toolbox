@@ -311,6 +311,40 @@ export function fitCamera(
 }
 
 /**
+ * The camera that shows `box`, or the same camera when it already does. It pans
+ * at the current zoom and only zooms out, for something too large to fit. It
+ * never zooms in, which would lose sight of the rest of the board.
+ */
+export function revealCamera(
+  camera: Camera,
+  box: { x: number; y: number; width: number; height: number },
+  viewport: { width: number; height: number },
+  margin = 56,
+): Camera {
+  const { zoom, pan } = camera;
+  const room = { width: viewport.width - margin * 2, height: viewport.height - margin * 2 };
+  if (room.width < 40 || room.height < 40) return camera;
+  const left = box.x * zoom + pan.x;
+  const top = box.y * zoom + pan.y;
+  const visible =
+    left >= margin &&
+    top >= margin &&
+    left + box.width * zoom <= viewport.width - margin &&
+    top + box.height * zoom <= viewport.height - margin;
+  if (visible) return camera;
+  // A straight line is flat, so one side can be 0.
+  const fit = Math.min(room.width / (box.width || 1), room.height / (box.height || 1));
+  const next = Math.max(MIN_ZOOM, Math.min(zoom, fit));
+  return {
+    zoom: next,
+    pan: {
+      x: viewport.width / 2 - (box.x + box.width / 2) * next,
+      y: viewport.height / 2 - (box.y + box.height / 2) * next,
+    },
+  };
+}
+
+/**
  * Zooms on a Ctrl+wheel event and keeps the board point under `pointer` still.
  * A pinch sends many small deltas, which it follows exactly. A mouse wheel notch
  * is far larger and is held to one 8% step.
@@ -329,6 +363,23 @@ export function zoomCamera(
       x: pointer.x - (pointer.x - camera.pan.x) * ratio,
       y: pointer.y - (pointer.y - camera.pan.y) * ratio,
     },
+  };
+}
+
+/**
+ * Moves the board on a wheel or two-finger scroll, along the axis that moved most. Shift always means sideways.
+ * Most browser engines already report Shift+wheel in deltaX, with deltaY 0, and others leave it in deltaY.
+ */
+export function panCamera(
+  camera: Camera,
+  wheel: { deltaX: number; deltaY: number; shiftKey: boolean },
+): Camera {
+  const sideways = Math.abs(wheel.deltaX) > Math.abs(wheel.deltaY);
+  const delta = sideways ? wheel.deltaX : wheel.deltaY;
+  const { x, y } = camera.pan;
+  return {
+    ...camera,
+    pan: sideways || wheel.shiftKey ? { x: x - delta, y } : { x, y: y - delta },
   };
 }
 

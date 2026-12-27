@@ -16,6 +16,7 @@ import (
 type Handlers struct {
 	MCP       http.Handler
 	MCPLog    http.Handler
+	LiveMCP   http.Handler
 	Workspace http.Handler
 	Projects  http.Handler
 	Files     http.Handler
@@ -35,6 +36,7 @@ func HandlersOf(a *App) Handlers {
 	return Handlers{
 		MCP:       a.mcpHandler(),
 		MCPLog:    a.mcpLogHandler(),
+		LiveMCP:   a.liveMCPHandler(),
 		Workspace: a.workspace.Handler(),
 		Projects:  a.projects.Handler(),
 		Files:     a.filesHandler(),
@@ -45,6 +47,9 @@ func HandlersOf(a *App) Handlers {
 
 // BindRuntime injects the running Wails application into a.
 func BindRuntime(a *App, wailsApp *application.App) { a.bindRuntime(wailsApp) }
+
+// ServeLiveMCP lets agents on this computer drive the open window.
+func ServeLiveMCP(a *App) error { return a.startLiveMCP() }
 
 // BeforeClose reports whether closing should wait (the frontend still has
 // unsaved work to flush).

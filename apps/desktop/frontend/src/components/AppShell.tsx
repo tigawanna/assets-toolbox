@@ -5,6 +5,12 @@ import { Link, useBlocker, useLocation, useNavigate, useRouter } from "@tanstack
 import { findPackage, toolPackages } from "../lib/catalog";
 import { hasUnseenChangelog, markChangelogSeen } from "../lib/changelog";
 import { useDesktopFlush, useFlushRegistry } from "../lib/flush";
+import {
+  isFollowingAgent,
+  openPagesForAgent,
+  setFollowingAgent,
+  useFollowingAgent,
+} from "../lib/follow-agent";
 import { copyText } from "../lib/dev-error-report";
 import { trackEditFocus } from "../lib/edit-commands";
 import { getActiveProjectId, getProjectClient, setActiveProjectId } from "../lib/projects/client";
@@ -34,6 +40,7 @@ import { registerMcpBridge } from "../lib/mcp";
 import { bridgeDesktopFlush, setDesktopModuleActive } from "../lib/desktop";
 import { formatPlatform, getSystemInfo, type NativeSystemInfo } from "../lib/native";
 import { wailsBridgeReady } from "../lib/v3-bridge";
+import { notify } from "../lib/toast";
 import { THEME_LABELS, nextTheme, toggleTheme, useTheme } from "../lib/theme";
 import { PackageIcon } from "./PackageIcon";
 import { agentProjectPrompt } from "./ProjectIdChip";
@@ -69,6 +76,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   const theme = useTheme();
   const tabsState = useTabsState();
   const upcomingTheme = nextTheme(theme);
+  const followingAgent = useFollowingAgent();
   const [systemInfo, setSystemInfo] = useState<NativeSystemInfo | null>(null);
   const [desktopHost, setDesktopHost] = useState(false);
   const [navOpen, setNavOpen] = useState(false);
@@ -180,6 +188,19 @@ export function AppShell({ children }: { children: ReactNode }) {
 
   const goTo = useCallback((path: string) => void navigate({ href: path }), [navigate]);
 
+  useEffect(
+    () =>
+      openPagesForAgent((path, page) => {
+        goTo(path);
+        notify({
+          title: `An agent is editing ${findPackage(TOOL_PACKAGE_BY_SLUG[page] ?? "")?.name ?? "this page"}`,
+          detail: "Follow agent opened it so you can watch.",
+          action: { label: "Turn off", run: () => setFollowingAgent(false) },
+        });
+      }),
+    [goTo],
+  );
+
   /**
    * Applies a tab change. When it closes the visible tab, navigate first and
    * only drop the tab once the route actually changed, so a blocked
@@ -282,6 +303,7 @@ export function AppShell({ children }: { children: ReactNode }) {
       forward: () => router.history.forward(),
       toggleSidebar,
       toggleTheme,
+      toggleFollowAgent: () => setFollowingAgent(!isFollowingAgent()),
       showShortcuts: () => setShortcutsOpen(true),
       replayTour: () => setTourOpen(true),
       copyAgentPrompt: () => copyAgentPrompt(),
@@ -478,6 +500,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         activePinned={Boolean(current?.pinned)}
         hasTabs={tabsState.tabs.length > 0}
         canQuit={desktopHost}
+        followingAgent={followingAgent}
         themeLabel={THEME_LABELS[upcomingTheme]}
         unseenChangelog={changelogUnseen}
         version={systemInfo?.version}
@@ -629,6 +652,8 @@ export function AppShell({ children }: { children: ReactNode }) {
         projectName={activeProject?.name}
         projectPath={activeProject?.path}
         copied={promptCopied}
+        followingAgent={followingAgent}
+        onToggleFollowAgent={desktopHost ? () => setFollowingAgent(!followingAgent) : undefined}
         onCopyAgentPrompt={projectId ? () => copyAgentPrompt() : undefined}
         onOpenProject={projectId ? () => goTo(`/projects/${projectId}`) : undefined}
       />

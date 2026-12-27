@@ -2,7 +2,6 @@ package app
 
 import (
 	"encoding/json"
-	"errors"
 	"fmt"
 	"net/http"
 
@@ -10,9 +9,12 @@ import (
 )
 
 func objectSchema(properties map[string]any, required ...string) map[string]any {
-	return map[string]any{
-		"type": "object", "properties": properties, "required": required,
+	schema := map[string]any{"type": "object", "properties": properties}
+	// A nil list would be sent as "required": null, which strict clients refuse.
+	if len(required) > 0 {
+		schema["required"] = required
 	}
+	return schema
 }
 
 func strProp() map[string]any  { return map[string]any{"type": "string"} }
@@ -99,7 +101,7 @@ func (a *App) mcpCatalog() map[string]mcpToolEntry {
 			},
 		},
 		{
-			ID: "documents.get", Summary: "Read a tool document from a project (compose, brand, expo, studio, sound, inspect).",
+			ID: "documents.get", Summary: "Read a tool document from a project (compose, brand, expo, web-store, studio, sound, inspect).",
 			InputSchema: objectSchema(map[string]any{"projectId": strProp(), "tool": strProp()}, "projectId", "tool"),
 			Run: func(args map[string]any) (any, error) {
 				id, err := mcpString(args, "projectId")
@@ -114,7 +116,7 @@ func (a *App) mcpCatalog() map[string]mcpToolEntry {
 			},
 		},
 		{
-			ID: "documents.put", Summary: "Write a tool document. Data must use the tool's own shape.", Mutating: true,
+			ID: "documents.put", Summary: "Replace a whole tool document. Prefer documents.patch, which keeps the fields you leave out.", Mutating: true,
 			InputSchema: objectSchema(map[string]any{"projectId": strProp(), "tool": strProp(), "data": anyProp()}, "projectId", "tool", "data"),
 			Run: func(args map[string]any) (any, error) {
 				id, err := mcpString(args, "projectId")
@@ -129,6 +131,15 @@ func (a *App) mcpCatalog() map[string]mcpToolEntry {
 				if !ok {
 					return nil, fmt.Errorf("data is required")
 				}
+				if tool == "compose" {
+					fields, _ := data.(map[string]any)
+					if svg := optString(fields, "svg"); svg != "" {
+						if _, err := composeMarkup(svg, "Artwork"); err != nil {
+							return nil, err
+						}
+					}
+				}
+				a.showPageBeforeEdit(id, tool)
 				return a.projectsCall(http.MethodPut, "/api/projects/"+id+"/documents/"+tool, map[string]any{"data": data})
 			},
 		},
@@ -254,149 +265,6 @@ func (a *App) mcpCatalog() map[string]mcpToolEntry {
 			},
 		},
 		{
-			ID: "expo.generate", Summary: "Generate an Expo asset set from project assets. No native dialogs.", Mutating: true,
-			InputSchema: objectSchema(map[string]any{
-				"projectId": strProp(), "iconAssetId": strProp(), "darkIconAssetId": strProp(),
-				"tintedIconAssetId": strProp(), "brandColor": strProp(), "splashBackground": strProp(),
-				"imageWidth": intProp(), "foregroundSize": intProp(), "splashLogoSize": intProp(),
-				"noMonochrome": boolProp(), "writeConfig": boolProp(), "outDir": strProp(),
-			}, "projectId", "iconAssetId"),
-			Run: func(args map[string]any) (any, error) {
-				projectID, err := mcpString(args, "projectId")
-				if err != nil {
-					return nil, err
-				}
-				iconID, err := mcpString(args, "iconAssetId")
-				if err != nil {
-					return nil, err
-				}
-				icon, err := a.stageMCPAsset(projectID, iconID, "icon")
-				if err != nil {
-					return nil, err
-				}
-				request := ExpoGenerateRequest{
-					Icon: icon.Handle, BrandColor: optString(args, "brandColor"),
-					SplashBackground: optString(args, "splashBackground"),
-					ImageWidth:       optInt(args, "imageWidth"), ForegroundSize: optInt(args, "foregroundSize"),
-					SplashLogoSize: optInt(args, "splashLogoSize"), NoMonochrome: optBool(args, "noMonochrome"),
-					WriteConfig: optBool(args, "writeConfig"), OutDir: optString(args, "outDir"),
-				}
-				if darkID := optString(args, "darkIconAssetId"); darkID != "" {
-					input, err := a.stageMCPAsset(projectID, darkID, "darkIcon")
-					if err != nil {
-						return nil, err
-					}
-					request.DarkIcon = input.Handle
-				}
-				if tintedID := optString(args, "tintedIconAssetId"); tintedID != "" {
-					input, err := a.stageMCPAsset(projectID, tintedID, "tintedIcon")
-					if err != nil {
-						return nil, err
-					}
-					request.TintedIcon = input.Handle
-				}
-				result, err := a.GenerateExpoAssets(request)
-				if err != nil {
-					return nil, err
-				}
-				outputIDs, err := a.commitMCPArtifacts(projectID, result.JobID, "expo", iconID, result.Artifacts)
-				if err != nil {
-					return nil, err
-				}
-				document := map[string]any{
-					"sourceAssetIds": map[string]any{
-						"icon":       iconID,
-						"darkIcon":   optString(args, "darkIconAssetId"),
-						"tintedIcon": optString(args, "tintedIconAssetId"),
-					},
-					"form": map[string]any{
-						"brandColor": request.BrandColor, "splashBackground": request.SplashBackground,
-						"imageWidth": request.ImageWidth, "foregroundSize": request.ForegroundSize,
-						"splashLogoSize": request.SplashLogoSize, "noMonochrome": request.NoMonochrome,
-						"writeConfig": request.WriteConfig, "outDir": request.OutDir,
-					},
-					"outputAssetIds": outputIDs,
-				}
-				if _, err := a.projectsCall(http.MethodPut,
-					"/api/projects/"+projectID+"/documents/expo",
-					map[string]any{"data": document}); err != nil {
-					return nil, err
-				}
-				return map[string]any{"result": result, "document": document}, nil
-			},
-		},
-		{
-			ID: "brand.generate", Summary: "Generate a brand asset set from a project asset.", Mutating: true,
-			InputSchema: objectSchema(map[string]any{
-				"projectId": strProp(), "assetId": strProp(), "plate": strProp(),
-				"ogEnabled": boolProp(), "ogTitle": strProp(), "ogDescription": strProp(), "ogSiteLabel": strProp(),
-				"manifestEnabled": boolProp(), "name": strProp(), "shortName": strProp(), "themeColor": strProp(),
-				"backgroundColor": strProp(), "startUrl": strProp(), "display": strProp(), "outDir": strProp(),
-			}, "projectId", "assetId"),
-			Run: func(args map[string]any) (any, error) {
-				projectID, err := mcpString(args, "projectId")
-				if err != nil {
-					return nil, err
-				}
-				assetID, err := mcpString(args, "assetId")
-				if err != nil {
-					return nil, err
-				}
-				icon, err := a.stageMCPAsset(projectID, assetID, "icon")
-				if err != nil {
-					return nil, err
-				}
-				ogEnabled := optBool(args, "ogEnabled")
-				if _, provided := args["ogEnabled"]; !provided && optString(args, "ogTitle") != "" {
-					ogEnabled = true
-				}
-				request := BrandGenerateRequest{
-					Icon: icon.Handle, Plate: optString(args, "plate"), OgEnabled: ogEnabled,
-					OgTitle: optString(args, "ogTitle"), OgDescription: optString(args, "ogDescription"),
-					OgSiteLabel: optString(args, "ogSiteLabel"), Name: optString(args, "name"),
-					ShortName: optString(args, "shortName"), ThemeColor: optString(args, "themeColor"),
-					ManifestEnabled: optBool(args, "manifestEnabled"),
-					BackgroundColor: optString(args, "backgroundColor"), StartUrl: optString(args, "startUrl"),
-					Display: optString(args, "display"), OutDir: optString(args, "outDir"),
-				}
-				if request.OgEnabled {
-					request.OgImage = a.savedOGImage(projectID)
-					if request.OgImage == "" {
-						return nil, errors.New("this project has no saved social card: design one in Brand Assets " +
-							"(Open visual editor), or call brand.generate with ogEnabled false")
-					}
-				}
-				result, err := a.GenerateBrandAssets(request)
-				if err != nil {
-					return nil, err
-				}
-				outputIDs, err := a.commitMCPArtifacts(projectID, result.JobID, "brand", assetID, result.Artifacts)
-				if err != nil {
-					return nil, err
-				}
-				document := map[string]any{
-					"sourceAssetId": assetID,
-					"form": map[string]any{
-						"plate": request.Plate, "copySvg": request.CopySvg,
-						"ogEnabled": request.OgEnabled, "ogTitle": request.OgTitle,
-						"ogDescription": request.OgDescription, "ogSiteLabel": request.OgSiteLabel,
-						"ogWidth": request.OgWidth, "ogHeight": request.OgHeight,
-						"manifestEnabled": request.ManifestEnabled, "name": request.Name,
-						"shortName": request.ShortName, "themeColor": request.ThemeColor,
-						"backgroundColor": request.BackgroundColor, "startUrl": request.StartUrl,
-						"display": request.Display, "outDir": request.OutDir,
-					},
-					"outputAssetIds": outputIDs,
-				}
-				if _, err := a.projectsCall(http.MethodPut,
-					"/api/projects/"+projectID+"/documents/brand",
-					map[string]any{"data": document}); err != nil {
-					return nil, err
-				}
-				return map[string]any{"result": result, "document": document}, nil
-			},
-		},
-		{
 			ID: "jobs.artifact", Summary: "Read a generated artifact as base64.",
 			InputSchema: objectSchema(map[string]any{"jobId": strProp(), "name": strProp()}, "jobId", "name"),
 			Run: func(args map[string]any) (any, error) {
@@ -486,6 +354,7 @@ func (a *App) mcpCatalog() map[string]mcpToolEntry {
 				if !ok {
 					return nil, fmt.Errorf("snapshot is required")
 				}
+				a.showPageBeforeEdit(projectID, "studio")
 				if _, err := a.projectsCall(http.MethodPut,
 					"/api/projects/"+projectID+"/studio/state",
 					map[string]any{"state": snapshot}); err != nil {
@@ -541,7 +410,7 @@ func (a *App) mcpCatalog() map[string]mcpToolEntry {
 			},
 		},
 		{
-			ID: "templates.apply", Summary: "Apply a global template to a project's brand document or Studio board.", Mutating: true,
+			ID: "templates.apply", Summary: "Apply a global template to a project's social card (tool brand) or Studio board (tool studio).", Mutating: true,
 			InputSchema: objectSchema(map[string]any{
 				"tool": strProp(), "templateId": strProp(), "projectId": strProp(),
 			}, "tool", "templateId", "projectId"),
@@ -566,6 +435,7 @@ func (a *App) mcpCatalog() map[string]mcpToolEntry {
 					return nil, fmt.Errorf("template %s is not a %s template", templateID, tool)
 				}
 				if tool == "studio" {
+					a.showPageBeforeEdit(projectID, "studio")
 					if _, err := a.projectsCall(http.MethodPut,
 						"/api/projects/"+projectID+"/studio/state",
 						map[string]any{"state": template.Data}); err != nil {
@@ -573,8 +443,26 @@ func (a *App) mcpCatalog() map[string]mcpToolEntry {
 					}
 					return map[string]any{"snapshot": template.Data}, nil
 				}
-				return a.projectsCall(http.MethodPut, "/api/projects/"+projectID+"/documents/brand",
-					map[string]any{"data": template.Data})
+				var draft struct {
+					Layers []any   `json:"layers"`
+					Width  float64 `json:"width"`
+					Height float64 `json:"height"`
+				}
+				if err := json.Unmarshal(template.Data, &draft); err != nil || len(draft.Layers) == 0 {
+					return nil, fmt.Errorf("template %s has no layers", templateID)
+				}
+				a.showPageBeforeEdit(projectID, "og")
+				data, err := a.changeDocument(projectID, "brand", func(data map[string]any) error {
+					if draft.Width > 0 && draft.Height > 0 {
+						data["ogWidth"], data["ogHeight"] = draft.Width, draft.Height
+					}
+					setOGDraft(data, draft.Layers)
+					return nil
+				})
+				if err != nil {
+					return nil, err
+				}
+				return describeOGCard(data), nil
 			},
 		},
 		{
@@ -603,11 +491,21 @@ func (a *App) mcpCatalog() map[string]mcpToolEntry {
 				if !ok {
 					return nil, fmt.Errorf("favorites must be an array of sound names")
 				}
-				return a.projectsCall(http.MethodPut, "/api/projects/"+projectID+"/documents/sound",
-					map[string]any{"data": map[string]any{"favorites": favorites}})
+				a.showPageBeforeEdit(projectID, "sound")
+				data, err := a.changeDocument(projectID, "sound", func(data map[string]any) error {
+					data["favorites"] = favorites
+					return nil
+				})
+				if err != nil {
+					return nil, err
+				}
+				return map[string]any{"data": data}, nil
 			},
 		},
 	}
+
+	entries = append(entries, a.pageTools()...)
+	entries = append(entries, a.generatorTools()...)
 
 	catalog := make(map[string]mcpToolEntry, len(entries))
 	for _, entry := range entries {

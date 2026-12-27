@@ -1,4 +1,4 @@
-import "./lib/v3-bridge";
+import { wailsBridgeReady } from "./lib/v3-bridge";
 
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
@@ -16,6 +16,7 @@ import { reloadCustomThemesFromStorage } from "./lib/custom-themes";
 import { installFrontendErrorLogging } from "./lib/error-logging";
 import { installFileDropBridge } from "./lib/file-drop-bridge";
 import { DesktopFlushProvider } from "./lib/flush";
+import { loadFollowingAgent } from "./lib/follow-agent";
 import { applyGlobalSettings, loadGlobalSettings } from "./lib/settings";
 import { reloadAppearanceFromStorage } from "./lib/theme";
 import { router } from "./router";
@@ -30,6 +31,8 @@ void loadGlobalSettings().then((values) => {
   if (applied.appearance) reloadAppearanceFromStorage();
   if (applied.customThemes) reloadCustomThemesFromStorage();
 });
+
+void loadFollowingAgent();
 
 // Native OS drops are consumed by Wails (EnableFileDrop) and replayed as DOM
 // drop events by the bridge. The guard below stays as a second line of defence
@@ -54,11 +57,15 @@ if (import.meta.env.DEV) {
   });
 }
 
-createRoot(document.getElementById("root")!).render(
-  <StrictMode>
-    <DesktopFlushProvider>
-      <RouterProvider router={router} />
-      <ToastViewport />
-    </DesktopFlushProvider>
-  </StrictMode>,
-);
+// Components subscribe to Go events as they mount, and a subscription made
+// before the bridge is up is silently lost, so the bridge comes first.
+void wailsBridgeReady.then(() => {
+  createRoot(document.getElementById("root")!).render(
+    <StrictMode>
+      <DesktopFlushProvider>
+        <RouterProvider router={router} />
+        <ToastViewport />
+      </DesktopFlushProvider>
+    </StrictMode>,
+  );
+});

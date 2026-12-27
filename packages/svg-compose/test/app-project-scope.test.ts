@@ -64,4 +64,57 @@ describe("App project scoping", () => {
     expect(save.mock.calls[0]?.[1]).toBe(PROJECT_ID);
     expect(backupSave.mock.calls.at(-1)?.[1]).toMatchObject({ workspaceId: PROJECT_ID });
   });
+
+  it("shows a drawing an agent saved, and undo brings the old one back", async () => {
+    (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+    let stored: WorkspaceDocument = { ...local, id: PROJECT_ID };
+    let changed = () => {};
+    const stop = vi.fn();
+    const save = vi.fn(async (document: WorkspaceInput) => ({
+      ...document,
+      id: PROJECT_ID,
+      updatedAt: new Date().toISOString(),
+    }));
+    const capabilities: SvgComposeCapabilities = {
+      workspace: {
+        id: async () => PROJECT_ID,
+        load: async () => stored,
+        save,
+        subscribe: (_id, onChange) => {
+          changed = onChange;
+          return stop;
+        },
+      },
+      backup: { load: () => null, save: () => null },
+      lifecycle: {},
+    };
+    const host = document.createElement("div");
+    document.body.append(host);
+    const root = createRoot(host);
+    roots.push({ root, host });
+    await act(async () => {
+      root.render(createElement(App, { capabilities, projectId: PROJECT_ID, embedded: true }));
+    });
+    await vi.waitFor(() => expect(host.querySelector("rect[width='10']")).toBeTruthy());
+
+    stored = {
+      ...stored,
+      svg: '<circle r="7" fill="#5a0f1c"/>',
+      updatedAt: "2099-01-01T00:00:00.000Z",
+    };
+    await act(async () => changed());
+    await vi.waitFor(() => expect(host.querySelector("circle[r='7']")).toBeTruthy());
+    expect(host.querySelector("rect[width='10']")).toBeNull();
+    // Showing it is not an edit: nothing is written back over the agent's work.
+    await new Promise((resolve) => setTimeout(resolve, 1000));
+    expect(save).not.toHaveBeenCalled();
+
+    await act(async () => {
+      window.dispatchEvent(new KeyboardEvent("keydown", { key: "z", ctrlKey: true }));
+    });
+    expect(host.querySelector("rect[width='10']")).toBeTruthy();
+
+    await act(async () => root.unmount());
+    expect(stop).toHaveBeenCalled();
+  });
 });

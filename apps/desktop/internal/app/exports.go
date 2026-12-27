@@ -63,7 +63,7 @@ func exportMime(name string) string {
 // it shows up in the Project assets UI. The asset API owns blobs, counts and
 // deduplication, so use it instead of writing assets/index.json by hand.
 // Indexing is best-effort: the file has already been written and the 16 MiB
-// asset limit means an unusually large archive may only live on disk.
+// asset limit means an unusually large file may only live on disk.
 func (a *App) registerProjectExport(projectID, name, tool, kind string, contents []byte) {
 	if a.projects == nil {
 		return
@@ -118,7 +118,7 @@ func (a *App) registerProjectExport(projectID, name, tool, kind string, contents
 	}
 }
 
-// SaveProjectExport writes one browser-generated file (SVG, PNG or ZIP) into
+// SaveProjectExport writes one browser-generated file (SVG, PNG or WAV) into
 // the current project's folder and returns its absolute path. The WebView only
 // supplies a data URL; Go resolves and validates the destination.
 func (a *App) SaveProjectExport(projectID, tool, name, dataURL string) (string, error) {

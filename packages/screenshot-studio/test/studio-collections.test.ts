@@ -117,4 +117,21 @@ describe("studio collection snapshots", () => {
     expect(eventIds).toContain("second-event");
     expect(await ids(collections.nodes)).toEqual(["second-node"]);
   });
+
+  it("drops fields a merged snapshot no longer has and takes new image data", async () => {
+    const before = snapshot("Board", ["title"], []);
+    before.nodes[0] = { ...node("title"), collectionId: "phone" } as StudioNode;
+    before.assets = [{ id: "shot", name: "shot.png", mime: "image/png", data: "data:old" }];
+    await collections.applySnapshot(before);
+
+    const after = snapshot("Board", ["title"], []);
+    after.nodes[0] = { ...node("title"), color: "#3a0910" } as StudioNode;
+    after.assets = [{ id: "shot", name: "shot.png", mime: "image/png", data: "data:new" }];
+    await collections.mergeSnapshot(after);
+
+    const title = collections.nodes.get("title") as StudioNode & { collectionId?: string };
+    expect(title.collectionId).toBeUndefined();
+    expect(title).toMatchObject({ color: "#3a0910" });
+    expect(collections.assets.get("shot")?.data).toBe("data:new");
+  });
 });

@@ -74,6 +74,10 @@
   white-space: nowrap;
 }
 
+.toast-detail {
+  color: var(--text-muted);
+}
+
 .toast-error {
   color: var(--accent);
 }

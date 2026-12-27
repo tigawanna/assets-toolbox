@@ -48,6 +48,7 @@ export function LayersPanel({
   onDeleteSlice,
   onDuplicateCollection,
   onRemoveCollection,
+  onCopyRef,
 }: {
   board: BoardRow;
   nodes: StudioNode[];
@@ -68,6 +69,7 @@ export function LayersPanel({
     onDeleteSlice,
     onDuplicateCollection,
     onRemoveCollection,
+    onCopyRef,
     onPatchNode: onPatch,
     onBringToFront: (id: string) => onRestack(moveLayer(order, id, 0)),
     onSendToBack: (id: string) => onRestack(moveLayer(order, id, order.length - 1)),

@@ -26,6 +26,7 @@ import (
 	"github.com/tigawanna/assets-toolbox/apps/desktop/internal/socialinspect"
 	"github.com/tigawanna/assets-toolbox/apps/desktop/internal/telemetry"
 	"github.com/tigawanna/assets-toolbox/apps/desktop/internal/updater"
+	"github.com/tigawanna/assets-toolbox/apps/desktop/internal/windowstate"
 )
 
 //go:embed all:frontend/build
@@ -69,6 +70,7 @@ func main() {
 		}),
 		"/mcp":             handlers.MCP,
 		"/api/mcp/log":     handlers.MCPLog,
+		"/api/mcp/live":    handlers.LiveMCP,
 		"/api/workspace":   handlers.Workspace,
 		"/api/inspect":     socialHandler,
 		"/api/asset":       socialHandler,
@@ -158,6 +160,9 @@ func main() {
 		SingleInstance: singleinstance.Lock(logger.Slog()),
 	})
 	app.BindRuntime(desktop, wailsApp)
+	if err := app.ServeLiveMCP(desktop); err != nil {
+		logger.Slog().Error("live MCP unavailable", "error", err)
+	}
 	desktopentry.Install(logger.Slog(), appIcon)
 	if err := updater.Init(wailsApp, logger.Slog()); err != nil {
 		logger.Slog().Error("updater unavailable", "error", err)
@@ -165,7 +170,7 @@ func main() {
 		releases.SetInstaller(releasesService, updater.Installer(wailsApp))
 	}
 
-	mainWindow := wailsApp.Window.NewWithOptions(application.WebviewWindowOptions{
+	windowOptions := application.WebviewWindowOptions{
 		Title:            buildinfo.Name,
 		Width:            1400,
 		Height:           900,
@@ -182,7 +187,11 @@ func main() {
 			// Match the old WebKitGTK 4.1 policy (never use the GPU).
 			WebviewGpuPolicy: application.WebviewGpuPolicyNever,
 		},
-	})
+	}
+	windowStatePath := windowstate.DefaultPath()
+	windowstate.Restore(windowStatePath, &windowOptions)
+	mainWindow := wailsApp.Window.NewWithOptions(windowOptions)
+	windowstate.Remember(mainWindow, windowStatePath, windowOptions, logger.Slog())
 
 	mainWindow.OnWindowEvent(events.Common.WindowFilesDropped, func(event *application.WindowEvent) {
 		x, y := 0, 0

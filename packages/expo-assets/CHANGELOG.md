@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## Unreleased
 
+### Added
+
+- `play-store-icon.png`, the 512×512 icon Google Play asks for in the store listing.
+
 ## [0.1.0] - 2026-11-24
 
 ### Added

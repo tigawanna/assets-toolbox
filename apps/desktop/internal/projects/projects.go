@@ -181,6 +181,10 @@ type Store struct {
 	root string
 	// Projects whose assets were moved to the readable layout this session.
 	assetLayoutDone map[string]bool
+	// Boards open in the window, by project ID; see studio_watch.go.
+	studioWatches map[string]*studioWatch
+	// Other tool pages open in the window; see document_watch.go.
+	documentWatches map[pageKey]*documentWatch
 }
 
 // projectScope describes where one project's files actually live. A

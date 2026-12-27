@@ -1,15 +1,14 @@
 import { useEffect, useRef, useState } from "react";
 import { ArrowUpRight, Download, Plus } from "lucide-react";
 
-import { snapshotsZipBytes } from "@/canvas/export-slices";
-import { bytesDataUrl, downloadBlob } from "@/lib/zip";
+import { saveSnapshotSlices } from "@/canvas/export-slices";
 import { ScreenshotStudioIcon } from "@/components/brand-icon";
 import { BoardCloneMenu } from "@/components/board-clone-menu";
 import { SettingsDrawer } from "@/components/settings-drawer";
 import { Button } from "@/components/ui/button";
 import { ThemeToggle } from "@/components/ui/theme-toggle";
 import type { ProjectSummary } from "@/core/types";
-import { fileSlug, storeLabel } from "@/lib/store-rules";
+import { storeLabel } from "@/lib/store-rules";
 import type { StoreName } from "@/lib/studio";
 import { useStudioCapabilities } from "@/ui/capabilities";
 import { StudioPortalProvider } from "@/ui/portal";
@@ -113,24 +112,12 @@ function ProjectHomeContent({
     }
   }
 
-  async function exportZip(
-    snapshots: Parameters<typeof snapshotsZipBytes>[0],
-    filename: string,
-    projectId: string,
-  ) {
-    const archive = await snapshotsZipBytes(snapshots);
-    const path = api.export?.saveZip
-      ? await api.export.saveZip(filename, bytesDataUrl("application/zip", archive), projectId)
-      : null;
-    if (!path) downloadBlob(new Blob([archive as BlobPart], { type: "application/zip" }), filename);
-  }
-
   async function exportOne(project: ProjectSummary) {
     setBusy(`export:${project.id}`);
     setError("");
     try {
       const snapshot = await api.document.loadStudio(project.id);
-      await exportZip([snapshot], `${fileSlug(project.name)}.zip`, project.id);
+      await saveSnapshotSlices(snapshot, project.id, api.export);
     } catch (cause: unknown) {
       if (mounted.current) setError(cause instanceof Error ? cause.message : "Could not export");
     } finally {
@@ -143,12 +130,11 @@ function ProjectHomeContent({
     setBusy("export-all");
     setError("");
     try {
-      const snapshots = [];
+      // Each board's images go to the project that board belongs to.
       for (const project of projects) {
-        snapshots.push(await api.document.loadStudio(project.id));
+        const snapshot = await api.document.loadStudio(project.id);
+        await saveSnapshotSlices(snapshot, project.id, api.export);
       }
-      const projectId = snapshots.length > 0 ? projects[0]!.id : "";
-      await exportZip(snapshots, "screenshot-studio-boards.zip", projectId);
     } catch (cause: unknown) {
       if (mounted.current) setError(cause instanceof Error ? cause.message : "Could not export");
     } finally {

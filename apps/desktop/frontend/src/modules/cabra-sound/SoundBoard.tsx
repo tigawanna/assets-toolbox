@@ -1,14 +1,4 @@
-import {
-  Download,
-  FileArchive,
-  Play,
-  Search,
-  Shuffle,
-  Star,
-  Volume2,
-  VolumeX,
-  X,
-} from "lucide-react";
+import { Download, Files, Play, Search, Shuffle, Star, Volume2, VolumeX, X } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import {
   AVAILABLE_NAMES,
@@ -23,8 +13,11 @@ import {
 } from "@tigawanna/cabra-sound";
 import { PackageIcon } from "../../components/PackageIcon";
 import { ToolHeader, ToolHeaderButton } from "../../components/ToolHeader";
-import { useProjectDocument } from "../../lib/projects/context";
-import { downloadBlob, zipStore } from "../../lib/zip";
+import { useProjectAssets } from "../../lib/projects/assets";
+import { useProject, useProjectDocument } from "../../lib/projects/context";
+import type { AssetRecord } from "../../lib/projects/types";
+import { bytesDataUrl, saveProjectExports } from "../../lib/exports";
+import { dataUrlToBytes, downloadBlob } from "../../lib/files";
 import "./sound-board.css";
 
 type SoundFamily = "mech" | "bubble" | "press" | "card" | "other";
@@ -141,6 +134,7 @@ const getEnabled = () => controls.enabled();
 const getVolume = () => controls.volume();
 
 export function SoundBoard() {
+  const { projectId } = useProject();
   const [query, setQuery] = useState("");
   const [selected, setSelected] = useState<SoundName | null>(null);
   const [revealed, setRevealed] = useState<SoundName | null>(null);
@@ -259,7 +253,7 @@ export function SoundBoard() {
         } catch {
           // Project storage is the source of truth; the key is only a fallback.
         }
-        return { favorites: [...next] };
+        return { ...current, favorites: [...next] };
       });
     },
     [updateSoundDocument],
@@ -269,6 +263,52 @@ export function SoundBoard() {
     if (!revealed) return;
     tileRefs.current.get(revealed)?.scrollIntoView({ block: "nearest", behavior: "smooth" });
   }, [revealed]);
+
+  // Sounds an agent made with sound.create, saved in the project library. Exported WAVs are there too.
+  const { assets, preview: loadAsset } = useProjectAssets();
+  const madeSounds = useMemo(
+    () =>
+      assets.filter(
+        (asset) =>
+          asset.origin?.tool === "sound" && asset.kind !== "export" && asset.mime === "audio/wav",
+      ),
+    [assets],
+  );
+  const madeAudio = useRef<HTMLAudioElement | null>(null);
+  useEffect(() => () => madeAudio.current?.pause(), []);
+
+  const playMade = useCallback(
+    async (asset: AssetRecord) => {
+      if (!enabled) {
+        setStatus("Sound is muted. Turn it on to audition.");
+        return;
+      }
+      try {
+        madeAudio.current?.pause();
+        const audio = new Audio(await loadAsset(asset));
+        audio.volume = volume;
+        madeAudio.current = audio;
+        await audio.play();
+        setStatus(`Playing ${asset.name}`);
+      } catch (error) {
+        setStatus(errorMessage(error, `Could not play ${asset.name}.`));
+      }
+    },
+    [enabled, loadAsset, volume],
+  );
+
+  const downloadMade = useCallback(
+    async (asset: AssetRecord) => {
+      try {
+        const data = dataUrlToBytes(await loadAsset(asset));
+        downloadBlob(new Blob([data as BlobPart], { type: "audio/wav" }), asset.name);
+        setStatus(`Downloaded ${asset.name}`);
+      } catch (error) {
+        setStatus(errorMessage(error, `Could not download ${asset.name}.`));
+      }
+    },
+    [loadAsset],
+  );
 
   const playRandom = useCallback(() => {
     const pool = visibleNames.length > 0 ? visibleNames : AVAILABLE_NAMES;
@@ -362,7 +402,7 @@ export function SoundBoard() {
   const exportEach = useCallback(async () => {
     const names = Object.freeze([...visibleNames]);
     if (names.length === 0) return;
-    if (names.length > 12 && !window.confirm(`Download ${names.length} WAV files in a ZIP?`)) {
+    if (names.length > 12 && !window.confirm(`Save ${names.length} separate WAV files?`)) {
       return;
     }
 
@@ -384,10 +424,17 @@ export function SoundBoard() {
       }
 
       if (!isExportActive(generation)) return;
-      const filename = `bencho-${names.length}-sounds.zip`;
-      const archive = new Blob([zipStore(entries) as BlobPart], { type: "application/zip" });
-      downloadBlob(archive, filename);
-      setStatus(`Downloaded ${filename}`);
+      const files = entries.map(({ name, data }) => ({
+        name,
+        dataUrl: bytesDataUrl("audio/wav", data),
+      }));
+      const folder = await saveProjectExports(projectId, "sound", files, "Sounds saved");
+      if (!folder) {
+        for (const { name, data } of entries) {
+          downloadBlob(new Blob([data as BlobPart], { type: "audio/wav" }), name);
+        }
+      }
+      setStatus(`Saved ${names.length} WAV ${names.length === 1 ? "file" : "files"}`);
     } catch (error) {
       if (isExportActive(generation)) {
         setStatus(errorMessage(error, "Could not render all WAV files."));
@@ -395,7 +442,7 @@ export function SoundBoard() {
     } finally {
       finishExport(generation);
     }
-  }, [beginExport, finishExport, isExportActive, visibleNames]);
+  }, [beginExport, finishExport, isExportActive, projectId, visibleNames]);
 
   const resetFilters = useCallback(() => {
     setQuery("");
@@ -448,7 +495,7 @@ export function SoundBoard() {
               disabled={visibleNames.length === 0 || exporting}
               onClick={() => void exportEach()}
             >
-              <FileArchive size={13} aria-hidden="true" />
+              <Files size={13} aria-hidden="true" />
               WAVs
             </ToolHeaderButton>
             <ToolHeaderButton data-tour="random-tab" onClick={playRandom}>
@@ -537,6 +584,35 @@ export function SoundBoard() {
         )}
         <strong>{visibleNames.length} shown</strong>
       </div>
+
+      {madeSounds.length > 0 ? (
+        <section className="sound-made" aria-label="Sounds made for this project">
+          <h2>Made for this project</h2>
+          <ul>
+            {madeSounds.map((asset) => (
+              <li key={asset.id}>
+                <button
+                  type="button"
+                  className="sound-export-button"
+                  onClick={() => void playMade(asset)}
+                >
+                  <Play size={13} fill="currentColor" strokeWidth={1.5} aria-hidden="true" />
+                  {asset.name.replace(/\.wav$/i, "")}
+                </button>
+                <button
+                  type="button"
+                  className="sound-download"
+                  aria-label={`Download ${asset.name}`}
+                  title={`Download ${asset.name}`}
+                  onClick={() => void downloadMade(asset)}
+                >
+                  <Download size={15} aria-hidden="true" />
+                </button>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
 
       {visibleNames.length > 0 ? (
         <div className="sound-grid" aria-label="Available sounds">

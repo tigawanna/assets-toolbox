@@ -282,6 +282,44 @@ export class Stage {
     this.emit();
   }
 
+  /**
+   * Swap in a drawing that was changed elsewhere, as one undoable step. The
+   * view, and whatever is still there of the selection, stay as they are.
+   */
+  replaceDrawing(svg: string): void {
+    this.history.checkpoint();
+    this.drag = null;
+    this.transform = null;
+    this.docGroup.innerHTML = svg;
+    assignIds(this.docGroup);
+    this.activeGroup = this.resolveGroup(this.activeGroup?.id);
+    const scope = this.scopeRoot();
+    this.selection = new Set(
+      [...this.selection].filter((id) => {
+        const element = this.elementFor(id);
+        return Boolean(element && scope.contains(element) && this.isSelectable(element));
+      }),
+    );
+    this.toolOverlay.replaceChildren();
+    if (!this.drawingInView()) this.fitToDocument();
+    this.emit();
+  }
+
+  /** False when the whole drawing sits outside the visible part of the canvas. */
+  private drawingInView(): boolean {
+    const width = this.container.clientWidth / this.zoom;
+    const height = this.container.clientHeight / this.zoom;
+    const view = { x: this.tx, y: this.ty, width, height };
+    const box = safeBBox(this.docGroup, view);
+    if (!width || !height || !box.width || !box.height) return true;
+    return (
+      box.x < view.x + width &&
+      box.x + box.width > view.x &&
+      box.y < view.y + height &&
+      box.y + box.height > view.y
+    );
+  }
+
   setTool(tool: Tool | null) {
     if (this.tool === tool) return;
     this.tool?.onDeactivate?.();
@@ -1189,7 +1227,8 @@ export class Stage {
   private onWheel = (event: WheelEvent) => {
     event.preventDefault();
     if (event.shiftKey && !event.ctrlKey && !event.metaKey) {
-      this.tx += event.deltaY / this.zoom;
+      // Most browser engines report Shift+wheel in deltaX already, with deltaY 0.
+      this.tx += (event.deltaX || event.deltaY) / this.zoom;
       this.applyViewBox();
       this.emit();
       return;

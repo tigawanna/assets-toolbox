@@ -1,6 +1,6 @@
 // Layer model, drag state and shared constants for the OG visual editor.
 
-import { type CSSProperties } from "react";
+import type { CSSProperties, ReactNode } from "react";
 
 export interface OgDesignResult {
   dataUrl: string;
@@ -13,6 +13,8 @@ export interface OgEditorDraft {
   selectedId: string | null;
   width: number;
   height: number;
+  /** New for every saved change, so a PNG can name the design it shows. */
+  version?: string;
 }
 
 export interface OgVisualEditorProps {
@@ -22,10 +24,18 @@ export interface OgVisualEditorProps {
   imageUrl?: string;
   width?: number;
   height?: number;
-  initialDraft?: OgEditorDraft | null;
-  onDraftChange?: (draft: OgEditorDraft) => void;
+  /** The saved design, or null while the card still uses the automatic layout. */
+  draft: OgEditorDraft | null;
+  /** Grows when `draft` was replaced from outside the editor. */
+  revision: number;
+  onDraftChange: (draft: OgEditorDraft) => void;
   onExport: (result: OgDesignResult) => void;
-  onClose: () => void;
+  /** Short save status for the header. */
+  status: string;
+  /** Extra header buttons. */
+  actions?: ReactNode;
+  /** Fields for the card's text and size, shown in the inspector. */
+  details?: ReactNode;
 }
 
 export type TextAlign = "left" | "center" | "right";

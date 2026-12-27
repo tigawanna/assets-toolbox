@@ -215,6 +215,9 @@ const ExpoAssetsRoute = lazyRoute(() =>
 const BrandAssetsRoute = lazyRoute(() =>
   import("./routes/BrandAssetsRoute").then((module) => ({ default: module.BrandAssetsRoute })),
 );
+const OgImagesRoute = lazyRoute(() =>
+  import("./routes/OgImagesRoute").then((module) => ({ default: module.OgImagesRoute })),
+);
 
 const svgComposeRoute = createRoute({
   getParentRoute: () => rootRoute,
@@ -258,6 +261,13 @@ const brandAssetsRoute = createRoute({
   component: BrandAssetsRoute,
 });
 
+const ogImagesRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "packages/og-images",
+  beforeLoad: redirectToProjectTool("og"),
+  component: OgImagesRoute,
+});
+
 const socialInspectRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "packages/social-inspect",
@@ -289,6 +299,7 @@ export const routeTree = rootRoute.addChildren([
   cabraSoundRoute,
   expoAssetsRoute,
   brandAssetsRoute,
+  ogImagesRoute,
   socialInspectRoute,
   packageRoute,
 ]);

@@ -242,6 +242,7 @@ func generateExpo(ctx context.Context, root, outDir string, inputs map[string]st
 		return err
 	}
 	const iconLogoSize = 696 // Math.round(1024 * 0.68), as in expo-assets
+	const playIconSize, playIconLogoSize = 512, 348
 
 	steps := []struct {
 		name   string
@@ -251,6 +252,11 @@ func generateExpo(ctx context.Context, root, outDir string, inputs map[string]st
 		// App icon: opaque brand background, logo centred. iOS masks the corners.
 		{"icon.png", false, func() (imageWithBounds, error) {
 			return icon.plate(ctx, expoIconSize, iconLogoSize, brand)
+		}},
+		// Google Play listing icon: the same picture at the only size Play
+		// Console takes. Play rounds the corners itself.
+		{"play-store-icon.png", false, func() (imageWithBounds, error) {
+			return icon.plate(ctx, playIconSize, playIconLogoSize, brand)
 		}},
 		// Android adaptive layers. The launcher shows only the middle 72 of the
 		// layer's 108dp and masks that to a circle or squircle, so the visible

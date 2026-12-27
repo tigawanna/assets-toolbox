@@ -23,6 +23,31 @@ export function onAssetsChanged(callback: WailsEventCallback): (() => void) | un
   return desktopRuntime()?.EventsOn("assets:changed", callback);
 }
 
+/** Go emits this when something other than the open board wrote to its database. */
+export function onStudioChanged(callback: WailsEventCallback): (() => void) | undefined {
+  return desktopRuntime()?.EventsOn("studio:changed", callback);
+}
+
+/** Start or stop "studio:changed" events for one open board. */
+export function setStudioWatched(projectId: string, watched: boolean): void {
+  desktopRuntime()?.EventsEmit(`studio:${watched ? "watch" : "unwatch"}`, projectId);
+}
+
+/** Go emits this when something other than an open tool page wrote its document. */
+export function onDocumentChanged(callback: WailsEventCallback): (() => void) | undefined {
+  return desktopRuntime()?.EventsOn("document:changed", callback);
+}
+
+/** Start or stop "document:changed" events for one open tool page. */
+export function setDocumentWatched(projectId: string, page: string, watched: boolean): void {
+  desktopRuntime()?.EventsEmit(`document:${watched ? "watch" : "unwatch"}`, `${projectId}/${page}`);
+}
+
+/** Go emits this when "Follow agent" is on and an agent is about to edit a page. */
+export function onAgentEdit(callback: WailsEventCallback): (() => void) | undefined {
+  return desktopRuntime()?.EventsOn("agent:edit", callback);
+}
+
 export function completeDesktopFlush(
   module: DesktopModule,
   succeeded = true,

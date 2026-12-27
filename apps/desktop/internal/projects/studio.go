@@ -3,7 +3,9 @@ package projects
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
+	"os"
 	"strconv"
 
 	"github.com/tigawanna/assets-toolbox/apps/desktop/internal/httpx"
@@ -34,6 +36,11 @@ func (s *Store) openStudioFor(projectID string) (*studioStore, error) {
 	scope, err := s.scopeLocked(projectID)
 	if err != nil {
 		return nil, err
+	}
+	// A removed project resolves to a folder that is not there, for example when
+	// the app restores an old tab. SQLite would only say "unable to open database file".
+	if _, err := os.Stat(scope.Root); errors.Is(err, os.ErrNotExist) {
+		return nil, errProjectNotFound
 	}
 	store, err := openStudioStore(scope)
 	if err != nil {
@@ -99,6 +106,9 @@ func (s *Store) handleStudioRoot(w http.ResponseWriter, r *http.Request, project
 			return
 		}
 		latest, compacted, err := store.append(context.Background(), payload)
+		if err == nil {
+			s.noteStudioWriteLocked(r, projectID, store)
+		}
 		_ = store.close()
 		s.mu.Unlock()
 		if err != nil {
@@ -167,6 +177,9 @@ func (s *Store) handleStudioState(w http.ResponseWriter, r *http.Request, projec
 		}
 	}
 	err = store.putState(context.Background(), payload.State)
+	if err == nil {
+		s.noteStudioWriteLocked(r, projectID, store)
+	}
 	_ = store.close()
 	s.mu.Unlock()
 	if err != nil {

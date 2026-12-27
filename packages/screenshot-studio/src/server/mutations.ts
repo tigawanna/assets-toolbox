@@ -24,7 +24,13 @@ import {
 } from "@/lib/studio";
 import type { DeviceModelId } from "@/devices/catalog";
 import { findPreset, type StoreName } from "@/lib/presets";
-import { applyStoreToCollection, cloneSceneCollection, storeLabel } from "@/lib/store-rules";
+import {
+  applyStoreToCollection,
+  cloneSceneCollection,
+  cloneTargetLabel,
+  storeLabel,
+  type CloneFormat,
+} from "@/lib/store-rules";
 import {
   boardCollections,
   collectionAsBoard,
@@ -680,12 +686,14 @@ export function cloneCollection(
   collectionId: string,
   store?: StoreName,
   path = defaultDatabasePath(),
+  format?: CloneFormat,
 ): StudioSnapshot {
   const database = openStudio(path);
   return change(database, (tx) => {
     const snapshot = readSnapshot(tx);
     const source = findCollection(snapshot.board, collectionId);
-    const next = cloneSceneCollection(snapshot.board, snapshot.nodes, source.id, store);
+    const target = cloneTargetLabel(store, format);
+    const next = cloneSceneCollection(snapshot.board, snapshot.nodes, source.id, store, format);
     writeBoard(tx, next.board);
     for (const node of next.nodes) writeNode(tx, node);
     const added = boardCollections(next.board).at(-1);
@@ -694,11 +702,9 @@ export function cloneCollection(
         eventFor(
           latestSeq(tx) + 1,
           "board",
-          store === undefined
-            ? `Clone ${source.name}`
-            : `Clone ${source.name} for ${storeLabel(store)}`,
+          target === undefined ? `Clone ${source.name}` : `Clone ${source.name} for ${target}`,
           { id: next.board.id, x: 0, y: 0 },
-          JSON.stringify({ from: source.id, collectionId: added?.id, store }),
+          JSON.stringify({ from: source.id, collectionId: added?.id, store, format }),
         ),
       )
       .run();

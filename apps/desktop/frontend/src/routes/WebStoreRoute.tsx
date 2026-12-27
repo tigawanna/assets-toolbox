@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Crop,
   Download,
-  FileArchive,
+  Files,
   FolderOpen,
   ImagePlus,
   LayoutTemplate,
@@ -19,11 +19,11 @@ import { PackageIcon } from "../components/PackageIcon";
 import { ToolHeader, ToolHeaderButton } from "../components/ToolHeader";
 import { Checkbox } from "../components/ui/checkbox";
 import { selectNativeImage, selectProjectImage } from "../lib/asset-input";
-import { bytesDataUrl, saveProjectExport } from "../lib/exports";
+import { saveProjectExport, saveProjectExports } from "../lib/exports";
 import { getProjectClient } from "../lib/projects/client";
 import { useProject, useProjectDocument } from "../lib/projects/context";
 import type { AssetId } from "../lib/projects/types";
-import { downloadBlob, uniqueZipNames, zipStore } from "../lib/zip";
+import { downloadBlob } from "../lib/files";
 import { WebStorePreview } from "../modules/web-store/WebStorePreview";
 import {
   clampCropTransform,
@@ -80,9 +80,11 @@ export function WebStoreRoute() {
     data: savedWorkspace,
     update: updateWorkspaceDocument,
     ready,
+    revision,
   } = useProjectDocument<WebStoreDocument>("web-store", WEB_STORE_DEFAULTS);
   const [workspace, setWorkspace] = useState<WebStoreDocument>(WEB_STORE_DEFAULTS);
-  const [hydrated, setHydrated] = useState(false);
+  /** The document revision `workspace` was last copied from; 0 before loading. */
+  const [hydrated, setHydrated] = useState(0);
   const [busy, setBusy] = useState<Busy>(null);
   const [error, setError] = useState("");
   const [imageVersion, setImageVersion] = useState(0);
@@ -95,15 +97,16 @@ export function WebStoreRoute() {
   const assetMeta = useMemo(() => new Map(assetMetaRef.current), [imageVersion]);
 
   useEffect(() => {
-    if (!ready || hydrated) return;
+    if (!ready || hydrated === revision) return;
     setWorkspace(normalizeDocument(savedWorkspace));
-    setHydrated(true);
-  }, [hydrated, ready, savedWorkspace]);
+    setHydrated(revision);
+  }, [hydrated, ready, revision, savedWorkspace]);
 
   useEffect(() => {
-    if (!hydrated) return;
+    // While a newer document waits to be copied in, `workspace` is out of date.
+    if (!hydrated || hydrated !== revision) return;
     updateWorkspaceDocument(workspace);
-  }, [hydrated, updateWorkspaceDocument, workspace]);
+  }, [hydrated, revision, updateWorkspaceDocument, workspace]);
 
   const loadAssetImage = useCallback(
     async (assetId: string | undefined) => {
@@ -382,21 +385,17 @@ export function WebStoreRoute() {
     setBusy("export");
     setError("");
     try {
-      const entries = workspace.scenes.map((_, index) => ({
+      const files = workspace.scenes.map((_, index) => ({
         name: exportName(index),
-        data: dataUrlBytes(renderSceneCanvas(index).toDataURL("image/png")),
+        dataUrl: renderSceneCanvas(index).toDataURL("image/png"),
       }));
-      const zip = zipStore(uniqueZipNames(entries));
-      const name = `web-store-screenshots-${spec.width}x${spec.height}.zip`;
-      const saved = await saveProjectExport(
-        projectId,
-        "web-store",
-        name,
-        bytesDataUrl("application/zip", zip),
-        "Screenshots saved",
-      );
-      if (!saved) {
-        downloadBlob(new Blob([zip as BlobPart], { type: "application/zip" }), name);
+      const saved = await saveProjectExports(projectId, "web-store", files, "Screenshots saved");
+      if (saved) return;
+      for (const file of files) {
+        downloadBlob(
+          new Blob([dataUrlBytes(file.dataUrl) as BlobPart], { type: "image/png" }),
+          file.name,
+        );
       }
     } catch (cause) {
       setError(errorMessage(cause, "Could not export the screenshot set."));
@@ -415,7 +414,7 @@ export function WebStoreRoute() {
           <>
             {canSaveAll ? (
               <ToolHeaderButton disabled={busy !== null} onClick={() => void exportAll()}>
-                <FileArchive size={13} aria-hidden="true" />
+                <Files size={13} aria-hidden="true" />
                 Save set
               </ToolHeaderButton>
             ) : null}
@@ -937,7 +936,7 @@ export function WebStoreRoute() {
                   <h2>Ready to upload</h2>
                   <p>
                     {spec.kind === "screenshot"
-                      ? "Use Save PNG for the current scene, or Save set for every scene as a ZIP."
+                      ? "Use Save PNG for the current scene, or Save set for every scene as its own PNG."
                       : "Export the exact promo tile size from the header."}
                   </p>
                 </div>

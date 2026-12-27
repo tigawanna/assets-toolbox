@@ -18,6 +18,7 @@ import (
 	"github.com/tigawanna/assets-toolbox/apps/desktop/internal/buildinfo"
 	"github.com/tigawanna/assets-toolbox/apps/desktop/internal/fsutil"
 	"github.com/tigawanna/assets-toolbox/apps/desktop/internal/httpx"
+	"github.com/tigawanna/assets-toolbox/apps/desktop/internal/projects"
 )
 
 const mcpProtocolVersion = "2024-11-05"
@@ -74,7 +75,27 @@ func appendMCPLog(entry mcpLogEntry) {
 	_, _ = file.Write(append(encoded, '\n'))
 }
 
+// mcpLogValueLimit keeps whole boards and pictures out of the call log, which is
+// read at every launch and sent to the window.
+const mcpLogValueLimit = 2 << 10
+
+func shortenLogArgs(args map[string]any) map[string]any {
+	short := make(map[string]any, len(args))
+	for key, value := range args {
+		if nested, ok := value.(map[string]any); ok && key == "args" {
+			short[key] = shortenLogArgs(nested)
+			continue
+		}
+		short[key] = value
+		if encoded, err := json.Marshal(value); err == nil && len(encoded) > mcpLogValueLimit {
+			short[key] = fmt.Sprintf("(%d KB left out)", (len(encoded)+1023)/1024)
+		}
+	}
+	return short
+}
+
 func (a *App) recordMCPCall(entry mcpLogEntry) {
+	entry.Args = shortenLogArgs(entry.Args)
 	a.mcpLogMu.Lock()
 	a.mcpLog = append(a.mcpLog, entry)
 	if len(a.mcpLog) > mcpLogLimit {
@@ -128,7 +149,11 @@ type mcpToolEntry struct {
 	Run         func(args map[string]any) (any, error) `json:"-"`
 }
 
-func (a *App) mcpHandler() http.Handler {
+func (a *App) mcpHandler() http.Handler { return a.mcpHandlerFor(false) }
+
+// mcpHandlerFor answers MCP over HTTP. live adds the tools that need the window;
+// see live_mcp.go.
+func (a *App) mcpHandlerFor(live bool) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodPost {
 			w.Header().Set("Allow", "POST")
@@ -160,7 +185,7 @@ func (a *App) mcpHandler() http.Handler {
 			}
 			responses := make([]mcpResponse, 0, len(requests))
 			for _, request := range requests {
-				if response := a.handleMCP(request); response != nil {
+				if response := a.handleMCP(request, live); response != nil {
 					responses = append(responses, *response)
 				}
 			}
@@ -173,7 +198,7 @@ func (a *App) mcpHandler() http.Handler {
 			writeMCPError(w, nil, -32700, "Invalid JSON")
 			return
 		}
-		response := a.handleMCP(request)
+		response := a.handleMCP(request, live)
 		if response == nil {
 			w.WriteHeader(http.StatusAccepted)
 			return
@@ -182,7 +207,7 @@ func (a *App) mcpHandler() http.Handler {
 	})
 }
 
-func (a *App) handleMCP(request mcpRequest) *mcpResponse {
+func (a *App) handleMCP(request mcpRequest, live bool) *mcpResponse {
 	response := &mcpResponse{JSONRPC: "2.0", ID: request.ID}
 	if request.JSONRPC != "2.0" {
 		response.Error = &mcpError{Code: -32600, Message: "Invalid JSON-RPC version"}
@@ -201,17 +226,40 @@ func (a *App) handleMCP(request mcpRequest) *mcpResponse {
 			"protocolVersion": mcpProtocolVersion,
 			"capabilities":    map[string]any{"tools": map[string]any{}, "resources": map[string]any{}},
 			"serverInfo":      map[string]any{"name": "assets-toolbox", "version": buildinfo.Version},
+			"instructions":    headlessMCPInstructions,
+		}
+		if live {
+			result = map[string]any{
+				"protocolVersion": liveMCPVersion(request.Params),
+				"capabilities":    map[string]any{"tools": map[string]any{}, "resources": map[string]any{}, "prompts": map[string]any{}},
+				"serverInfo":      map[string]any{"name": "assets-toolbox-live", "version": buildinfo.Version},
+				"instructions":    liveMCPInstructions,
+			}
 		}
 	case "ping":
 		result = map[string]any{}
 	case "tools/list":
-		result = map[string]any{"tools": []any{mcpGatewayTool()}}
+		tools := []any{}
+		if live {
+			for _, tool := range liveTools() {
+				tools = append(tools, tool)
+			}
+		}
+		result = map[string]any{"tools": append(tools, mcpGatewayTool())}
 	case "tools/call":
-		result, rpcErr = a.callMCPTool(request.Params)
+		result, rpcErr = a.callMCPTool(request.Params, live)
 	case "resources/list":
 		result = map[string]any{"resources": mcpResources()}
 	case "resources/read":
 		result, rpcErr = a.readMCPResource(request.Params)
+	case "prompts/list":
+		prompts := []any{}
+		if live {
+			prompts = livePromptList()
+		}
+		result = map[string]any{"prompts": prompts}
+	case "prompts/get":
+		result, rpcErr = getLivePrompt(request.Params, live)
 	default:
 		rpcErr = &mcpError{Code: -32601, Message: "Method not found: " + request.Method}
 	}
@@ -234,6 +282,7 @@ func mcpGatewayTool() map[string]any {
 				"tool":    map[string]any{"type": "string", "description": "Nested tool id, e.g. expo.generate"},
 				"args":    map[string]any{"type": "object", "description": "Arguments for the nested tool"},
 				"confirm": map[string]any{"type": "boolean", "description": "Required true for destructive tools"},
+				"quiet":   map[string]any{"type": "boolean", "description": quietHelp + " Social cards open their page anyway, which draws the finished PNG"},
 			},
 			"required": []string{"op"},
 		},
@@ -252,13 +301,18 @@ func mcpToolResult(value any, isError bool) map[string]any {
 	}
 }
 
-func (a *App) callMCPTool(params json.RawMessage) (result any, rpcErr *mcpError) {
+func (a *App) callMCPTool(params json.RawMessage, live bool) (result any, rpcErr *mcpError) {
 	var payload struct {
 		Name string         `json:"name"`
 		Args map[string]any `json:"arguments"`
 	}
 	if err := json.Unmarshal(params, &payload); err != nil {
 		return nil, &mcpError{Code: -32602, Message: "Invalid tools/call params"}
+	}
+	if live {
+		if tool := findLiveTool(payload.Name); tool != nil {
+			return a.callLiveTool(tool, payload.Args), nil
+		}
 	}
 	if payload.Name != "assets_toolbox" {
 		return nil, &mcpError{Code: -32602, Message: "Unknown tool: " + payload.Name}
@@ -319,6 +373,10 @@ func (a *App) callMCPTool(params json.RawMessage) (result any, rpcErr *mcpError)
 			return mcpToolResult(map[string]any{
 				"error": "This tool mutates data. Pass confirm=true.",
 			}, true), nil
+		}
+		if quiet, _ := payload.Args["quiet"].(bool); quiet {
+			a.quietCalls.Add(1)
+			defer a.quietCalls.Add(-1)
 		}
 		result, err := entry.Run(nestedArgs)
 		if err != nil {
@@ -385,6 +443,12 @@ func mustJSON(value any) []byte {
 // projectsCall drives the projects HTTP handler in-process so MCP and the UI
 // share exactly the same validation and storage behavior.
 func (a *App) projectsCall(method, path string, payload any) (any, error) {
+	return a.projectsCallFrom(method, path, payload, "")
+}
+
+// projectsCallFrom also names the document version the write is based on; see
+// projects.DocumentBaseHeader.
+func (a *App) projectsCallFrom(method, path string, payload any, base string) (any, error) {
 	var body io.Reader
 	if payload != nil {
 		encoded, err := json.Marshal(payload)
@@ -395,8 +459,14 @@ func (a *App) projectsCall(method, path string, payload any) (any, error) {
 	}
 	request := httptest.NewRequest(method, path, body)
 	request.Header.Set("Content-Type", "application/json")
+	if base != "" {
+		request.Header.Set(projects.DocumentBaseHeader, base)
+	}
 	recorder := httptest.NewRecorder()
 	a.projects.ServeHTTP(recorder, request)
+	if recorder.Code == http.StatusConflict && base != "" {
+		return nil, errDocumentMovedOn
+	}
 	if recorder.Code >= 400 {
 		return nil, fmt.Errorf("projects API %d: %s", recorder.Code, strings.TrimSpace(recorder.Body.String()))
 	}
@@ -429,33 +499,72 @@ func mcpAssetMime(name string) string {
 	}
 }
 
+// mcpStoredFile is one generated file in the shape the tool pages list them.
+type mcpStoredFile struct {
+	Name        string `json:"name"`
+	AssetID     string `json:"assetId"`
+	Group       string `json:"group,omitempty"` // Brand Assets only
+	Bytes       int64  `json:"bytes"`
+	Path        string `json:"path,omitempty"`
+	Width       int    `json:"width,omitempty"`
+	Height      int    `json:"height,omitempty"`
+	GeneratedAt string `json:"generatedAt"`
+}
+
+func storedFileIDs(files []mcpStoredFile) []string {
+	ids := make([]string, 0, len(files))
+	for _, file := range files {
+		ids = append(ids, file.AssetID)
+	}
+	return ids
+}
+
 // commitMCPArtifacts stores generated files in the project library so the
 // programmatic result survives after the ephemeral generation job is discarded.
 func (a *App) commitMCPArtifacts(
 	projectID, jobID, tool, sourceAssetID string,
 	artifacts []assetgen.Artifact,
-) ([]string, error) {
-	ids := make([]string, 0, len(artifacts))
+) ([]mcpStoredFile, error) {
+	files := make([]mcpStoredFile, 0, len(artifacts))
 	for _, artifact := range artifacts {
 		encoded, err := a.GetAssetArtifact(jobID, artifact.Name)
 		if err != nil {
 			return nil, err
 		}
-		stored, err := a.projectsCall(http.MethodPost, "/api/projects/"+projectID+"/assets", map[string]any{
-			"name": artifact.Name, "mime": mcpAssetMime(artifact.Name), "base64": encoded,
-			"kind":   "generated",
-			"origin": map[string]any{"tool": tool, "derivedFrom": sourceAssetID},
-		})
+		file, err := a.storeGeneratedFile(projectID, tool, sourceAssetID, artifact, encoded)
 		if err != nil {
 			return nil, err
 		}
-		payload, _ := stored.(map[string]any)
-		asset, _ := payload["asset"].(map[string]any)
-		if id, ok := asset["id"].(string); ok {
-			ids = append(ids, id)
-		}
+		files = append(files, file)
 	}
-	return ids, nil
+	return files, nil
+}
+
+// storeGeneratedFile keeps one generated file in the project library.
+// Generating it again replaces the content and keeps the asset id.
+func (a *App) storeGeneratedFile(
+	projectID, tool, sourceAssetID string, artifact assetgen.Artifact, encoded string,
+) (mcpStoredFile, error) {
+	stored, err := a.projectsCall(http.MethodPost, "/api/projects/"+projectID+"/assets", map[string]any{
+		"name": artifact.Name, "mime": mcpAssetMime(artifact.Name), "base64": encoded,
+		"kind": "generated", "replace": true,
+		"width": artifact.Width, "height": artifact.Height,
+		"origin": map[string]any{"tool": tool, "derivedFrom": sourceAssetID},
+	})
+	if err != nil {
+		return mcpStoredFile{}, err
+	}
+	payload, _ := stored.(map[string]any)
+	asset, _ := payload["asset"].(map[string]any)
+	id := optString(asset, "id")
+	if id == "" {
+		return mcpStoredFile{}, fmt.Errorf("%s was not stored", artifact.Name)
+	}
+	return mcpStoredFile{
+		Name: artifact.Name, AssetID: id, Bytes: artifact.Bytes, Path: optString(asset, "path"),
+		Width: artifact.Width, Height: artifact.Height,
+		GeneratedAt: fsutil.Stamp(),
+	}, nil
 }
 
 // savedOGImage returns the social card (base64 PNG) designed in the Brand

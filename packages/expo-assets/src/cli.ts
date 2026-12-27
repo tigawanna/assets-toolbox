@@ -70,9 +70,9 @@ Options:
       --no-config            Skip writing the app.json snippet.
   -h, --help                 Show this help.
 
-Generates: icon.png, adaptive-icon.png, android-icon-background.png,
-android-icon-monochrome.png, splash-icon.png, favicon.png,
-notification-icon.png and an expo-assets.config.json app.json fragment.
+Generates: icon.png, play-store-icon.png, adaptive-icon.png,
+android-icon-background.png, android-icon-monochrome.png, splash-icon.png,
+favicon.png, notification-icon.png and an expo-assets.config.json app.json fragment.
 
 Example:
   npx @tigawanna/expo-assets --icon ./logo.svg --out ./assets/images \\

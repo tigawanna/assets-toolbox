@@ -83,6 +83,7 @@ describe("generateExpoAssets", () => {
         "favicon.png",
         "icon.png",
         "notification-icon.png",
+        "play-store-icon.png",
         "splash-icon.png",
       ].sort(),
     );
@@ -92,6 +93,7 @@ describe("generateExpoAssets", () => {
     );
     expect(dimensions).toMatchObject({
       "icon.png": "1024x1024",
+      "play-store-icon.png": "512x512",
       "adaptive-icon.png": "1024x1024",
       "splash-icon.png": "1024x1024",
       "favicon.png": "48x48",

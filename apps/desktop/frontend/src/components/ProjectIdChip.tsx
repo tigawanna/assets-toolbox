@@ -16,7 +16,11 @@ export function agentProjectPrompt(
   const location = projectPath
     ? ` Its project folder is ${projectPath} (toolbox data in ${projectPath}/.assets-toolbox).`
     : "";
-  return `Hi agent — this is project ${projectId} in Assets Toolbox.${location} Use the assets_toolbox MCP with op=call, ${target}, and projectId="${projectId}". Help me make it pop.`;
+  const live =
+    tool === undefined || tool === "studio"
+      ? " For Screenshot Studio, if the assets-toolbox-live MCP server is connected, use its studio_* tools instead, so I can watch and step in. If I only ask for the finished files, pass quiet: true and export them."
+      : "";
+  return `Hi agent — this is project ${projectId} in Assets Toolbox.${location} Use the assets_toolbox MCP with op=call, ${target}, and projectId="${projectId}".${live} Help me make it pop.`;
 }
 
 type CopiedKind = "agent" | "id" | "";

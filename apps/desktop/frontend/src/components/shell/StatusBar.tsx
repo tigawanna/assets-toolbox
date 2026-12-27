@@ -1,5 +1,6 @@
-import { Check, Copy, FolderOpen } from "lucide-react";
+import { Check, Copy, Eye, EyeOff, FolderOpen } from "lucide-react";
 import { VersionStatusItem } from "../../modules/releases/VersionStatusItem";
+import { AgentStatusItem } from "./AgentStatusItem";
 import { PerfStatusItem } from "../../modules/telemetry/PerfStatusItem";
 
 export interface StatusBarProps {
@@ -10,8 +11,11 @@ export interface StatusBarProps {
   projectName?: string;
   projectPath?: string;
   copied: boolean;
+  followingAgent: boolean;
   onCopyAgentPrompt?: () => void;
   onOpenProject?: () => void;
+  /** Absent in the browser preview, where no agent can reach the app. */
+  onToggleFollowAgent?: () => void;
 }
 
 /** Slim editor-style footer: project on the left, runtime facts on the right. */
@@ -23,8 +27,10 @@ export function StatusBar({
   projectName,
   projectPath,
   copied,
+  followingAgent,
   onCopyAgentPrompt,
   onOpenProject,
+  onToggleFollowAgent,
 }: StatusBarProps) {
   return (
     <footer className="statusbar" aria-label="Status">
@@ -57,6 +63,23 @@ export function StatusBar({
             <span>{copied ? "Copied" : "Copy for agent"}</span>
           </button>
         ) : null}
+        {onToggleFollowAgent ? (
+          <button
+            type="button"
+            className={`statusbar-item${followingAgent ? " on" : ""}`}
+            aria-pressed={followingAgent}
+            title="Follow agent: open the page an agent starts editing, so you can watch"
+            onClick={onToggleFollowAgent}
+          >
+            {followingAgent ? (
+              <Eye size={12} aria-hidden="true" />
+            ) : (
+              <EyeOff size={12} aria-hidden="true" />
+            )}
+            <span>Follow agent: {followingAgent ? "on" : "off"}</span>
+          </button>
+        ) : null}
+        <AgentStatusItem />
       </div>
       <div className="statusbar-group">
         <PerfStatusItem />

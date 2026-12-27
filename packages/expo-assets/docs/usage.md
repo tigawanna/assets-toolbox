@@ -41,6 +41,7 @@ npx @tigawanna/expo-assets --icon ./logo.svg --out ./assets/images \
 | File                          |  Size | Purpose                                             |
 | ----------------------------- | ----: | --------------------------------------------------- |
 | `icon.png`                    | 1024² | Main app icon on a brand-color background.          |
+| `play-store-icon.png`         |  512² | Google Play listing icon, uploaded in Play Console. |
 | `adaptive-icon.png`           | 1024² | Android adaptive foreground with safe-zone padding. |
 | `android-icon-background.png` | 1024² | Android adaptive background.                        |
 | `android-icon-monochrome.png` | 1024² | Android 13+ themed icon (white alpha silhouette).   |

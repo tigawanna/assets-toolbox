@@ -41,6 +41,8 @@ export interface StudioMenuActions {
   onPatchNode: (id: string, patch: Record<string, unknown>, label: string) => void;
   onBringToFront?: (id: string) => void;
   onSendToBack?: (id: string) => void;
+  /** Copies a ref to the clicked thing, for pasting to an agent. */
+  onCopyRef?: (targetId: string | null) => void;
 }
 
 export function StudioContextItems({
@@ -57,12 +59,19 @@ export function StudioContextItems({
   onPatchNode,
   onBringToFront,
   onSendToBack,
+  onCopyRef,
 }: {
   targetId: string | null;
   board: BoardRow;
   nodes: StudioNode[];
 } & StudioMenuActions) {
   const node = targetId === null ? undefined : nodes.find((item) => item.id === targetId);
+  const copyRef =
+    onCopyRef === undefined ? null : (
+      <ContextMenuItem data-testid="context-copy-ref" onSelect={() => onCopyRef(targetId)}>
+        Copy ID for agent
+      </ContextMenuItem>
+    );
   if (node !== undefined) {
     return (
       <>
@@ -140,6 +149,7 @@ export function StudioContextItems({
         {onSendToBack === undefined ? null : (
           <ContextMenuItem onSelect={() => onSendToBack(node.id)}>Send to back</ContextMenuItem>
         )}
+        {copyRef}
         <ContextMenuSeparator />
         <ContextMenuItem
           variant="destructive"
@@ -185,6 +195,7 @@ export function StudioContextItems({
           Duplicate
           <ContextMenuShortcut>{duplicateHint}</ContextMenuShortcut>
         </ContextMenuItem>
+        {copyRef}
         <ContextMenuItem
           variant="destructive"
           data-testid="context-delete"
@@ -213,6 +224,7 @@ export function StudioContextItems({
         >
           Duplicate strip
         </ContextMenuItem>
+        {copyRef}
         <ContextMenuItem
           variant="destructive"
           data-testid="context-delete-strip"

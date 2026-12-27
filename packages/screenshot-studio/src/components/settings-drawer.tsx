@@ -162,7 +162,7 @@ export function SettingsDrawer({
               <h3 className="text-sm text-foreground">Embedded mode</h3>
               <p className="text-xs leading-relaxed text-muted-foreground">
                 MCP, server files, and cross-tab live sync are unavailable here. Editing, history,
-                and PNG/ZIP export run locally.
+                and PNG export run locally.
               </p>
             </section>
           </>

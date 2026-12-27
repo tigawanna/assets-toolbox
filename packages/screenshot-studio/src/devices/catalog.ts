@@ -2,6 +2,7 @@ export type DeviceModelId =
   | "phone-punch"
   | "phone-flat"
   | "tablet"
+  | "tablet-portrait"
   | "foldable-open"
   | "foldable-cover"
   | "laptop"
@@ -80,6 +81,9 @@ export const DEVICE_MODELS: Record<DeviceModelId, DeviceModel> = {
     { kind: "camera", x: 500, y: 50, size: 12 },
   ]),
   tablet: model("tablet", "Tablet", "tablet", 16 / 10, 0.022, [
+    { kind: "camera", x: 500, y: 24, size: 10 },
+  ]),
+  "tablet-portrait": model("tablet-portrait", "Tablet · portrait", "tablet", 10 / 16, 0.022, [
     { kind: "camera", x: 500, y: 24, size: 10 },
   ]),
   "foldable-open": model("foldable-open", "Foldable · open", "foldable", 6 / 5, 0.02, [

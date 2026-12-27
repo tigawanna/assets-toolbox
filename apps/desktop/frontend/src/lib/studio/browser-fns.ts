@@ -20,6 +20,7 @@ import {
   createOverlayNode,
   createTextNode,
   defaultBoard,
+  eventGroup,
   MAX_SLICES,
   nextStackZ,
   parseEventSnapshot,
@@ -36,6 +37,8 @@ import {
   applyStoreToBoard,
   applyStoreToCollection,
   cloneSceneCollection,
+  cloneTargetLabel,
+  type CloneFormat,
   duplicateBoardName,
   storeLabel,
   variantBoardName,
@@ -76,7 +79,11 @@ export interface StudioSettings {
   boardFile: string | undefined;
 }
 
-type ProjectRef = { projectId?: string };
+type ProjectRef = {
+  projectId?: string;
+  /** Edits made with the same group are undone together. */
+  group?: string;
+};
 type Fn<Input, Output> = (options: { data: Input }) => Promise<Output>;
 
 const STORAGE_PREFIX = "assets-toolbox:screenshot-studio:";
@@ -323,18 +330,39 @@ function detailObject(detail: string): Record<string, unknown> {
   }
 }
 
-function ensurePreviousSnapshot(snapshot: StudioSnapshot): void {
+/** Renames sit outside the history, so they do not make two states differ. */
+function sameState(a: unknown, b: unknown): boolean {
+  const plain = (value: unknown) =>
+    JSON.stringify(value, (key, item: unknown) => (key === "name" ? undefined : item));
+  return plain(a) === plain(b);
+}
+
+/**
+ * Makes sure undoing the next edit returns to the board as it is now. An agent
+ * can replace a whole board without a history entry (studio.put_board), and old
+ * entries lose their snapshot; undo would then skip back past the current design.
+ */
+function keepRestorePoint(snapshot: StudioSnapshot): void {
+  const { board, nodes } = snapshot;
   const last = snapshot.events.at(-1);
-  if (!last || parseEventSnapshot(last.detail) !== null) return;
-  last.detail = JSON.stringify({
-    ...detailObject(last.detail),
-    board: snapshot.board,
-    nodes: snapshot.nodes,
+  if (last === undefined && nodes.length === 0) return;
+  const recorded = last === undefined ? null : parseEventSnapshot(last.detail);
+  if (recorded !== null && sameState(recorded, { board, nodes })) return;
+  snapshot.events.push({
+    id: crypto.randomUUID(),
+    seq: (last?.seq ?? 0) + 1,
+    ts: new Date().toISOString(),
+    kind: "board",
+    label: "Board before this change",
+    nodeId: board.id,
+    x: 0,
+    y: 0,
+    detail: JSON.stringify({ board, nodes }),
   });
 }
 
 async function commit(
-  projectId: string | undefined,
+  { projectId, group }: ProjectRef,
   options: {
     kind: EventKind;
     label: string;
@@ -346,7 +374,7 @@ async function commit(
   const id = resolveProjectId(projectId);
   return withSerializedProject(id, async () => {
     const snapshot = await loadSnapshot(id);
-    ensurePreviousSnapshot(snapshot);
+    keepRestorePoint(snapshot);
     const seq = (snapshot.events.at(-1)?.seq ?? 0) + 1;
     const event: EventRow = {
       id: crypto.randomUUID(),
@@ -364,6 +392,7 @@ async function commit(
     event.detail = JSON.stringify({
       ...options.detail,
       ...detailObject(event.detail),
+      ...(group === undefined ? {} : { group }),
       board: snapshot.board,
       nodes: snapshot.nodes,
     });
@@ -504,7 +533,7 @@ export const addAsset: Fn<
   if (!data.data.startsWith("data:")) throw new Error("Assets must be data URLs");
   const asset = studioAssetFromImport(data.name, data.mime, data.data);
   const snapshot = await commit(
-    data.projectId,
+    data,
     { kind: "edit", label: `Import ${data.name}`, node: { id: asset.id, x: 0, y: 0 } },
     (current) => current.assets.push(asset),
   );
@@ -515,26 +544,22 @@ export const addDevice: Fn<
   ProjectRef & { model: DeviceModelId; slice?: number; collectionId?: string },
   StudioSnapshot
 > = async ({ data }) =>
-  commit(
-    data.projectId,
-    { kind: "add", label: "Add device", node: { id: "", x: 0, y: 0 } },
-    (snapshot) => {
-      const { collection, frame } = frameFor(snapshot.board, data.collectionId);
-      const node = {
-        ...createDeviceNode(data.model, frame, data.slice ?? 0),
-        collectionId: collection.id,
-        z: nextStackZ(snapshot.nodes),
-      };
-      snapshot.nodes.push(node);
-      const event = snapshot.events.at(-1);
-      if (event) {
-        event.label = `Add ${node.name}`;
-        event.nodeId = node.id;
-        event.x = node.x;
-        event.y = node.y;
-      }
-    },
-  );
+  commit(data, { kind: "add", label: "Add device", node: { id: "", x: 0, y: 0 } }, (snapshot) => {
+    const { collection, frame } = frameFor(snapshot.board, data.collectionId);
+    const node = {
+      ...createDeviceNode(data.model, frame, data.slice ?? 0),
+      collectionId: collection.id,
+      z: nextStackZ(snapshot.nodes),
+    };
+    snapshot.nodes.push(node);
+    const event = snapshot.events.at(-1);
+    if (event) {
+      event.label = `Add ${node.name}`;
+      event.nodeId = node.id;
+      event.x = node.x;
+      event.y = node.y;
+    }
+  });
 
 export const addDevicePair: Fn<
   ProjectRef & {
@@ -546,7 +571,7 @@ export const addDevicePair: Fn<
   StudioSnapshot
 > = async ({ data }) =>
   commit(
-    data.projectId,
+    data,
     { kind: "add", label: "Add device pair", node: { id: "", x: 0, y: 0 } },
     (current) => {
       const { collection, frame } = frameFor(current.board, data.collectionId);
@@ -584,26 +609,22 @@ export const addText: Fn<
   ProjectRef & { role: "headline" | "subtext"; slice?: number; collectionId?: string },
   StudioSnapshot
 > = async ({ data }) =>
-  commit(
-    data.projectId,
-    { kind: "add", label: "Add text", node: { id: "", x: 0, y: 0 } },
-    (current) => {
-      const { collection, frame } = frameFor(current.board, data.collectionId);
-      const node = {
-        ...createTextNode(frame, data.role, data.slice ?? 0),
-        collectionId: collection.id,
-        z: nextStackZ(current.nodes),
-      };
-      current.nodes.push(node);
-      const event = current.events.at(-1);
-      if (event) {
-        event.label = `Add ${node.name}`;
-        event.nodeId = node.id;
-        event.x = node.x;
-        event.y = node.y;
-      }
-    },
-  );
+  commit(data, { kind: "add", label: "Add text", node: { id: "", x: 0, y: 0 } }, (current) => {
+    const { collection, frame } = frameFor(current.board, data.collectionId);
+    const node = {
+      ...createTextNode(frame, data.role, data.slice ?? 0),
+      collectionId: collection.id,
+      z: nextStackZ(current.nodes),
+    };
+    current.nodes.push(node);
+    const event = current.events.at(-1);
+    if (event) {
+      event.label = `Add ${node.name}`;
+      event.nodeId = node.id;
+      event.x = node.x;
+      event.y = node.y;
+    }
+  });
 
 export const addOverlay: Fn<
   ProjectRef & {
@@ -617,34 +638,30 @@ export const addOverlay: Fn<
   },
   StudioSnapshot
 > = async ({ data }) =>
-  commit(
-    data.projectId,
-    { kind: "add", label: "Add overlay", node: { id: "", x: 0, y: 0 } },
-    (current) => {
-      const { collection, frame } = frameFor(current.board, data.collectionId);
-      const target = data.targetId === undefined ? undefined : findNode(current, data.targetId);
-      const node = {
-        ...createOverlayNode(frame, {
-          kind: data.kind,
-          slice: data.slice ?? 0,
-          imageId: data.imageId,
-          assetName: data.assetName,
-          shape: data.shape,
-          target: target ?? null,
-        }),
-        collectionId: collection.id,
-        z: nextStackZ(current.nodes),
-      };
-      current.nodes.push(node);
-      const event = current.events.at(-1);
-      if (event) {
-        event.label = `Add ${node.name}`;
-        event.nodeId = node.id;
-        event.x = node.x;
-        event.y = node.y;
-      }
-    },
-  );
+  commit(data, { kind: "add", label: "Add overlay", node: { id: "", x: 0, y: 0 } }, (current) => {
+    const { collection, frame } = frameFor(current.board, data.collectionId);
+    const target = data.targetId === undefined ? undefined : findNode(current, data.targetId);
+    const node = {
+      ...createOverlayNode(frame, {
+        kind: data.kind,
+        slice: data.slice ?? 0,
+        imageId: data.imageId,
+        assetName: data.assetName,
+        shape: data.shape,
+        target: target ?? null,
+      }),
+      collectionId: collection.id,
+      z: nextStackZ(current.nodes),
+    };
+    current.nodes.push(node);
+    const event = current.events.at(-1);
+    if (event) {
+      event.label = `Add ${node.name}`;
+      event.nodeId = node.id;
+      event.x = node.x;
+      event.y = node.y;
+    }
+  });
 
 export const addShape: Fn<
   ProjectRef & { slice?: number; collectionId?: string },
@@ -663,31 +680,27 @@ export const addLine: Fn<
   },
   StudioSnapshot
 > = async ({ data }) =>
-  commit(
-    data.projectId,
-    { kind: "add", label: "Add line", node: { id: "", x: 0, y: 0 } },
-    (current) => {
-      const { collection, frame } = frameFor(current.board, data.collectionId);
-      const target = data.targetId === undefined ? undefined : findNode(current, data.targetId);
-      const node = {
-        ...createLineNode(frame, {
-          smooth: data.smooth ?? false,
-          slice: data.slice ?? 0,
-          target: target ?? null,
-        }),
-        collectionId: collection.id,
-        z: nextStackZ(current.nodes),
-      };
-      current.nodes.push(node);
-      const event = current.events.at(-1);
-      if (event) {
-        event.label = `Add ${node.name}`;
-        event.nodeId = node.id;
-        event.x = node.x;
-        event.y = node.y;
-      }
-    },
-  );
+  commit(data, { kind: "add", label: "Add line", node: { id: "", x: 0, y: 0 } }, (current) => {
+    const { collection, frame } = frameFor(current.board, data.collectionId);
+    const target = data.targetId === undefined ? undefined : findNode(current, data.targetId);
+    const node = {
+      ...createLineNode(frame, {
+        smooth: data.smooth ?? false,
+        slice: data.slice ?? 0,
+        target: target ?? null,
+      }),
+      collectionId: collection.id,
+      z: nextStackZ(current.nodes),
+    };
+    current.nodes.push(node);
+    const event = current.events.at(-1);
+    if (event) {
+      event.label = `Add ${node.name}`;
+      event.nodeId = node.id;
+      event.x = node.x;
+      event.y = node.y;
+    }
+  });
 
 export const patchNode: Fn<
   ProjectRef & {
@@ -699,7 +712,7 @@ export const patchNode: Fn<
   StudioSnapshot
 > = async ({ data }) => {
   const snapshot = commit(
-    data.projectId,
+    data,
     { kind: data.kind ?? "edit", label: data.label, node: { id: data.id, x: 0, y: 0 } },
     (current) => {
       const existing = findNode(current, data.id);
@@ -724,7 +737,7 @@ export const patchNode: Fn<
 
 export const removeNode: Fn<ProjectRef & { id: string }, StudioSnapshot> = async ({ data }) =>
   commit(
-    data.projectId,
+    data,
     { kind: "remove", label: "Remove node", node: { id: data.id, x: 0, y: 0 } },
     (current) => {
       const node = findNode(current, data.id);
@@ -745,7 +758,7 @@ export const cloneSelectedNode: Fn<
 > = async ({ data }) => {
   let nodeId = "";
   const snapshot = await commit(
-    data.projectId,
+    data,
     { kind: "add", label: "Duplicate node", node: { id: data.id, x: 0, y: 0 } },
     (current) => {
       const existing = findNode(current, data.id);
@@ -775,7 +788,7 @@ export const cloneSelectedNode: Fn<
 
 export const reorderStack: Fn<ProjectRef & { ids: string[] }, StudioSnapshot> = async ({ data }) =>
   commit(
-    data.projectId,
+    data,
     { kind: "edit", label: "Stack layers", node: { id: "", x: 0, y: 0 } },
     (snapshot) => {
       snapshot.nodes = snapshot.nodes.map((node) => {
@@ -791,9 +804,9 @@ export const patchBoard: Fn<
   ProjectRef & Partial<BoardRow> & { collectionId?: string; x?: number; y?: number },
   StudioSnapshot
 > = async ({ data }) => {
-  const { projectId, ...patch } = data;
+  const { projectId, group, ...patch } = data;
   return commit(
-    projectId,
+    { projectId, group },
     { kind: "board", label: "Update board", node: { id: "", x: 0, y: 0 } },
     (snapshot) => {
       const current = snapshot.board;
@@ -915,7 +928,7 @@ export const cloneSlices: Fn<
   StudioSnapshot
 > = async ({ data }) =>
   commit(
-    data.projectId,
+    data,
     { kind: "board", label: "Duplicate slices", node: { id: "", x: 0, y: 0 } },
     (snapshot) => {
       const board = snapshot.board;
@@ -981,7 +994,7 @@ export const deleteSlices: Fn<
   StudioSnapshot
 > = async ({ data }) =>
   commit(
-    data.projectId,
+    data,
     { kind: "board", label: "Delete slices", node: { id: "", x: 0, y: 0 } },
     (snapshot) => {
       const board = snapshot.board;
@@ -1038,7 +1051,7 @@ export const applyStore: Fn<
   StudioSnapshot
 > = async ({ data }) =>
   commit(
-    data.projectId,
+    data,
     { kind: "board", label: "Apply store rules", node: { id: "", x: 0, y: 0 } },
     (snapshot) => {
       const collection = findCollection(snapshot.board, data.collectionId);
@@ -1059,15 +1072,22 @@ export const applyStore: Fn<
   );
 
 export const cloneCollection: Fn<
-  ProjectRef & { collectionId: string; store?: StoreName },
+  ProjectRef & { collectionId: string; store?: StoreName; format?: CloneFormat },
   StudioSnapshot
 > = async ({ data }) =>
   commit(
-    data.projectId,
+    data,
     { kind: "board", label: "Clone collection", node: { id: "", x: 0, y: 0 } },
     (snapshot) => {
       const source = findCollection(snapshot.board, data.collectionId);
-      const next = cloneSceneCollection(snapshot.board, snapshot.nodes, source.id, data.store);
+      const next = cloneSceneCollection(
+        snapshot.board,
+        snapshot.nodes,
+        source.id,
+        data.store,
+        data.format,
+      );
+      const target = cloneTargetLabel(data.store, data.format);
       snapshot.board = next.board;
       snapshot.nodes = next.nodes;
       const added = boardCollections(next.board).at(-1);
@@ -1075,14 +1095,13 @@ export const cloneCollection: Fn<
       if (last) {
         last.nodeId = next.board.id;
         last.label =
-          data.store === undefined
-            ? `Clone ${source.name}`
-            : `Clone ${source.name} for ${storeLabel(data.store)}`;
+          target === undefined ? `Clone ${source.name}` : `Clone ${source.name} for ${target}`;
         last.detail = JSON.stringify({
           ...detailObject(last.detail),
           from: source.id,
           collectionId: added?.id,
           store: data.store,
+          format: data.format,
         });
       }
     },
@@ -1092,7 +1111,7 @@ export const removeCollection: Fn<ProjectRef & { collectionId: string }, StudioS
   data,
 }) =>
   commit(
-    data.projectId,
+    data,
     { kind: "board", label: "Delete collection", node: { id: "", x: 0, y: 0 } },
     (snapshot) => {
       const source = findCollection(snapshot.board, data.collectionId);
@@ -1133,48 +1152,77 @@ export const restoreHistory: Fn<ProjectRef & { seq: number }, StudioSnapshot> = 
   });
 };
 
+/** The layers there were before an "add" event, which may have added a pair of devices. */
+function nodesBeforeAdd(event: EventRow, nodes: StudioNode[]): StudioNode[] {
+  const extra = detailObject(event.detail);
+  const drop = new Set<unknown>([event.nodeId]);
+  if (Array.isArray(extra.ids)) {
+    for (const id of extra.ids) drop.add(id);
+  } else if (typeof extra.android === "string") {
+    const apple = nodes.find((node) => node.id === event.nodeId);
+    const candidates = nodes.filter(
+      (node) => node.type === "device" && node.model === extra.android && node.id !== event.nodeId,
+    );
+    const behind =
+      candidates.find((node) => apple !== undefined && node.z === (apple.z ?? 0) - 1) ??
+      candidates.at(-1);
+    if (behind) drop.add(behind.id);
+  }
+  return nodes.filter((node) => !drop.has(node.id));
+}
+
+/**
+ * Undoes the last edit, or all of the last group. With `group`, it only undoes
+ * that group, and does nothing when someone else made the last edit.
+ */
 export const undoEvent: Fn<ProjectRef, StudioSnapshot> = async ({ data }) => {
   const id = resolveProjectId(data.projectId);
   return withSerializedProject(id, async () => {
     const snapshot = await loadSnapshot(id);
-    if (snapshot.events.length === 0) return snapshot;
-    if (snapshot.events.length === 1) {
-      const name = snapshot.board.name;
-      const next = emptySnapshot(name);
+    const last = snapshot.events.at(-1);
+    if (last === undefined) return snapshot;
+    const group = eventGroup(last.detail);
+    if (data.group !== undefined && group !== data.group) return snapshot;
+
+    const recorded = parseEventSnapshot(last.detail);
+    if (recorded !== null && !sameState(recorded.nodes, snapshot.nodes)) {
+      throw new Error(
+        "The board was replaced after the last recorded change, so nothing was undone",
+      );
+    }
+    let first = snapshot.events.length - 1;
+    while (
+      group !== undefined &&
+      first > 0 &&
+      eventGroup(snapshot.events[first - 1]!.detail) === group
+    ) {
+      first -= 1;
+    }
+    const previous = snapshot.events[first - 1];
+    if (previous !== undefined && parseEventSnapshot(previous.detail) !== null) {
+      return restoreSnapshot(id, snapshot, previous.seq);
+    }
+
+    // No earlier state was recorded, but what an "add" added can be taken out.
+    const start = snapshot.events[first]!;
+    const after = parseEventSnapshot(start.detail);
+    const before =
+      start.kind === "add" ? nodesBeforeAdd(start, after?.nodes ?? snapshot.nodes) : [];
+    if (
+      start.kind !== "add" &&
+      (previous !== undefined || (after?.nodes ?? snapshot.nodes).length > 0)
+    ) {
+      throw new Error("There is nothing earlier to undo");
+    }
+    if (previous === undefined && before.length === 0) {
+      const next = emptySnapshot(snapshot.board.name);
       next.assets = snapshot.assets;
       await replaceProject(id, next);
       return clone(next);
     }
-
-    const previous = snapshot.events.at(-2);
-    const last = snapshot.events.at(-1);
-    if (!previous || !last) return snapshot;
-    if (parseEventSnapshot(previous.detail) !== null) {
-      return restoreSnapshot(id, snapshot, previous.seq);
-    }
-    if (last.kind !== "add") throw new Error("This event has no restore point");
-
-    const after = parseEventSnapshot(last.detail);
-    const extra = detailObject(last.detail);
-    const drop = new Set<string>([last.nodeId]);
-    if (Array.isArray(extra.ids)) {
-      for (const id of extra.ids) if (typeof id === "string") drop.add(id);
-    }
-    const source = after?.nodes ?? snapshot.nodes;
-    if (!Array.isArray(extra.ids) && typeof extra.android === "string") {
-      const apple = source.find((node) => node.id === last.nodeId);
-      const candidates = source.filter(
-        (node) => node.type === "device" && node.model === extra.android && node.id !== last.nodeId,
-      );
-      const behind =
-        apple === undefined
-          ? candidates.at(-1)
-          : (candidates.find((node) => node.z === (apple.z ?? 0) - 1) ?? candidates.at(-1));
-      if (behind) drop.add(behind.id);
-    }
     snapshot.board = after?.board ?? snapshot.board;
-    snapshot.nodes = source.filter((node) => !drop.has(node.id));
-    snapshot.events = snapshot.events.filter((event) => event.id !== last.id);
+    snapshot.nodes = before;
+    snapshot.events = snapshot.events.slice(0, first);
     await replaceProject(id, snapshot);
     return clone(snapshot);
   });

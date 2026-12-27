@@ -1,3 +1,4 @@
+import type { CloneFormat } from "@/lib/store-rules";
 import { createContext, useContext, type ReactNode } from "react";
 
 import type { ProjectSummary, StudioSettings } from "@/core/types";
@@ -138,6 +139,8 @@ export interface CloneCollectionInput {
   projectId: string;
   collectionId: string;
   store?: StoreName;
+  /** A copy in Google Play's tablet or Chromebook size. Takes the place of `store`. */
+  format?: CloneFormat;
 }
 
 export interface RemoveCollectionInput {
@@ -166,6 +169,12 @@ export interface StudioLifecycle {
  * Browser-safe host port. Inputs and results are plain values; TanStack Start's
  * `{ data }` server-function calling convention stays in host adapters.
  */
+/** One exported PNG. */
+export interface StudioExportFile {
+  name: string;
+  dataUrl: string;
+}
+
 export interface StudioHostApi {
   boards: {
     listBoards(): Promise<ProjectSummary[]>;
@@ -203,7 +212,8 @@ export interface StudioHostApi {
     deleteSlices(input: SliceRangeInput): Promise<StudioSnapshot>;
   };
   history: {
-    undoEvent(input: { projectId: string }): Promise<StudioSnapshot>;
+    /** With `group`, undoes that group only, and nothing if the last edit is not part of it. */
+    undoEvent(input: { projectId: string; group?: string }): Promise<StudioSnapshot>;
     restoreHistory(input: RestoreHistoryInput): Promise<StudioSnapshot>;
   };
   subscribe(
@@ -214,8 +224,10 @@ export interface StudioHostApi {
   /** Hosts that persist exports themselves (e.g. the desktop app) can replace browser downloads. */
   export?: {
     /** A null result means the host cannot persist exports; use a browser download. */
-    saveZip(name: string, dataURL: string, projectId?: string): Promise<string | null>;
+    saveFiles(files: StudioExportFile[], projectId?: string): Promise<string | null>;
   };
+  /** Copies text the host's way, and tells the user. Without it the browser clipboard is used. */
+  copyText?(text: string): Promise<void>;
   /** Optional in-app browser for images in the project folder or standard picture folders. */
   files?: {
     pickImageFiles?(): Promise<File[] | null>;

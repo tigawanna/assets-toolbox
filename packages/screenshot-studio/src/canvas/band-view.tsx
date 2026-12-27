@@ -4,7 +4,8 @@ import { useImage } from "@/canvas/use-image";
 import { bandSelectionId, type SliceBand } from "@/lib/bands";
 import { assetUrl, type AssetRow } from "@/lib/studio";
 
-function coverFit(
+/** Where to draw an image so it fills the box without stretching. The caller clips what sticks out. */
+export function coverFit(
   image: HTMLImageElement,
   box: { x: number; y: number; width: number; height: number },
 ) {

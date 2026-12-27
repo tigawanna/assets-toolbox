@@ -13,6 +13,17 @@ import type {
 } from "./types";
 import { isProjectId } from "./types";
 
+/** Lets the store tell a page's own saves from anyone else's. */
+export interface SaveDocumentOptions {
+  /** The page doing the saving. */
+  page?: ToolId;
+  /** `updatedAt` of the version the edit started from; see DocumentConflictError. */
+  base?: string;
+}
+
+/** The document was changed by someone else since `base`. Load it and merge. */
+export class DocumentConflictError extends Error {}
+
 export interface AddAssetInput {
   name: string;
   mime: string;
@@ -20,6 +31,10 @@ export interface AddAssetInput {
   kind?: AssetRecord["kind"];
   origin?: AssetRecord["origin"];
   tags?: string[];
+  /** Overwrite the asset with the same name and origin tool instead of adding one. */
+  replace?: boolean;
+  width?: number;
+  height?: number;
 }
 
 export interface ProjectClient {
@@ -36,7 +51,12 @@ export interface ProjectClient {
   renameProject(id: ProjectId, name: string): Promise<ProjectSummary>;
   deleteProject(id: ProjectId): Promise<void>;
   getDocument<T>(projectId: ProjectId, tool: ToolId): Promise<ModuleRecord<T> | null>;
-  saveDocument<T>(projectId: ProjectId, tool: ToolId, data: T): Promise<ModuleRecord<T>>;
+  saveDocument<T>(
+    projectId: ProjectId,
+    tool: ToolId,
+    data: T,
+    options?: SaveDocumentOptions,
+  ): Promise<ModuleRecord<T>>;
   listAssets(projectId: ProjectId): Promise<AssetRecord[]>;
   addAsset(projectId: ProjectId, input: AddAssetInput): Promise<AssetRecord>;
   getAssetBlob(projectId: ProjectId, assetId: AssetId): Promise<string>;

@@ -664,7 +664,7 @@ export function Inspector({
                     ) : null}
                   </div>
                 </CollapsibleSection>
-                <CollapsibleSection title={`Points (${node.points.length})`}>
+                <CollapsibleSection title={`Points (${node.points.length})`} panelId="Points">
                   <ActionGroup>
                     <ActionRow
                       icon={Plus}

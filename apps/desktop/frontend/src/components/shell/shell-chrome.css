@@ -346,6 +346,30 @@ button.statusbar-item:focus-visible {
   outline: 1px solid var(--accent);
 }
 
+button.statusbar-item.on {
+  color: var(--accent);
+}
+
+.agent-status.working {
+  color: var(--primary);
+}
+
+.agent-status.working svg {
+  animation: agent-working 1.2s ease-in-out infinite alternate;
+}
+
+@keyframes agent-working {
+  to {
+    opacity: 0.35;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .agent-status.working svg {
+    animation: none;
+  }
+}
+
 .statusbar-item.muted {
   color: var(--text-subtle);
 }

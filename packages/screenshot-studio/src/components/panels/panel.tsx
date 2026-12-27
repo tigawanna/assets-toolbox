@@ -1,8 +1,9 @@
 "use client";
 
 import { ChevronDown, type LucideIcon } from "lucide-react";
-import { useId, useState, type ReactNode } from "react";
+import { useId, type ReactNode } from "react";
 
+import { usePanelOpen } from "@/lib/panel-state";
 import { cn } from "@/lib/utils";
 
 export function Panel({
@@ -30,7 +31,7 @@ export function Panel({
   dataTour?: string;
   children: ReactNode;
 }) {
-  const [open, setOpen] = useState(defaultOpen);
+  const [open, setOpen] = usePanelOpen(`panel:${title}`, defaultOpen);
   const bodyId = useId();
 
   const heading = (
@@ -120,6 +121,7 @@ export function SectionLabel({
 
 export function CollapsibleSection({
   title,
+  panelId = title,
   count,
   defaultOpen = true,
   className,
@@ -128,6 +130,8 @@ export function CollapsibleSection({
   children,
 }: {
   title: string;
+  /** What its open state is remembered under, for a title that changes. */
+  panelId?: string;
   count?: number | string;
   defaultOpen?: boolean;
   className?: string;
@@ -135,7 +139,7 @@ export function CollapsibleSection({
   dataTour?: string;
   children: ReactNode;
 }) {
-  const [open, setOpen] = useState(defaultOpen);
+  const [open, setOpen] = usePanelOpen(`section:${panelId}`, defaultOpen);
   const bodyId = useId();
 
   return (

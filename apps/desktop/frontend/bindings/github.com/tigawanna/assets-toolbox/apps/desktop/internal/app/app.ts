@@ -180,7 +180,7 @@ export function SaveAssetSetToProject(jobID: string, projectID: string, tool: st
 }
 
 /**
- * SaveProjectExport writes one browser-generated file (SVG, PNG or ZIP) into
+ * SaveProjectExport writes one browser-generated file (SVG, PNG or WAV) into
  * the current project's folder and returns its absolute path. The WebView only
  * supplies a data URL; Go resolves and validates the destination.
  */

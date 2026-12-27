@@ -542,6 +542,7 @@ const PROJECT_TOOL_ROUTE: Record<string, string> = {
   "cabra-sound": "sound",
   "expo-assets": "expo",
   "brand-assets": "brand",
+  "og-images": "og",
   "social-inspect": "inspect",
   "ai-generate": "ai",
 };

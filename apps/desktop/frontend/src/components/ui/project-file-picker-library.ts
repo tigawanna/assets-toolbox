@@ -22,6 +22,7 @@ export function sortLibraryAssets(assets: AssetRecord[]): AssetRecord[] {
 const TOOL_NAMES: Record<ToolId, string> = {
   compose: "Icon Compose",
   brand: "Brand Assets",
+  og: "OG Images",
   expo: "Expo Assets",
   studio: "Screenshot Studio",
   "web-store": "Web Store Shots",

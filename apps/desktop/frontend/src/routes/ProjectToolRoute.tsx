@@ -6,6 +6,7 @@ import { ProjectProvider } from "../lib/projects/context";
 import { getProjectClient, setActiveProjectId } from "../lib/projects/client";
 import { isProjectId, isToolId, type ToolId } from "../lib/projects/types";
 import { saveStudioTemplate } from "../lib/studio-templates";
+import { setLiveBoard } from "../lib/studio/live-board";
 import { DesktopStudioProvider } from "../lib/studio/runtime";
 import { StudioTemplates } from "../components/StudioTemplates";
 import { ToolTourHost } from "../components/ToolTourHost";
@@ -17,6 +18,9 @@ const CabraSoundRoute = lazy(() =>
 );
 const BrandAssetsRoute = lazy(() =>
   import("./BrandAssetsRoute").then((module) => ({ default: module.BrandAssetsRoute })),
+);
+const OgImagesRoute = lazy(() =>
+  import("./OgImagesRoute").then((module) => ({ default: module.OgImagesRoute })),
 );
 const ExpoAssetsRoute = lazy(() =>
   import("./ExpoAssetsRoute").then((module) => ({ default: module.ExpoAssetsRoute })),
@@ -74,6 +78,12 @@ function ProjectTool({ tool, projectId }: { tool: ToolId; projectId: `p_${string
       return (
         <ToolTourHost slug="brand">
           <BrandAssetsRoute />
+        </ToolTourHost>
+      );
+    case "og":
+      return (
+        <ToolTourHost slug="og">
+          <OgImagesRoute />
         </ToolTourHost>
       );
     case "expo":
@@ -142,6 +152,7 @@ function ProjectStudio({ projectId }: { projectId: `p_${string}` }) {
             projectId={projectId}
             embedded
             onReady={onReady}
+            onLive={setLiveBoard}
             onHome={onHome}
             onSaveTemplate={onSaveTemplate}
             reloadKey={templateReloadKey}

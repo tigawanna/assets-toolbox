@@ -14,6 +14,7 @@ import {
   loadSettings,
   loadStudio,
   patchNode,
+  putStudio,
   renameBoard,
   undoEvent,
 } from "./browser-fns";
@@ -153,5 +154,55 @@ describe("browser-local Screenshot Studio adapter", () => {
     const snapshot = await addShape({ data: { projectId: board.id } });
     expect(snapshot.nodes).toHaveLength(1);
     expect(snapshot.nodes[0]?.type).toBe("shape");
+  });
+});
+
+describe("undo", () => {
+  const start = async (name: string) => (await createBoard({ data: { name } })).id;
+  const add = (projectId: string, group?: string) =>
+    addText({ data: { projectId, group, role: "headline" } });
+  const undo = (projectId: string, group?: string) => undoEvent({ data: { projectId, group } });
+
+  it("returns to a board an agent replaced without a history entry", async () => {
+    const projectId = await start("Replaced");
+    const old = await add(projectId);
+    const other = await start("Other");
+    const design = (await add(other)).nodes;
+    await putStudio({ data: { projectId, snapshot: { ...old, nodes: design } } });
+
+    await expect(undo(projectId)).rejects.toThrow("nothing was undone");
+    const id = design[0]!.id;
+    await patchNode({ data: { projectId, id, patch: { x: 5 }, label: "Move" } });
+    expect((await undo(projectId)).nodes).toEqual(design);
+    expect((await loadStudio({ data: { projectId } })).nodes).toEqual(design);
+  });
+
+  it("never empties a board that has no earlier state", async () => {
+    const source = await start("Source");
+    await add(source);
+    const copy = await cloneBoard({ data: { projectId: source } });
+    await expect(undo(copy.id)).rejects.toThrow("nothing earlier");
+    expect((await loadStudio({ data: { projectId: copy.id } })).nodes).toHaveLength(1);
+  });
+
+  it("takes a group back in one step, and only the group", async () => {
+    const projectId = await start("Group");
+    const mine = await add(projectId);
+    await add(projectId, "g1");
+    await add(projectId, "g1");
+    expect((await undo(projectId)).nodes).toEqual(mine.nodes);
+
+    await add(projectId, "g2");
+    const user = await add(projectId);
+    expect((await undo(projectId, "g2")).nodes).toEqual(user.nodes);
+    expect((await undo(projectId)).nodes).toHaveLength(2);
+    expect((await undo(projectId, "g2")).nodes).toEqual(mine.nodes);
+  });
+
+  it("empties a board whose first edits were one group", async () => {
+    const projectId = await start("First");
+    await add(projectId, "g1");
+    await add(projectId, "g1");
+    expect((await undo(projectId)).nodes).toEqual([]);
   });
 });

@@ -96,6 +96,8 @@ export interface ShapeNode extends BaseNode {
   radius: number;
   /** When set, the asset fills the shape instead of a flat colour. */
   imageId?: string;
+  /** "cover" crops the image to the shape. Without it the image stretches to fit. */
+  imageFit?: "cover";
 }
 
 export interface LineNode extends BaseNode {
@@ -559,6 +561,16 @@ export function parseNode(value: string): StudioNode {
 export interface EventSnapshot {
   board: BoardRow;
   nodes: StudioNode[];
+}
+
+/** The group an edit belongs to, if any. A group is undone as one step. */
+export function eventGroup(detail: string): string | undefined {
+  try {
+    const parsed = JSON.parse(detail) as { group?: unknown } | null;
+    return typeof parsed?.group === "string" ? parsed.group : undefined;
+  } catch {
+    return undefined;
+  }
 }
 
 export function parseEventSnapshot(detail: string): EventSnapshot | null {

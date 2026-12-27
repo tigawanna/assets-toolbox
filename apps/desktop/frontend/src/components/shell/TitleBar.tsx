@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { ChevronRight, PanelLeft } from "lucide-react";
+import { Check, ChevronRight, PanelLeft } from "lucide-react";
 import { Menubar } from "radix-ui";
 
 import type { ToolPackage } from "../../lib/catalog";
@@ -19,6 +19,7 @@ export interface ShellCommands {
   forward: () => void;
   toggleSidebar: () => void;
   toggleTheme: () => void;
+  toggleFollowAgent: () => void;
   showShortcuts: () => void;
   replayTour: () => void;
   copyAgentPrompt: () => void;
@@ -36,6 +37,7 @@ export interface TitleBarProps {
   activePinned: boolean;
   hasTabs: boolean;
   canQuit: boolean;
+  followingAgent: boolean;
   themeLabel: string;
   unseenChangelog: boolean;
   version?: string;
@@ -97,6 +99,7 @@ export function TitleBar({
   activePinned,
   hasTabs,
   canQuit,
+  followingAgent,
   themeLabel,
   unseenChangelog,
   version,
@@ -181,6 +184,16 @@ export function TitleBar({
             {sidebarCollapsed ? "Expand sidebar" : "Collapse sidebar"}
           </Item>
           <Item onSelect={commands.toggleTheme}>Switch to {themeLabel} theme</Item>
+          <Menubar.CheckboxItem
+            className="menu-item"
+            checked={followingAgent}
+            onCheckedChange={commands.toggleFollowAgent}
+          >
+            <span className="menu-item-label">Follow agent edits</span>
+            <Menubar.ItemIndicator className="menu-item-shortcut">
+              <Check size={13} aria-hidden="true" />
+            </Menubar.ItemIndicator>
+          </Menubar.CheckboxItem>
           <Separator />
           <Item onSelect={() => commands.open(projectBase ? `${projectBase}/logs` : "/logs")}>
             Logs

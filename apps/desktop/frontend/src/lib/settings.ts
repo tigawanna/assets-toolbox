@@ -18,6 +18,7 @@ const STORAGE_KEYS = [
   "assets-toolbox-text",
   "assets-toolbox-custom-themes",
   "assets-toolbox-sidebar",
+  "assets-toolbox-follow-agent",
 ] as const;
 
 interface SettingsPayload {
@@ -120,7 +121,7 @@ export function applyGlobalSettings(values: Record<string, unknown>): AppliedSet
       }
       if (key === "assets-toolbox-custom-themes") applied.customThemes = true;
       else if (key === "assets-toolbox-sidebar") applied.sidebar = true;
-      else applied.appearance = true;
+      else if (key !== "assets-toolbox-follow-agent") applied.appearance = true;
     }
   });
   window.dispatchEvent(new Event(SETTINGS_APPLIED_EVENT));

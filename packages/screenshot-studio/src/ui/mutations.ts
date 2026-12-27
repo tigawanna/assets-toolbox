@@ -23,6 +23,35 @@ import type {
 } from "@/ui/capabilities";
 import type { BoardRow, StudioNode, StudioSnapshot } from "@/lib/studio";
 
+/** An agent's edit, shown on the canvas as it happens. */
+export interface AgentEdit {
+  /** Layer id, or a strip's selection id. */
+  id: string;
+  /** Short words for the tag beside it, such as "Moving". */
+  label: string;
+  /** Where the layer is going. It glides there before the edit is saved. */
+  to?: { x?: number; y?: number; rotation?: number; opacity?: number };
+}
+
+type ShowEdit = (edit: AgentEdit) => Promise<void>;
+
+/** The edits an agent makes, so a run of them can be undone as one. */
+export type StudioEdits = Pick<
+  StudioMutations,
+  | "patchNode"
+  | "removeNode"
+  | "patchBoard"
+  | "addDevice"
+  | "addText"
+  | "addOverlay"
+  | "addLine"
+  | "addAsset"
+  | "cloneSelectedNode"
+  | "reorderStack"
+  | "cloneCollection"
+  | "removeCollection"
+>;
+
 type WithoutProject<T> = Omit<T, "projectId">;
 type SnapshotResult<T> = T | null;
 
@@ -44,6 +73,9 @@ export interface StudioMutations {
   commands: {
     fitCamera: () => void;
     subscribeFitCamera: (callback: () => void) => () => void;
+    /** Resolves when the motion ends, at once when no canvas is on screen. */
+    showEdit: ShowEdit;
+    subscribeShowEdit: (callback: ShowEdit) => () => void;
   };
   patchNode(
     input: WithoutProject<PatchNodeInput>,
@@ -82,7 +114,10 @@ export interface StudioMutations {
   ): Promise<SnapshotResult<StudioSnapshot>>;
   cloneSlices(input: WithoutProject<SliceRangeInput>): Promise<SnapshotResult<StudioSnapshot>>;
   deleteSlices(input: WithoutProject<SliceRangeInput>): Promise<SnapshotResult<StudioSnapshot>>;
-  undo(): Promise<SnapshotResult<StudioSnapshot>>;
+  /** Undoes the last edit or group. With `group`, only that group. */
+  undo(group?: string): Promise<SnapshotResult<StudioSnapshot>>;
+  /** The same edits, tagged so that one undo takes them all back. */
+  grouped(group: string): StudioEdits;
   restore(input: WithoutProject<RestoreHistoryInput>): Promise<SnapshotResult<StudioSnapshot>>;
 }
 
@@ -112,6 +147,7 @@ export function createStudioMutations({
   let latestSeq = 0;
   const subscriptions = new Set<() => void>();
   const fitCameraListeners = new Set<() => void>();
+  const showEditListeners = new Set<ShowEdit>();
 
   const isCurrent = (expected = generation) => !disposed && expected === generation;
 
@@ -148,6 +184,14 @@ export function createStudioMutations({
     if (!isCurrent(expected)) return;
     mutationFailed = true;
     lastError = cause;
+  }
+
+  /**
+   * A failed read leaves nothing unsaved. Counting it as a failed save would
+   * make flush() report unsaved work, and hosts then block leaving the board.
+   */
+  function recordLoadFailure(cause: unknown, expected: number): void {
+    if (isCurrent(expected)) lastError = cause;
   }
 
   function serialize<T>(expected: number, work: () => Promise<T>): Promise<T | null> {
@@ -216,6 +260,9 @@ export function createStudioMutations({
 
   async function hydrate(): Promise<boolean> {
     const endOperation = beginOperation();
+    // Loading also reopens a disposed board: hosts that keep tabs alive run the
+    // screen's cleanup when a tab is hidden, then show it with this same object.
+    disposed = false;
     const expected = beginGeneration();
     mutationFailed = false;
     lastError = null;
@@ -230,7 +277,7 @@ export function createStudioMutations({
       latestSeq = latestSequence(snapshot);
       return true;
     } catch (cause: unknown) {
-      recordFailure(cause, expected);
+      recordLoadFailure(cause, expected);
       throw cause;
     } finally {
       endOperation();
@@ -252,7 +299,7 @@ export function createStudioMutations({
         return snapshot;
       });
     } catch (cause: unknown) {
-      recordFailure(cause, expected);
+      recordLoadFailure(cause, expected);
       throw cause;
     }
   }
@@ -275,7 +322,7 @@ export function createStudioMutations({
         })) ?? false
       );
     } catch (cause: unknown) {
-      recordFailure(cause, expected);
+      recordLoadFailure(cause, expected);
       throw cause;
     } finally {
       endOperation();
@@ -311,6 +358,7 @@ export function createStudioMutations({
     for (const unsubscribe of subscriptions) unsubscribe();
     subscriptions.clear();
     fitCameraListeners.clear();
+    showEditListeners.clear();
     void collections.clear().catch(() => {
       // The projection is unreachable after disposal; cleanup is best-effort.
     });
@@ -337,16 +385,55 @@ export function createStudioMutations({
         return snapshot;
       });
     } catch (cause: unknown) {
-      recordFailure(cause, expected);
+      // The board was not touched, so there is no unsaved work to warn about.
+      recordLoadFailure(cause, expected);
       throw cause;
     } finally {
       endOperation();
     }
   }
 
-  const scoped = <T extends object>(input: T): T & { projectId: string } => ({
-    projectId,
-    ...input,
+  type Scope = { projectId: string; group?: string };
+  const scopeTo =
+    (scope: Scope) =>
+    <T extends object>(input: T): T & Scope => ({ ...scope, ...input });
+  const scoped = scopeTo({ projectId });
+
+  const edits = (scoped: ReturnType<typeof scopeTo>): StudioEdits => ({
+    patchNode: (input, optimisticNode) =>
+      persistLive(
+        () => api.nodesAssets.patchNode(scoped(input)),
+        optimisticNode === undefined ? undefined : () => collections.replaceNode(optimisticNode),
+      ),
+    removeNode: (input) =>
+      persistLive(
+        () => api.nodesAssets.removeNode(scoped(input)),
+        () => collections.dropNode(input.id),
+      ),
+    patchBoard: (input, optimisticBoard) =>
+      persistLive(
+        () => api.document.patchBoard(scoped(input)),
+        optimisticBoard === undefined ? undefined : () => collections.replaceBoard(optimisticBoard),
+      ),
+    addDevice: (input) => persist(() => api.nodesAssets.addDevice(scoped(input))),
+    addText: (input) => persist(() => api.nodesAssets.addText(scoped(input))),
+    addOverlay: (input) => persist(() => api.nodesAssets.addOverlay(scoped(input))),
+    addLine: (input) => persist(() => api.nodesAssets.addLine(scoped(input))),
+    addAsset: (input) => persist(() => api.nodesAssets.addAsset(scoped(input))),
+    cloneSelectedNode: (input) => persist(() => api.nodesAssets.cloneSelectedNode(scoped(input))),
+    reorderStack: (input, optimisticNodes) =>
+      persistLive(
+        () => api.nodesAssets.reorderStack(scoped(input)),
+        optimisticNodes === undefined ? undefined : () => collections.replaceNodes(optimisticNodes),
+      ),
+    cloneCollection: (input) => persist(() => api.stripsSlices.cloneCollection(scoped(input))),
+    removeCollection: (input, optimisticProjection) =>
+      persistLive(
+        () => api.stripsSlices.removeCollection(scoped(input)),
+        optimisticProjection === undefined
+          ? undefined
+          : () => collections.replaceProjection(optimisticProjection),
+      ),
   });
 
   return {
@@ -383,54 +470,32 @@ export function createStudioMutations({
         fitCameraListeners.add(callback);
         return () => fitCameraListeners.delete(callback);
       },
+      async showEdit(edit) {
+        await Promise.all([...showEditListeners].map((callback) => callback(edit)));
+      },
+      subscribeShowEdit(callback) {
+        showEditListeners.add(callback);
+        return () => showEditListeners.delete(callback);
+      },
     },
-    patchNode: (input, optimisticNode) =>
-      persistLive(
-        () => api.nodesAssets.patchNode(scoped(input)),
-        optimisticNode === undefined ? undefined : () => collections.replaceNode(optimisticNode),
-      ),
-    removeNode: (input) =>
-      persistLive(
-        () => api.nodesAssets.removeNode(scoped(input)),
-        () => collections.dropNode(input.id),
-      ),
+    ...edits(scoped),
     renameBoard: (input) => persist(() => api.document.renameBoard(scoped(input))),
-    patchBoard: (input, optimisticBoard) =>
-      persistLive(
-        () => api.document.patchBoard(scoped(input)),
-        optimisticBoard === undefined ? undefined : () => collections.replaceBoard(optimisticBoard),
-      ),
     replaceSnapshot: (snapshot) => {
       if (api.document.replaceSnapshot === undefined) {
         throw new Error("This host does not support snapshot replacement");
       }
       return persist(() => api.document.replaceSnapshot!({ projectId, snapshot }));
     },
-    addDevice: (input) => persist(() => api.nodesAssets.addDevice(scoped(input))),
     addDevicePair: (input) => persist(() => api.nodesAssets.addDevicePair(scoped(input))),
-    addText: (input) => persist(() => api.nodesAssets.addText(scoped(input))),
     addShape: (input) => persist(() => api.nodesAssets.addShape(scoped(input))),
-    addOverlay: (input) => persist(() => api.nodesAssets.addOverlay(scoped(input))),
-    addLine: (input) => persist(() => api.nodesAssets.addLine(scoped(input))),
-    addAsset: (input) => persist(() => api.nodesAssets.addAsset(scoped(input))),
-    cloneSelectedNode: (input) => persist(() => api.nodesAssets.cloneSelectedNode(scoped(input))),
-    reorderStack: (input, optimisticNodes) =>
-      persistLive(
-        () => api.nodesAssets.reorderStack(scoped(input)),
-        optimisticNodes === undefined ? undefined : () => collections.replaceNodes(optimisticNodes),
-      ),
     applyStore: (input) => persist(() => api.stripsSlices.applyStore(scoped(input))),
-    cloneCollection: (input) => persist(() => api.stripsSlices.cloneCollection(scoped(input))),
-    removeCollection: (input, optimisticProjection) =>
-      persistLive(
-        () => api.stripsSlices.removeCollection(scoped(input)),
-        optimisticProjection === undefined
-          ? undefined
-          : () => collections.replaceProjection(optimisticProjection),
-      ),
     cloneSlices: (input) => persist(() => api.stripsSlices.cloneSlices(scoped(input))),
     deleteSlices: (input) => persist(() => api.stripsSlices.deleteSlices(scoped(input))),
-    undo: () => replaceFromHost(() => api.history.undoEvent({ projectId })),
+    undo: (group) =>
+      replaceFromHost(() =>
+        api.history.undoEvent(group === undefined ? { projectId } : { projectId, group }),
+      ),
+    grouped: (group) => edits(scopeTo({ projectId, group })),
     restore: (input) => replaceFromHost(() => api.history.restoreHistory(scoped(input))),
   };
 }

@@ -17,6 +17,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"strconv"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -76,6 +77,10 @@ type App struct {
 	emit         func(context.Context, string, ...interface{}) // emits an event to the frontend
 	eventCleanup []func()                                      // unsubscribes the listeners bindRuntime added; run on shutdown
 
+	// "Follow agent"; see follow.go.
+	followTiming        followTiming // how long each step waits
+	followNoWindowUntil atomic.Int64 // Unix nanoseconds; edits skip the wait until then
+
 	// Asset generation.
 	assetManager  *assetgen.Manager  // generates Expo and brand asset sets natively
 	directories   *directories.Store // last folder used by the open/save dialogs, remembered across launches
@@ -86,6 +91,8 @@ type App struct {
 	mcpBridgeMu       sync.Mutex                      // guards mcpBridgeRequests
 	mcpBridgeRequests map[string]chan mcpBridgeResult // in-flight "mcp:request" calls to the frontend, by request id, awaiting "mcp:response"
 	mcpBridgeSeq      uint64                          // last bridge request id (atomic)
+	quietCalls        atomic.Int32                    // running calls whose agent asked not to open pages, see follow.go
+	liveMCPURL        atomic.Value                    // string; where agents reach the running app, see live_mcp.go
 	mcpLogMu          sync.Mutex                      // guards mcpLog
 	mcpLog            []mcpLogEntry                   // recent MCP tool calls (capped at mcpLogLimit), persisted and shown in the MCP page
 
@@ -97,6 +104,15 @@ type App struct {
 func (a *App) setLogger(logger *slog.Logger) {
 	a.logger = logger
 }
+
+const (
+	// studioChangedEvent tells an open Studio board to load what an agent, or
+	// any other process, just wrote to it.
+	studioChangedEvent  = "studio:changed"
+	studioWatchInterval = 400 * time.Millisecond
+	// documentChangedEvent is the same for every other tool page.
+	documentChangedEvent = "document:changed"
+)
 
 type mcpBridgeResult struct {
 	result any
@@ -120,6 +136,7 @@ func New() *App {
 		quit:              func(context.Context) {},
 		emit:              func(context.Context, string, ...interface{}) {},
 		flushTimeout:      3 * time.Second,
+		followTiming:      defaultFollowTiming,
 		assetManager:      newAssetManager(),
 		directories:       directories.NewStore(directories.DefaultPath()),
 		assetInputs:       make(map[string]string),
@@ -172,6 +189,34 @@ func (a *App) bindRuntime(app *application.App) {
 			}),
 		)
 	}
+	watchCtx, stopWatch := context.WithCancel(ctx)
+	a.eventCleanup = append(a.eventCleanup,
+		app.Event.On("studio:watch", func(event *application.CustomEvent) {
+			a.projects.WatchStudio(firstString(eventArgs(event)))
+		}),
+		app.Event.On("studio:unwatch", func(event *application.CustomEvent) {
+			a.projects.UnwatchStudio(firstString(eventArgs(event)))
+		}),
+		app.Event.On("document:watch", func(event *application.CustomEvent) {
+			projectID, page, _ := strings.Cut(firstString(eventArgs(event)), "/")
+			a.projects.WatchDocument(projectID, page)
+		}),
+		app.Event.On("document:unwatch", func(event *application.CustomEvent) {
+			projectID, page, _ := strings.Cut(firstString(eventArgs(event)), "/")
+			a.projects.UnwatchDocument(projectID, page)
+		}),
+		stopWatch,
+	)
+	go newFollower(a).run(watchCtx)
+	go a.projects.RunStudioWatch(watchCtx, studioWatchInterval, func(change projects.StudioChange) {
+		a.emit(ctx, studioChangedEvent, change)
+	})
+	go a.projects.RunDocumentWatch(watchCtx, studioWatchInterval, func(change projects.DocumentChange) {
+		a.emit(ctx, documentChangedEvent, change)
+	})
+	go a.projects.RunLibraryWatch(watchCtx, studioWatchInterval, func(projectID string) {
+		a.emit(ctx, "assets:changed", projectID)
+	})
 	a.eventCleanup = append(a.eventCleanup,
 		app.Event.On("mcp:response", func(event *application.CustomEvent) {
 			data := eventArgs(event)
@@ -200,6 +245,15 @@ func (a *App) bindRuntime(app *application.App) {
 	)
 }
 
+// firstString returns an event's first argument, or "" if it is not a string.
+func firstString(args []interface{}) string {
+	if len(args) == 0 {
+		return ""
+	}
+	value, _ := args[0].(string)
+	return value
+}
+
 // eventArgs restores v2's variadic event payloads from a v3 CustomEvent.
 // v3 packs multiple Emit arguments into a single []any in Data.
 func eventArgs(event *application.CustomEvent) []interface{} {
@@ -213,10 +267,9 @@ func eventArgs(event *application.CustomEvent) []interface{} {
 	}
 }
 
-// mcpBridge asks the frontend to run a tool whose state still lives in the
-// WebView (Studio boards) and waits for the response event. Global templates
-// are Go-backed now and no longer use this bridge.
-func (a *App) mcpBridge(tool string, args map[string]any) (any, error) {
+// mcpBridge asks the window to run a tool on the board it has open and waits
+// for the response event; see live_mcp.go.
+func (a *App) mcpBridge(tool string, args map[string]any, timeout time.Duration) (any, error) {
 	if a.emit == nil {
 		return nil, fmt.Errorf("frontend bridge is unavailable")
 	}
@@ -234,8 +287,8 @@ func (a *App) mcpBridge(tool string, args map[string]any) (any, error) {
 	select {
 	case response := <-channel:
 		return response.result, response.err
-	case <-time.After(3 * time.Second):
-		return nil, fmt.Errorf("frontend bridge timed out for %s", tool)
+	case <-time.After(timeout):
+		return nil, fmt.Errorf("the app window did not answer %s in time", tool)
 	}
 }
 

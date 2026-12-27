@@ -1,9 +1,12 @@
 import type { StudioFlush, StudioHostApi } from "@tigawanna/screenshot-studio/ui";
 
+import { copyText } from "../dev-error-report";
 import { completeDesktopFlush, onDesktopFlush, setDesktopModuleActive } from "../desktop";
-import { saveProjectExport } from "../exports";
+import { saveProjectExports } from "../exports";
 import { pickProjectFiles } from "../project-files";
+import { notify } from "../toast";
 import * as browser from "./browser-fns";
+import { subscribeToStudio } from "./live";
 
 /** Desktop host port. IndexedDB and Wails lifecycle stay out of the UI package. */
 export function createDesktopStudioApi(): StudioHostApi {
@@ -46,9 +49,19 @@ export function createDesktopStudioApi(): StudioHostApi {
       undoEvent: (input) => browser.undoEvent({ data: input }),
       restoreHistory: (input) => browser.restoreHistory({ data: input }),
     },
-    subscribe: () => () => {},
+    subscribe: (projectId, onChange) =>
+      subscribeToStudio(
+        projectId,
+        (id) => browser.loadStudio({ data: { projectId: id } }),
+        onChange,
+      ),
     export: {
-      saveZip: (name, dataURL, projectId) => saveProjectExport(projectId, "studio", name, dataURL),
+      saveFiles: (files, projectId) =>
+        saveProjectExports(projectId, "studio", files, "Screenshots saved"),
+    },
+    copyText: async (text) => {
+      if (!(await copyText(text))) throw new Error("Could not copy the ID");
+      notify({ title: "ID copied", detail: text });
     },
     files: {
       pickImageFiles: () =>

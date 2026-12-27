@@ -20,6 +20,7 @@ import {
   boardSize,
   cloneNode,
   deviceAspectLocked,
+  deviceFrameRatio,
   restoreDeviceAspect,
   retargetDevice,
   writeBoardFill,
@@ -39,6 +40,8 @@ const PLAY_TO_APP: Record<string, string> = {
   "phone-portrait": "iphone-6-9",
   "phone-tall": "iphone-6-9",
   "phone-landscape": "iphone-6-9-landscape",
+  "tablet-9x16": "ipad-13",
+  "tablet-16x9": "ipad-13-landscape",
   "tablet-portrait": "ipad-13",
   "tablet-landscape": "ipad-13-landscape",
   "foldable-square": "iphone-6-9",
@@ -59,10 +62,10 @@ const APP_TO_PLAY: Record<string, string> = {
   "iphone-6-5": "phone-portrait",
   "iphone-6-9-landscape": "phone-landscape",
   "iphone-6-5-landscape": "phone-landscape",
-  "ipad-13": "tablet-portrait",
-  "ipad-12-9": "tablet-portrait",
-  "ipad-13-landscape": "tablet-landscape",
-  "ipad-12-9-landscape": "tablet-landscape",
+  "ipad-13": "tablet-9x16",
+  "ipad-12-9": "tablet-9x16",
+  "ipad-13-landscape": "tablet-16x9",
+  "ipad-12-9-landscape": "tablet-16x9",
 };
 
 const DEFAULT_PRESET: Record<StoreName, string> = {
@@ -74,7 +77,19 @@ export function storeLabel(store: StoreName): string {
   return store === "app-store" ? "Apple" : "Android";
 }
 
-const VARIANT_SUFFIX = / · (Apple|Android|Play|iOS|App Store)$/i;
+/** Large-screen copies of a strip for the Google Play listing. */
+export const CLONE_FORMATS = ["tablet", "chromebook"] as const;
+export type CloneFormat = (typeof CLONE_FORMATS)[number];
+
+export function isCloneFormat(value: unknown): value is CloneFormat {
+  return (CLONE_FORMATS as readonly unknown[]).includes(value);
+}
+
+export function formatLabel(format: CloneFormat): string {
+  return format === "tablet" ? "Tablet" : "Chromebook";
+}
+
+const VARIANT_SUFFIX = / · (Apple|Android|Play|iOS|App Store|Tablet|Chromebook)$/i;
 
 export function boardBaseName(name: string): string {
   return (
@@ -87,6 +102,12 @@ export function boardBaseName(name: string): string {
 
 export function variantBoardName(name: string, store: StoreName): string {
   return `${boardBaseName(name)} · ${storeLabel(store)}`;
+}
+
+/** What a copy is made for, or undefined for a plain duplicate. A format wins over a store. */
+export function cloneTargetLabel(store?: StoreName, format?: CloneFormat): string | undefined {
+  if (format !== undefined) return formatLabel(format);
+  return store === undefined ? undefined : storeLabel(store);
 }
 
 export function duplicateBoardName(name: string): string {
@@ -113,6 +134,7 @@ export function presetForStore(board: BoardRow, store: StoreName): string {
 }
 
 function pairMate(model: DeviceModelId, store: StoreName): DeviceModelId | undefined {
+  if (model === "tablet-portrait") return store === "app-store" ? "ipad" : model;
   const pair = DEVICE_PAIRS.find((item) => item.android === model || item.apple === model);
   if (pair === undefined) return undefined;
   return store === "app-store" ? pair.apple : pair.android;
@@ -222,6 +244,101 @@ export function applyStoreRules(
   return { board, nodes };
 }
 
+/** Devices stay inside this share of a slice, unless the source was already wider. */
+const FORMAT_DEVICE_SHARE = 0.88;
+
+/** A layer that reaches across (almost) a whole slice is a background or a bar, so it follows the slice. */
+function spans(size: number, slice: number): boolean {
+  return size >= slice * 0.98;
+}
+
+/**
+ * Move a layer to a slice of another shape. Backgrounds fill the new slice, and everything else keeps its proportions,
+ * so a phone screen doesn't get stretched on a wide slice.
+ */
+function reshapeNode(
+  node: StudioNode,
+  from: { width: number; height: number },
+  to: { width: number; height: number },
+  model: (current: DeviceModelId) => DeviceModelId,
+): StudioNode {
+  const slice = sliceOf(node.x, from.width);
+  const sx = to.width / from.width;
+  const sy = to.height / from.height;
+  const even = Math.min(sx, sy);
+  const centre = slice * to.width + (node.x - slice * from.width + node.width / 2) * sx;
+  const y = node.y * sy;
+  const place = (width: number, height: number) => ({
+    x: Math.round(centre - width / 2),
+    y: Math.round(y),
+    width: Math.max(24, Math.round(width)),
+    height: Math.max(24, Math.round(height)),
+  });
+  if (node.type === "device") {
+    const next = model(node.model);
+    const ratio = deviceFrameRatio(next);
+    const share = Math.max(FORMAT_DEVICE_SHARE, node.width / from.width);
+    const width = Math.min(node.height * sy * ratio, to.width * share);
+    return {
+      ...node,
+      ...retargetDevice(node, next),
+      ...place(width, width / ratio),
+      aspectLocked: true,
+      frameRadius: undefined,
+      screenRadius: undefined,
+    };
+  }
+  if (node.type === "text") {
+    return {
+      ...node,
+      ...place(node.width * sx, node.height * even),
+      fontSize: Math.max(8, Math.round(node.fontSize * even)),
+    };
+  }
+  if (node.type === "line") {
+    return {
+      ...node,
+      ...place(node.width * sx, node.height * sy),
+      points: node.points.map((point) => ({
+        x: Math.round(point.x * sx),
+        y: Math.round(point.y * sy),
+      })),
+    };
+  }
+  const fx = spans(node.width, from.width) ? sx : even;
+  const fy = spans(node.height, from.height) ? sy : even;
+  const stretched = Math.abs(fx - fy) > 0.001 && node.imageId !== undefined && node.imageId !== "";
+  return {
+    ...node,
+    ...place(node.width * fx, node.height * fy),
+    radius: Math.max(0, Math.round(node.radius * even)),
+    ...(stretched ? { imageFit: "cover" as const } : {}),
+  };
+}
+
+/** Fit a strip to Play's tablet or Chromebook screenshots. A tablet copy keeps the strip's orientation. */
+export function applyFormatRules(
+  snapshot: Pick<StudioSnapshot, "board" | "nodes">,
+  format: CloneFormat,
+): { board: BoardRow; nodes: StudioNode[] } {
+  const from = boardSize(snapshot.board);
+  const landscape = from.width > from.height;
+  const tabletPreset = landscape ? "tablet-16x9" : "tablet-9x16";
+  const presetId = format === "chromebook" ? "chromebook" : tabletPreset;
+  const sliceCount = Math.min(snapshot.board.sliceCount, STORE_SLICE_LIMIT.play);
+  const board: BoardRow = { ...snapshot.board, store: "play", presetId, sliceCount };
+  board.background = writeBoardFill(boardFillFor(board));
+  const to = boardSize(board);
+  const model = (current: DeviceModelId): DeviceModelId => {
+    if (format === "chromebook") return current === "browser" ? current : "laptop";
+    return landscape ? "tablet" : "tablet-portrait";
+  };
+  const nodes = snapshot.nodes
+    .filter((node) => sliceOf(node.x, from.width) < sliceCount)
+    .map((node) => reshapeNode(node, from, to, model));
+  return { board, nodes };
+}
+
 /** Apply listing rules to every scene strip on a board. */
 export function applyStoreToBoard(
   board: BoardRow,
@@ -271,25 +388,28 @@ export function cloneSceneCollection(
   nodes: StudioNode[],
   collectionId: string,
   store?: StoreName,
+  format?: CloneFormat,
 ): { board: BoardRow; nodes: StudioNode[] } {
   const source = findCollection(board, collectionId);
   const fallback = boardCollections(board)[0]?.id ?? DEFAULT_COLLECTION_ID;
   const id = `col-${crypto.randomUUID().slice(0, 8)}`;
+  const target = cloneTargetLabel(store, format);
   let collection: SceneCollection = remintCollectionFill({
     ...source,
     id,
     name:
-      store === undefined ? duplicateBoardName(source.name) : variantBoardName(source.name, store),
+      target === undefined
+        ? duplicateBoardName(source.name)
+        : `${boardBaseName(source.name)} · ${target}`,
   });
   let copies = nodesInCollection(nodes, source.id, fallback).map((node) => ({
     ...cloneNode(node),
     collectionId: id,
   }));
-  if (store !== undefined) {
-    const applied = applyStoreRules(
-      { board: collectionAsBoard(board, collection), nodes: copies },
-      store,
-    );
+  if (store !== undefined || format !== undefined) {
+    const copy = { board: collectionAsBoard(board, collection), nodes: copies };
+    const applied =
+      format !== undefined ? applyFormatRules(copy, format) : applyStoreRules(copy, store!);
     collection = {
       ...collection,
       store: applied.board.store,

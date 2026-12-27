@@ -1,14 +1,14 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Check, FolderOpen, X } from "lucide-react";
+import { Check, Eye, FolderOpen, X } from "lucide-react";
 
-import { subscribeToToasts, type SavedToast } from "../lib/toast";
+import { subscribeToToasts, type NoticeToast, type SavedToast, type Toast } from "../lib/toast";
 import { OpenProjectFolder } from "../../bindings/github.com/tigawanna/assets-toolbox/apps/desktop/internal/app/app";
 import "./toast.css";
 
 const TOAST_DURATION = 8000;
 
 export function ToastViewport() {
-  const [toasts, setToasts] = useState<SavedToast[]>([]);
+  const [toasts, setToasts] = useState<Toast[]>([]);
   const [failedOpen, setFailedOpen] = useState<number[]>([]);
   const timers = useRef(new Map<number, number>());
 
@@ -22,7 +22,13 @@ export function ToastViewport() {
 
   useEffect(() => {
     return subscribeToToasts((toast) => {
-      setToasts((current) => [...current.slice(-2), toast]);
+      setToasts((current) => {
+        // A repeated notice replaces the one before it instead of stacking up.
+        const others = current.filter(
+          (item) => item.kind !== "notice" || item.title !== toast.title,
+        );
+        return [...others.slice(-2), toast];
+      });
       timers.current.set(
         toast.id,
         window.setTimeout(() => dismiss(toast.id), TOAST_DURATION),
@@ -53,26 +59,34 @@ export function ToastViewport() {
       {toasts.map((toast) => (
         <div className="toast" key={toast.id} role="status" aria-live="polite">
           <span className="toast-icon" aria-hidden="true">
-            <Check />
+            {toast.kind === "notice" ? <Eye /> : <Check />}
           </span>
           <div className="toast-content">
             <strong className="toast-title">{toast.title}</strong>
-            <span className="toast-path" title={toast.path}>
-              {toast.path}
-            </span>
+            {toast.kind === "notice" ? (
+              <span className="toast-detail">{toast.detail}</span>
+            ) : (
+              <span className="toast-path" title={toast.path}>
+                {toast.path}
+              </span>
+            )}
             {failedOpen.includes(toast.id) ? (
               <span className="toast-error">Could not open this folder.</span>
             ) : null}
           </div>
-          <button
-            type="button"
-            className="toast-action"
-            onClick={() => void openFolder(toast)}
-            aria-label={`Open folder ${toast.path}`}
-          >
-            <FolderOpen aria-hidden="true" />
-            <span>Open folder</span>
-          </button>
+          {toast.kind === "notice" ? (
+            <NoticeAction toast={toast} onDone={() => dismiss(toast.id)} />
+          ) : (
+            <button
+              type="button"
+              className="toast-action"
+              onClick={() => void openFolder(toast)}
+              aria-label={`Open folder ${toast.path}`}
+            >
+              <FolderOpen aria-hidden="true" />
+              <span>Open folder</span>
+            </button>
+          )}
           <button
             type="button"
             className="toast-dismiss"
@@ -84,5 +98,22 @@ export function ToastViewport() {
         </div>
       ))}
     </div>
+  );
+}
+
+function NoticeAction({ toast, onDone }: { toast: NoticeToast; onDone: () => void }) {
+  const { action } = toast;
+  if (action === undefined) return null;
+  return (
+    <button
+      type="button"
+      className="toast-action"
+      onClick={() => {
+        action.run();
+        onDone();
+      }}
+    >
+      {action.label}
+    </button>
   );
 }

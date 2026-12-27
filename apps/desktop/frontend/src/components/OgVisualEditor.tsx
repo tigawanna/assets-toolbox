@@ -1,7 +1,6 @@
 import {
   useCallback,
   useEffect,
-  useId,
   useRef,
   useState,
   type ChangeEvent,
@@ -9,7 +8,6 @@ import {
   type KeyboardEvent as ReactKeyboardEvent,
   type PointerEvent as ReactPointerEvent,
 } from "react";
-import { createPortal } from "react-dom";
 import {
   AlignLeft,
   ArrowDown,
@@ -26,13 +24,15 @@ import {
   Trash2,
   Type,
   Undo2,
-  X,
 } from "lucide-react";
 import { copyText } from "../lib/dev-error-report";
 import { pickProjectFiles } from "../lib/project-files";
 import { hasNativeBackend } from "../lib/projects/client";
+import { sameData } from "../lib/projects/live-document";
 import { deleteTemplate, listTemplates, saveTemplate } from "../lib/templates/client";
 import { type TemplateRecord } from "../lib/templates/types";
+import { PackageIcon } from "./PackageIcon";
+import { ToolHeader, ToolHeaderButton } from "./ToolHeader";
 import { Checkbox } from "./ui/checkbox";
 import { Select } from "./ui/select";
 import {
@@ -66,33 +66,21 @@ export { createOgLayers, OG_TEMPLATES, type OgTemplate } from "./og-editor/templ
 export { renderOgLayers } from "./og-editor/render";
 
 export function OgVisualEditor(props: OgVisualEditorProps): JSX.Element {
-  const { onClose, onExport } = props;
+  const { onExport, onDraftChange, draft, revision } = props;
   const designWidth = dimension(props.width, 1200);
   const designHeight = dimension(props.height, 630);
 
-  const [layers, setLayers] = useState<Layer[]>(() => {
-    const draft = props.initialDraft;
-    if (
-      draft &&
-      Array.isArray(draft.layers) &&
-      draft.layers.every((layer) => layer && typeof layer.id === "string")
-    ) {
-      return draft.layers;
-    }
-    return createOgLayers(props, designWidth, designHeight);
-  });
-  const [selectedId, setSelectedId] = useState<string | null>(
-    props.initialDraft?.selectedId ?? null,
+  const [layers, setLayers] = useState<Layer[]>(
+    () => savedLayers(draft) ?? createOgLayers(props, designWidth, designHeight),
   );
+  const [selectedId, setSelectedId] = useState<string | null>(null);
   const [history, setHistory] = useState<Layer[][]>([]);
   const [future, setFuture] = useState<Layer[][]>([]);
   const [scale, setScale] = useState(1);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [copiedBrief, setCopiedBrief] = useState(false);
-  const [showTemplates, setShowTemplates] = useState(
-    !props.initialDraft || props.initialDraft.layers.length === 0,
-  );
+  const [showTemplates, setShowTemplates] = useState(!savedLayers(draft)?.length);
   const [templatePreviews, setTemplatePreviews] = useState<Record<string, string>>({});
   const [savedTemplates, setSavedTemplates] = useState<Array<TemplateRecord<OgEditorDraft>>>([]);
   const [templateName, setTemplateName] = useState("");
@@ -100,8 +88,6 @@ export function OgVisualEditor(props: OgVisualEditorProps): JSX.Element {
   const [focusTemplateInput, setFocusTemplateInput] = useState(false);
   const templateInputRef = useRef<HTMLInputElement>(null);
 
-  const headingId = useId();
-  const closeRef = useRef<HTMLButtonElement>(null);
   const previewRef = useRef<HTMLDivElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const fileTargetRef = useRef<string | null>(null);
@@ -110,22 +96,78 @@ export function OgVisualEditor(props: OgVisualEditorProps): JSX.Element {
 
   const selectedLayer = layers.find((layer) => layer.id === selectedId) ?? null;
   const backgroundLayerId = layers.find((layer) => layer.name === "Background")?.id ?? null;
-  const previewVars: StyleVars = { "--og-aspect": `${designWidth} / ${designHeight}` };
+  const previewVars: StyleVars = { "--og-ratio": String(designWidth / designHeight) };
+
+  /** The design as last loaded or reported, so only real edits are saved. */
+  const reported = useRef({ layers, width: designWidth, height: designHeight });
+  /** Layers put in by adoptLayers that have not reached the state yet. */
+  const adopting = useRef<Layer[] | null>(null);
+  /** False while the card still uses the automatic layout. */
+  const customised = useRef(savedLayers(draft) !== null);
+  const shownRevision = useRef(revision);
+
+  /** Show layers that came from outside the editor, without saving them again. */
+  const adoptLayers = useCallback(
+    (next: Layer[]) => {
+      reported.current = { layers: next, width: designWidth, height: designHeight };
+      adopting.current = next;
+      setLayers(next);
+    },
+    [designHeight, designWidth],
+  );
+
+  const { title, description, siteLabel, imageUrl } = props;
+  useEffect(() => {
+    if (customised.current) return;
+    adoptLayers(
+      createOgLayers({ title, description, siteLabel, imageUrl }, designWidth, designHeight),
+    );
+  }, [adoptLayers, description, designHeight, designWidth, imageUrl, siteLabel, title]);
+
+  // The saved design changed outside the editor, for example by an agent. Show
+  // it as one undoable step.
+  useEffect(() => {
+    if (shownRevision.current === revision) return;
+    shownRevision.current = revision;
+    const saved = savedLayers(draft);
+    if (!saved && !customised.current) return;
+    if (saved && sameData(saved, reported.current.layers)) return;
+    const previous = reported.current.layers;
+    customised.current = saved !== null;
+    dragRef.current = null;
+    dragSnapshotRef.current = null;
+    setHistory((current) => [...current.slice(-49), previous]);
+    setFuture([]);
+    adoptLayers(
+      saved ??
+        createOgLayers({ title, description, siteLabel, imageUrl }, designWidth, designHeight),
+    );
+    setSelectedId((id) => (saved?.some((layer) => layer.id === id) ? id : null));
+    setShowTemplates(saved === null);
+  }, [
+    adoptLayers,
+    description,
+    designHeight,
+    designWidth,
+    draft,
+    imageUrl,
+    revision,
+    siteLabel,
+    title,
+  ]);
 
   useEffect(() => {
-    const previous = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    closeRef.current?.focus();
-    return () => previous?.focus();
-  }, []);
-
-  useEffect(() => {
-    props.onDraftChange?.({
-      layers,
-      selectedId,
-      width: designWidth,
-      height: designHeight,
-    });
-  }, [designHeight, designWidth, layers, selectedId, props.onDraftChange]);
+    if (adopting.current) {
+      if (adopting.current === layers) adopting.current = null;
+      return;
+    }
+    const last = reported.current;
+    const resized = last.width !== designWidth || last.height !== designHeight;
+    if (last.layers === layers && !(resized && customised.current)) return;
+    reported.current = { layers, width: designWidth, height: designHeight };
+    customised.current = true;
+    onDraftChange({ layers, selectedId: null, width: designWidth, height: designHeight });
+  }, [designHeight, designWidth, layers, onDraftChange]);
 
   useEffect(() => {
     let active = true;
@@ -683,8 +725,7 @@ export function OgVisualEditor(props: OgVisualEditorProps): JSX.Element {
         return;
       }
       if (event.key === "Escape") {
-        event.preventDefault();
-        onClose();
+        setSelectedId(null);
         return;
       }
       if ((event.key !== "Delete" && event.key !== "Backspace") || !selectedId || typing) return;
@@ -693,7 +734,7 @@ export function OgVisualEditor(props: OgVisualEditorProps): JSX.Element {
     }
     document.addEventListener("keydown", handleKeyDown);
     return () => document.removeEventListener("keydown", handleKeyDown);
-  }, [deleteSelected, onClose, redo, selectedId, undo]);
+  }, [deleteSelected, redo, selectedId, undo]);
 
   const exportPng = useCallback(async () => {
     setBusy(true);
@@ -713,730 +754,697 @@ export function OgVisualEditor(props: OgVisualEditorProps): JSX.Element {
     }
   }, [designHeight, designWidth, layers, onExport]);
 
-  return createPortal(
-    <div
-      className="og-editor-backdrop"
-      role="presentation"
-      onClick={(event) => {
-        if (event.target === event.currentTarget) onClose();
-      }}
-    >
-      <div className="og-editor-dialog" role="dialog" aria-modal="true" aria-labelledby={headingId}>
-        <header className="og-editor-header">
-          <div className="og-editor-heading">
-            <span>Brand assets</span>
-            <strong id={headingId}>Visual OG editor</strong>
-          </div>
-          <div className="og-editor-header-actions">
-            <span className="og-editor-dimensions" aria-label="Canvas dimensions">
-              {designWidth} × {designHeight}
-            </span>
-            <button
-              type="button"
-              className="og-editor-button"
+  return (
+    <section className="og-editor" aria-label="OG Images">
+      <ToolHeader
+        icon={<PackageIcon name="card" size={17} />}
+        title="OG Images"
+        meta={`${designWidth} × ${designHeight} · ${props.status}`}
+        actions={
+          <>
+            {props.actions}
+            <ToolHeaderButton
               onClick={() => void copyAgentBrief()}
               title="Copy a text brief of this design for an agent"
             >
               <Copy size={13} aria-hidden="true" />
               {copiedBrief ? "Copied for agent" : "Copy for agent"}
-            </button>
-            <button
-              type="button"
-              className="og-editor-button"
-              onClick={clearDesign}
-              aria-label="Reset OG design"
-            >
-              <RotateCcw size={13} aria-hidden="true" />
-              Reset
-            </button>
-            <button
-              type="button"
-              className="og-editor-button primary"
+            </ToolHeaderButton>
+            <ToolHeaderButton
+              variant="primary"
               onClick={() => void exportPng()}
               disabled={busy}
               aria-label="Export PNG"
             >
               <Download size={13} aria-hidden="true" />
               {busy ? "Exporting…" : "Export PNG"}
-            </button>
-            <button
-              ref={closeRef}
-              type="button"
-              className="og-editor-icon-button"
-              onClick={onClose}
-              aria-label="Close visual editor"
-            >
-              <X size={15} aria-hidden="true" />
-            </button>
-          </div>
-        </header>
+            </ToolHeaderButton>
+          </>
+        }
+      />
 
-        <div className="og-editor-body">
-          <div className="og-editor-toolbar" role="toolbar" aria-label="Add layer">
-            <button
-              type="button"
-              className="og-editor-button"
-              onClick={() => addTextLayer("title")}
-            >
-              <Type size={13} aria-hidden="true" /> Text
-            </button>
-            <button
-              type="button"
-              className="og-editor-button"
-              onClick={() => addTextLayer("subtext")}
-            >
-              <AlignLeft size={13} aria-hidden="true" /> Subtext
-            </button>
-            <button
-              type="button"
-              className="og-editor-button"
-              onClick={() => addShapeLayer("rect")}
-              aria-label="Add rectangle"
-            >
-              <Square size={13} aria-hidden="true" /> Rectangle
-            </button>
-            <button
-              type="button"
-              className="og-editor-button"
-              onClick={() => addShapeLayer("ellipse")}
-              aria-label="Add ellipse"
-            >
-              <Circle size={13} aria-hidden="true" /> Ellipse
-            </button>
-            <button
-              type="button"
-              className="og-editor-button"
-              onClick={() => openFilePicker(null)}
-              aria-label="Add image"
-            >
-              <ImagePlus size={13} aria-hidden="true" /> Image
-            </button>
-            <button
-              type="button"
-              className="og-editor-button"
-              onClick={() => backgroundLayerId && openFilePicker(backgroundLayerId)}
-              disabled={!backgroundLayerId}
-              aria-label="Set background image"
-            >
-              <ImagePlus size={13} aria-hidden="true" /> BG image
-            </button>
-            <button
-              type="button"
-              className="og-editor-button"
-              onClick={clearDesign}
-              aria-label="Clear design"
-              title="Clear every layer and start over"
-            >
-              <Trash2 size={13} aria-hidden="true" /> Clear
-            </button>
-            <button
-              type="button"
-              className="og-editor-button"
-              onClick={() => {
-                setShowTemplates(true);
-                setFocusTemplateInput(true);
-              }}
-              aria-label="Save current design as template"
-            >
-              <BookmarkPlus size={13} aria-hidden="true" /> Save as template
-            </button>
-            <button
-              type="button"
-              className="og-editor-button"
-              onClick={() => setShowTemplates(true)}
-              aria-label="Choose a template"
-            >
-              <LayoutTemplate size={13} aria-hidden="true" /> Templates
-            </button>
-            <button
-              type="button"
-              className="og-editor-button"
-              onClick={undo}
-              disabled={history.length === 0}
-              aria-label="Undo"
-            >
-              <Undo2 size={13} aria-hidden="true" /> Undo
-            </button>
-            <button
-              type="button"
-              className="og-editor-button"
-              onClick={redo}
-              disabled={future.length === 0}
-              aria-label="Redo"
-            >
-              <Redo2 size={13} aria-hidden="true" /> Redo
-            </button>
-            <span className="og-editor-toolbar-hint">
-              Ctrl+Z to undo · drag layers to move · drag corners to resize
-            </span>
-          </div>
+      <div className="og-editor-body">
+        <div className="og-editor-toolbar" role="toolbar" aria-label="Add layer">
+          <button type="button" className="og-editor-button" onClick={() => addTextLayer("title")}>
+            <Type size={13} aria-hidden="true" /> Text
+          </button>
+          <button
+            type="button"
+            className="og-editor-button"
+            onClick={() => addTextLayer("subtext")}
+          >
+            <AlignLeft size={13} aria-hidden="true" /> Subtext
+          </button>
+          <button
+            type="button"
+            className="og-editor-button"
+            onClick={() => addShapeLayer("rect")}
+            aria-label="Add rectangle"
+          >
+            <Square size={13} aria-hidden="true" /> Rectangle
+          </button>
+          <button
+            type="button"
+            className="og-editor-button"
+            onClick={() => addShapeLayer("ellipse")}
+            aria-label="Add ellipse"
+          >
+            <Circle size={13} aria-hidden="true" /> Ellipse
+          </button>
+          <button
+            type="button"
+            className="og-editor-button"
+            onClick={() => openFilePicker(null)}
+            aria-label="Add image"
+          >
+            <ImagePlus size={13} aria-hidden="true" /> Image
+          </button>
+          <button
+            type="button"
+            className="og-editor-button"
+            onClick={() => backgroundLayerId && openFilePicker(backgroundLayerId)}
+            disabled={!backgroundLayerId}
+            aria-label="Set background image"
+          >
+            <ImagePlus size={13} aria-hidden="true" /> BG image
+          </button>
+          <button
+            type="button"
+            className="og-editor-button"
+            onClick={clearDesign}
+            aria-label="Clear design"
+            title="Clear every layer and start over"
+          >
+            <Trash2 size={13} aria-hidden="true" /> Clear
+          </button>
+          <button
+            type="button"
+            className="og-editor-button"
+            onClick={() => {
+              setShowTemplates(true);
+              setFocusTemplateInput(true);
+            }}
+            aria-label="Save current design as template"
+          >
+            <BookmarkPlus size={13} aria-hidden="true" /> Save as template
+          </button>
+          <button
+            type="button"
+            className="og-editor-button"
+            onClick={() => setShowTemplates(true)}
+            aria-label="Choose a template"
+          >
+            <LayoutTemplate size={13} aria-hidden="true" /> Templates
+          </button>
+          <button
+            type="button"
+            className="og-editor-button"
+            onClick={undo}
+            disabled={history.length === 0}
+            aria-label="Undo"
+          >
+            <Undo2 size={13} aria-hidden="true" /> Undo
+          </button>
+          <button
+            type="button"
+            className="og-editor-button"
+            onClick={redo}
+            disabled={future.length === 0}
+            aria-label="Redo"
+          >
+            <Redo2 size={13} aria-hidden="true" /> Redo
+          </button>
+          <span className="og-editor-toolbar-hint">
+            Ctrl+Z to undo · drag layers to move · Esc to deselect
+          </span>
+        </div>
 
-          {showTemplates ? (
-            <div className="og-editor-templates">
-              <div className="og-editor-templates-head">
-                <div>
-                  <strong>Start with a template</strong>
-                  <span>Pick a layout, then adjust anything in the editor.</span>
-                </div>
-                <div className="og-editor-template-save">
-                  <input
-                    ref={templateInputRef}
-                    aria-label="Template name"
-                    value={templateName}
-                    placeholder="Save current design as…"
-                    onChange={(event) => setTemplateName(event.currentTarget.value)}
-                    onKeyDown={(event) => {
-                      if (event.key === "Enter") void saveAsTemplate();
-                    }}
-                  />
-                  <button
-                    type="button"
-                    className="og-editor-button"
-                    disabled={!templateName.trim()}
-                    onClick={() => void saveAsTemplate()}
-                  >
-                    Save template
-                  </button>
-                  <button
-                    type="button"
-                    className="og-editor-button"
-                    onClick={() => setShowTemplates(false)}
-                  >
-                    Keep current design
-                  </button>
-                </div>
+        {showTemplates ? (
+          <div className="og-editor-templates">
+            <div className="og-editor-templates-head">
+              <div>
+                <strong>Start with a template</strong>
+                <span>Pick a layout, then adjust anything in the editor.</span>
               </div>
-              {templateError ? <p className="og-editor-template-error">{templateError}</p> : null}
-              <div className="og-editor-template-grid">
-                {OG_TEMPLATES.map((template) => (
-                  <button
-                    className="og-editor-template-card"
-                    type="button"
-                    key={template.id}
-                    onClick={() => chooseTemplate(template)}
-                  >
-                    <span className="og-editor-template-preview">
-                      {templatePreviews[template.id] ? (
-                        <img src={templatePreviews[template.id]} alt="" />
-                      ) : null}
-                    </span>
-                    <strong>{template.name}</strong>
-                    <span>{template.description}</span>
-                  </button>
-                ))}
+              <div className="og-editor-template-save">
+                <input
+                  ref={templateInputRef}
+                  aria-label="Template name"
+                  value={templateName}
+                  placeholder="Save current design as…"
+                  onChange={(event) => setTemplateName(event.currentTarget.value)}
+                  onKeyDown={(event) => {
+                    if (event.key === "Enter") void saveAsTemplate();
+                  }}
+                />
+                <button
+                  type="button"
+                  className="og-editor-button"
+                  disabled={!templateName.trim()}
+                  onClick={() => void saveAsTemplate()}
+                >
+                  Save template
+                </button>
+                <button
+                  type="button"
+                  className="og-editor-button"
+                  onClick={() => setShowTemplates(false)}
+                >
+                  Keep current design
+                </button>
               </div>
-              {savedTemplates.length > 0 ? (
-                <section className="og-editor-template-section">
-                  <h3 className="og-editor-panel-title">Your templates</h3>
-                  <div className="og-editor-template-grid">
-                    {savedTemplates.map((template) => (
-                      <div className="og-editor-template-card" key={template.id}>
-                        <button
-                          type="button"
-                          className="og-editor-template-use"
-                          onClick={() => applyTemplateDraft(template.data)}
-                        >
-                          <span className="og-editor-template-preview">
-                            {templatePreviews[template.id] ? (
-                              <img src={templatePreviews[template.id]} alt="" />
-                            ) : null}
-                          </span>
-                          <strong>{template.name}</strong>
-                          <span>{template.description}</span>
-                        </button>
-                        <button
-                          type="button"
-                          className="og-editor-template-delete"
-                          aria-label={`Delete template ${template.name}`}
-                          onClick={() => void removeTemplate(template.id)}
-                        >
-                          Delete
-                        </button>
-                      </div>
-                    ))}
-                  </div>
-                </section>
-              ) : null}
             </div>
-          ) : null}
+            {templateError ? <p className="og-editor-template-error">{templateError}</p> : null}
+            <div className="og-editor-template-grid">
+              {OG_TEMPLATES.map((template) => (
+                <button
+                  className="og-editor-template-card"
+                  type="button"
+                  key={template.id}
+                  onClick={() => chooseTemplate(template)}
+                >
+                  <span className="og-editor-template-preview">
+                    {templatePreviews[template.id] ? (
+                      <img src={templatePreviews[template.id]} alt="" />
+                    ) : null}
+                  </span>
+                  <strong>{template.name}</strong>
+                  <span>{template.description}</span>
+                </button>
+              ))}
+            </div>
+            {savedTemplates.length > 0 ? (
+              <section className="og-editor-template-section">
+                <h3 className="og-editor-panel-title">Your templates</h3>
+                <div className="og-editor-template-grid">
+                  {savedTemplates.map((template) => (
+                    <div className="og-editor-template-card" key={template.id}>
+                      <button
+                        type="button"
+                        className="og-editor-template-use"
+                        onClick={() => applyTemplateDraft(template.data)}
+                      >
+                        <span className="og-editor-template-preview">
+                          {templatePreviews[template.id] ? (
+                            <img src={templatePreviews[template.id]} alt="" />
+                          ) : null}
+                        </span>
+                        <strong>{template.name}</strong>
+                        <span>{template.description}</span>
+                      </button>
+                      <button
+                        type="button"
+                        className="og-editor-template-delete"
+                        aria-label={`Delete template ${template.name}`}
+                        onClick={() => void removeTemplate(template.id)}
+                      >
+                        Delete
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              </section>
+            ) : null}
+          </div>
+        ) : null}
 
+        <div
+          className="og-editor-stage"
+          role="presentation"
+          onPointerDown={(event) => {
+            if (event.target === event.currentTarget) setSelectedId(null);
+          }}
+        >
           <div
-            className="og-editor-stage"
+            ref={previewRef}
+            className="og-editor-preview"
             role="presentation"
+            style={previewVars}
             onPointerDown={(event) => {
               if (event.target === event.currentTarget) setSelectedId(null);
             }}
           >
-            <div
-              ref={previewRef}
-              className="og-editor-preview"
-              role="presentation"
-              style={previewVars}
-              onPointerDown={(event) => {
-                if (event.target === event.currentTarget) setSelectedId(null);
-              }}
-            >
-              {layers.map((layer) => (
-                <div
-                  key={layer.id}
-                  ref={(node) => {
-                    if (!node) return;
-                    for (const [property, value] of Object.entries(layerVars(layer, scale))) {
-                      node.style.setProperty(property, String(value));
-                    }
-                  }}
-                  role="button"
-                  tabIndex={0}
-                  aria-label={`${layer.name} layer`}
-                  aria-pressed={selectedId === layer.id}
-                  className={`og-editor-layer og-editor-layer--${layer.kind}${
-                    layer.name === "Background" ? " og-editor-layer--background" : ""
-                  }${selectedId === layer.id ? " selected" : ""}`}
-                  onPointerDown={(event) => handleLayerPointerDown(event, layer)}
-                  onPointerMove={handleLayerPointerMove}
-                  onPointerUp={handleLayerPointerUp}
-                  onPointerCancel={handleLayerPointerUp}
-                  onKeyDown={(event) => handleLayerKeyDown(event, layer)}
-                >
-                  {layer.kind === "text" ? layer.text : null}
-                  {layer.kind === "image" ? <img src={layer.src} alt="" draggable={false} /> : null}
-                  {selectedId === layer.id
-                    ? (["nw", "ne", "sw", "se"] as const).map((corner) => (
-                        <button
-                          key={corner}
-                          type="button"
-                          className={`og-editor-handle og-editor-handle--${corner}`}
-                          aria-label={`Resize ${layer.name} from ${corner}`}
-                          onPointerDown={(event) => handleResizePointerDown(event, layer, corner)}
-                          onPointerMove={handleResizePointerMove}
-                          onPointerUp={handleResizePointerUp}
-                          onPointerCancel={handleResizePointerUp}
-                        />
-                      ))
-                    : null}
-                </div>
-              ))}
-            </div>
+            {layers.map((layer) => (
+              <div
+                key={layer.id}
+                ref={(node) => {
+                  if (!node) return;
+                  for (const [property, value] of Object.entries(layerVars(layer, scale))) {
+                    node.style.setProperty(property, String(value));
+                  }
+                }}
+                role="button"
+                tabIndex={0}
+                aria-label={`${layer.name} layer`}
+                aria-pressed={selectedId === layer.id}
+                className={`og-editor-layer og-editor-layer--${layer.kind}${
+                  layer.name === "Background" ? " og-editor-layer--background" : ""
+                }${selectedId === layer.id ? " selected" : ""}`}
+                onPointerDown={(event) => handleLayerPointerDown(event, layer)}
+                onPointerMove={handleLayerPointerMove}
+                onPointerUp={handleLayerPointerUp}
+                onPointerCancel={handleLayerPointerUp}
+                onKeyDown={(event) => handleLayerKeyDown(event, layer)}
+              >
+                {layer.kind === "text" ? layer.text : null}
+                {layer.kind === "image" ? <img src={layer.src} alt="" draggable={false} /> : null}
+                {selectedId === layer.id
+                  ? (["nw", "ne", "sw", "se"] as const).map((corner) => (
+                      <button
+                        key={corner}
+                        type="button"
+                        className={`og-editor-handle og-editor-handle--${corner}`}
+                        aria-label={`Resize ${layer.name} from ${corner}`}
+                        onPointerDown={(event) => handleResizePointerDown(event, layer, corner)}
+                        onPointerMove={handleResizePointerMove}
+                        onPointerUp={handleResizePointerUp}
+                        onPointerCancel={handleResizePointerUp}
+                      />
+                    ))
+                  : null}
+              </div>
+            ))}
           </div>
+        </div>
 
-          <aside className="og-editor-inspector" aria-label="Layer inspector">
-            {selectedLayer ? (
-              <>
+        <aside className="og-editor-inspector" aria-label="Layer inspector">
+          {selectedLayer ? (
+            <>
+              <section className="og-editor-panel">
+                <h3 className="og-editor-panel-title">Layer</h3>
+                <div className="og-editor-selected-line">
+                  <span className="og-editor-badge">{selectedLayer.kind}</span>
+                  <strong>{selectedLayer.name}</strong>
+                </div>
+              </section>
+
+              {selectedLayer.kind === "text" ? (
                 <section className="og-editor-panel">
-                  <h3 className="og-editor-panel-title">Layer</h3>
-                  <div className="og-editor-selected-line">
-                    <span className="og-editor-badge">{selectedLayer.kind}</span>
-                    <strong>{selectedLayer.name}</strong>
-                  </div>
-                </section>
-
-                {selectedLayer.kind === "text" ? (
-                  <section className="og-editor-panel">
-                    <h3 className="og-editor-panel-title">Text</h3>
+                  <h3 className="og-editor-panel-title">Text</h3>
+                  <label className="og-editor-field-stack">
+                    <span>Content</span>
+                    <textarea
+                      value={selectedLayer.text}
+                      onChange={(event) =>
+                        updateLayer(selectedLayer.id, { text: event.target.value })
+                      }
+                      rows={3}
+                      spellCheck={false}
+                      aria-label="Text content"
+                    />
+                  </label>
+                  <div className="og-editor-grid">
+                    <NumberField
+                      label="Font size"
+                      value={selectedLayer.fontSize}
+                      min={1}
+                      onChange={(fontSize) => updateLayer(selectedLayer.id, { fontSize })}
+                    />
                     <label className="og-editor-field-stack">
-                      <span>Content</span>
-                      <textarea
-                        value={selectedLayer.text}
-                        onChange={(event) =>
-                          updateLayer(selectedLayer.id, { text: event.target.value })
-                        }
-                        rows={3}
-                        spellCheck={false}
-                        aria-label="Text content"
-                      />
-                    </label>
-                    <div className="og-editor-grid">
-                      <NumberField
-                        label="Font size"
-                        value={selectedLayer.fontSize}
-                        min={1}
-                        onChange={(fontSize) => updateLayer(selectedLayer.id, { fontSize })}
-                      />
-                      <label className="og-editor-field-stack">
-                        <span>Weight</span>
-                        <Select
-                          value={selectedLayer.fontWeight}
-                          options={[400, 500, 600, 700, 800].map((weight) => ({
-                            value: String(weight),
-                            label: String(weight),
-                          }))}
-                          onChange={(event) =>
-                            updateLayer(selectedLayer.id, {
-                              fontWeight: Number(event.target.value),
-                            })
-                          }
-                          aria-label="Font weight"
-                        />
-                      </label>
-                      <NumberField
-                        label="Line height"
-                        value={selectedLayer.lineHeight}
-                        min={0.5}
-                        step={0.05}
-                        onChange={(lineHeight) => updateLayer(selectedLayer.id, { lineHeight })}
-                      />
-                      <label className="og-editor-field-stack">
-                        <span>Align</span>
-                        <Select
-                          value={selectedLayer.align}
-                          options={[
-                            { value: "left", label: "Left" },
-                            { value: "center", label: "Center" },
-                            { value: "right", label: "Right" },
-                          ]}
-                          onChange={(event) =>
-                            updateLayer(selectedLayer.id, {
-                              align: event.target.value as TextAlign,
-                            })
-                          }
-                          aria-label="Text alignment"
-                        />
-                      </label>
-                    </div>
-                    <ColorControl
-                      label="Color"
-                      value={selectedLayer.color}
-                      onChange={(color) => updateLayer(selectedLayer.id, { color })}
-                    />
-                  </section>
-                ) : null}
-
-                {(selectedLayer.kind === "rect" || selectedLayer.kind === "ellipse") && (
-                  <section className="og-editor-panel">
-                    <h3 className="og-editor-panel-title">Shape</h3>
-                    <ColorControl
-                      label="Fill"
-                      value={selectedLayer.fill}
-                      onChange={(fill) => updateLayer(selectedLayer.id, { fill })}
-                    />
-                    <label className="og-editor-gradient-toggle">
-                      <Checkbox
-                        checked={Boolean(selectedLayer.fillGradient)}
+                      <span>Weight</span>
+                      <Select
+                        value={selectedLayer.fontWeight}
+                        options={[400, 500, 600, 700, 800].map((weight) => ({
+                          value: String(weight),
+                          label: String(weight),
+                        }))}
                         onChange={(event) =>
                           updateLayer(selectedLayer.id, {
-                            fillGradient: event.currentTarget.checked
-                              ? { start: selectedLayer.fill, end: "#ffffff", angle: 135 }
-                              : null,
+                            fontWeight: Number(event.target.value),
                           })
                         }
+                        aria-label="Font weight"
                       />
-                      <span>Use gradient</span>
                     </label>
-                    {selectedLayer.fillGradient ? (
-                      <>
-                        <div className="og-editor-gradient-presets" aria-label="Gradient presets">
-                          {GRADIENT_PRESETS.map((preset) => {
-                            const presetStyle: StyleVars = {
-                              "--og-preset-image": `linear-gradient(${preset.angle}deg, ${preset.start}, ${preset.end})`,
-                            };
-                            return (
-                              <button
-                                key={`${preset.start}-${preset.end}`}
-                                type="button"
-                                className="og-editor-gradient-preset"
-                                style={presetStyle}
-                                aria-label={`Gradient ${preset.start} to ${preset.end}`}
-                                onClick={() =>
-                                  updateLayer(selectedLayer.id, {
-                                    fillGradient: {
-                                      ...selectedLayer.fillGradient!,
-                                      start: preset.start,
-                                      end: preset.end,
-                                      angle: preset.angle,
-                                      middle: null,
-                                    },
-                                  })
-                                }
-                              />
-                            );
-                          })}
-                        </div>
-                        <div className="og-editor-directions" aria-label="Gradient direction">
-                          {GRADIENT_DIRECTIONS.map((direction) => (
+                    <NumberField
+                      label="Line height"
+                      value={selectedLayer.lineHeight}
+                      min={0.5}
+                      step={0.05}
+                      onChange={(lineHeight) => updateLayer(selectedLayer.id, { lineHeight })}
+                    />
+                    <label className="og-editor-field-stack">
+                      <span>Align</span>
+                      <Select
+                        value={selectedLayer.align}
+                        options={[
+                          { value: "left", label: "Left" },
+                          { value: "center", label: "Center" },
+                          { value: "right", label: "Right" },
+                        ]}
+                        onChange={(event) =>
+                          updateLayer(selectedLayer.id, {
+                            align: event.target.value as TextAlign,
+                          })
+                        }
+                        aria-label="Text alignment"
+                      />
+                    </label>
+                  </div>
+                  <ColorControl
+                    label="Color"
+                    value={selectedLayer.color}
+                    onChange={(color) => updateLayer(selectedLayer.id, { color })}
+                  />
+                </section>
+              ) : null}
+
+              {(selectedLayer.kind === "rect" || selectedLayer.kind === "ellipse") && (
+                <section className="og-editor-panel">
+                  <h3 className="og-editor-panel-title">Shape</h3>
+                  <ColorControl
+                    label="Fill"
+                    value={selectedLayer.fill}
+                    onChange={(fill) => updateLayer(selectedLayer.id, { fill })}
+                  />
+                  <label className="og-editor-gradient-toggle">
+                    <Checkbox
+                      checked={Boolean(selectedLayer.fillGradient)}
+                      onChange={(event) =>
+                        updateLayer(selectedLayer.id, {
+                          fillGradient: event.currentTarget.checked
+                            ? { start: selectedLayer.fill, end: "#ffffff", angle: 135 }
+                            : null,
+                        })
+                      }
+                    />
+                    <span>Use gradient</span>
+                  </label>
+                  {selectedLayer.fillGradient ? (
+                    <>
+                      <div className="og-editor-gradient-presets" aria-label="Gradient presets">
+                        {GRADIENT_PRESETS.map((preset) => {
+                          const presetStyle: StyleVars = {
+                            "--og-preset-image": `linear-gradient(${preset.angle}deg, ${preset.start}, ${preset.end})`,
+                          };
+                          return (
                             <button
-                              key={direction.angle}
+                              key={`${preset.start}-${preset.end}`}
                               type="button"
-                              className={`og-editor-direction${
-                                selectedLayer.fillGradient!.angle === direction.angle
-                                  ? " selected"
-                                  : ""
-                              }`}
-                              aria-label={direction.label}
-                              title={direction.label}
+                              className="og-editor-gradient-preset"
+                              style={presetStyle}
+                              aria-label={`Gradient ${preset.start} to ${preset.end}`}
                               onClick={() =>
                                 updateLayer(selectedLayer.id, {
                                   fillGradient: {
                                     ...selectedLayer.fillGradient!,
-                                    angle: direction.angle,
-                                  },
-                                })
-                              }
-                            >
-                              {direction.glyph}
-                            </button>
-                          ))}
-                        </div>
-                        <ColorControl
-                          label="Gradient start"
-                          value={selectedLayer.fillGradient.start}
-                          onChange={(start) =>
-                            updateLayer(selectedLayer.id, {
-                              fillGradient: { ...selectedLayer.fillGradient!, start },
-                            })
-                          }
-                        />
-                        <RangeField
-                          label="Start position"
-                          value={selectedLayer.fillGradient.startPosition ?? 0}
-                          onChange={(startPosition) =>
-                            updateLayer(selectedLayer.id, {
-                              fillGradient: { ...selectedLayer.fillGradient!, startPosition },
-                            })
-                          }
-                        />
-                        <ColorControl
-                          label="Gradient end"
-                          value={selectedLayer.fillGradient.end}
-                          onChange={(end) =>
-                            updateLayer(selectedLayer.id, {
-                              fillGradient: { ...selectedLayer.fillGradient!, end },
-                            })
-                          }
-                        />
-                        <RangeField
-                          label="End position"
-                          value={selectedLayer.fillGradient.endPosition ?? 100}
-                          onChange={(endPosition) =>
-                            updateLayer(selectedLayer.id, {
-                              fillGradient: { ...selectedLayer.fillGradient!, endPosition },
-                            })
-                          }
-                        />
-                        <button
-                          type="button"
-                          className="og-editor-button"
-                          onClick={() =>
-                            updateLayer(selectedLayer.id, {
-                              fillGradient: {
-                                ...selectedLayer.fillGradient!,
-                                middle: selectedLayer.fillGradient!.middle
-                                  ? null
-                                  : { color: ACCENT_FILL, position: 50 },
-                              },
-                            })
-                          }
-                        >
-                          {selectedLayer.fillGradient.middle
-                            ? "Remove middle stop"
-                            : "Add middle stop"}
-                        </button>
-                        {selectedLayer.fillGradient.middle ? (
-                          <>
-                            <ColorControl
-                              label="Middle color"
-                              value={selectedLayer.fillGradient.middle.color}
-                              onChange={(color) =>
-                                updateLayer(selectedLayer.id, {
-                                  fillGradient: {
-                                    ...selectedLayer.fillGradient!,
-                                    middle: { ...selectedLayer.fillGradient!.middle!, color },
+                                    start: preset.start,
+                                    end: preset.end,
+                                    angle: preset.angle,
+                                    middle: null,
                                   },
                                 })
                               }
                             />
-                            <RangeField
-                              label="Middle position"
-                              value={selectedLayer.fillGradient.middle.position}
-                              onChange={(position) =>
-                                updateLayer(selectedLayer.id, {
-                                  fillGradient: {
-                                    ...selectedLayer.fillGradient!,
-                                    middle: { ...selectedLayer.fillGradient!.middle!, position },
-                                  },
-                                })
-                              }
-                            />
-                          </>
-                        ) : null}
-                        <NumberField
-                          label="Angle"
-                          value={selectedLayer.fillGradient.angle}
-                          min={0}
-                          max={360}
-                          onChange={(angle) =>
-                            updateLayer(selectedLayer.id, {
-                              fillGradient: { ...selectedLayer.fillGradient!, angle },
-                            })
-                          }
-                        />
-                      </>
-                    ) : null}
-                    <div className="og-editor-actions">
+                          );
+                        })}
+                      </div>
+                      <div className="og-editor-directions" aria-label="Gradient direction">
+                        {GRADIENT_DIRECTIONS.map((direction) => (
+                          <button
+                            key={direction.angle}
+                            type="button"
+                            className={`og-editor-direction${
+                              selectedLayer.fillGradient!.angle === direction.angle
+                                ? " selected"
+                                : ""
+                            }`}
+                            aria-label={direction.label}
+                            title={direction.label}
+                            onClick={() =>
+                              updateLayer(selectedLayer.id, {
+                                fillGradient: {
+                                  ...selectedLayer.fillGradient!,
+                                  angle: direction.angle,
+                                },
+                              })
+                            }
+                          >
+                            {direction.glyph}
+                          </button>
+                        ))}
+                      </div>
+                      <ColorControl
+                        label="Gradient start"
+                        value={selectedLayer.fillGradient.start}
+                        onChange={(start) =>
+                          updateLayer(selectedLayer.id, {
+                            fillGradient: { ...selectedLayer.fillGradient!, start },
+                          })
+                        }
+                      />
+                      <RangeField
+                        label="Start position"
+                        value={selectedLayer.fillGradient.startPosition ?? 0}
+                        onChange={(startPosition) =>
+                          updateLayer(selectedLayer.id, {
+                            fillGradient: { ...selectedLayer.fillGradient!, startPosition },
+                          })
+                        }
+                      />
+                      <ColorControl
+                        label="Gradient end"
+                        value={selectedLayer.fillGradient.end}
+                        onChange={(end) =>
+                          updateLayer(selectedLayer.id, {
+                            fillGradient: { ...selectedLayer.fillGradient!, end },
+                          })
+                        }
+                      />
+                      <RangeField
+                        label="End position"
+                        value={selectedLayer.fillGradient.endPosition ?? 100}
+                        onChange={(endPosition) =>
+                          updateLayer(selectedLayer.id, {
+                            fillGradient: { ...selectedLayer.fillGradient!, endPosition },
+                          })
+                        }
+                      />
                       <button
                         type="button"
                         className="og-editor-button"
-                        onClick={() => openFilePicker(selectedLayer.id)}
+                        onClick={() =>
+                          updateLayer(selectedLayer.id, {
+                            fillGradient: {
+                              ...selectedLayer.fillGradient!,
+                              middle: selectedLayer.fillGradient!.middle
+                                ? null
+                                : { color: ACCENT_FILL, position: 50 },
+                            },
+                          })
+                        }
                       >
-                        <ImagePlus size={13} aria-hidden="true" />
-                        {selectedLayer.fillImage ? "Replace image" : "Set image"}
+                        {selectedLayer.fillGradient.middle
+                          ? "Remove middle stop"
+                          : "Add middle stop"}
                       </button>
-                      {selectedLayer.fillImage ? (
-                        <button
-                          type="button"
-                          className="og-editor-button"
-                          onClick={() => updateLayer(selectedLayer.id, { fillImage: "" })}
-                        >
-                          Remove image
-                        </button>
+                      {selectedLayer.fillGradient.middle ? (
+                        <>
+                          <ColorControl
+                            label="Middle color"
+                            value={selectedLayer.fillGradient.middle.color}
+                            onChange={(color) =>
+                              updateLayer(selectedLayer.id, {
+                                fillGradient: {
+                                  ...selectedLayer.fillGradient!,
+                                  middle: { ...selectedLayer.fillGradient!.middle!, color },
+                                },
+                              })
+                            }
+                          />
+                          <RangeField
+                            label="Middle position"
+                            value={selectedLayer.fillGradient.middle.position}
+                            onChange={(position) =>
+                              updateLayer(selectedLayer.id, {
+                                fillGradient: {
+                                  ...selectedLayer.fillGradient!,
+                                  middle: { ...selectedLayer.fillGradient!.middle!, position },
+                                },
+                              })
+                            }
+                          />
+                        </>
                       ) : null}
-                    </div>
-                    {selectedLayer.kind === "rect" ? (
                       <NumberField
-                        label="Radius"
-                        value={selectedLayer.radius}
+                        label="Angle"
+                        value={selectedLayer.fillGradient.angle}
                         min={0}
-                        onChange={(radius) => updateLayer(selectedLayer.id, { radius })}
+                        max={360}
+                        onChange={(angle) =>
+                          updateLayer(selectedLayer.id, {
+                            fillGradient: { ...selectedLayer.fillGradient!, angle },
+                          })
+                        }
                       />
-                    ) : null}
-                  </section>
-                )}
-
-                {selectedLayer.kind === "image" ? (
-                  <section className="og-editor-panel">
-                    <h3 className="og-editor-panel-title">Image</h3>
+                    </>
+                  ) : null}
+                  <div className="og-editor-actions">
                     <button
                       type="button"
                       className="og-editor-button"
                       onClick={() => openFilePicker(selectedLayer.id)}
                     >
-                      <ImagePlus size={13} aria-hidden="true" /> Replace image
+                      <ImagePlus size={13} aria-hidden="true" />
+                      {selectedLayer.fillImage ? "Replace image" : "Set image"}
                     </button>
-                  </section>
-                ) : null}
-
-                <section className="og-editor-panel">
-                  <h3 className="og-editor-panel-title">Position &amp; size</h3>
-                  <div className="og-editor-grid">
-                    <NumberField
-                      label="X"
-                      value={selectedLayer.x}
-                      onChange={(x) => updateLayer(selectedLayer.id, { x })}
-                    />
-                    <NumberField
-                      label="Y"
-                      value={selectedLayer.y}
-                      onChange={(y) => updateLayer(selectedLayer.id, { y })}
-                    />
-                    <NumberField
-                      label="Width"
-                      value={selectedLayer.width}
-                      min={1}
-                      onChange={(width) => updateLayer(selectedLayer.id, { width })}
-                    />
-                    <NumberField
-                      label="Height"
-                      value={selectedLayer.height}
-                      min={1}
-                      onChange={(height) => updateLayer(selectedLayer.id, { height })}
-                    />
+                    {selectedLayer.fillImage ? (
+                      <button
+                        type="button"
+                        className="og-editor-button"
+                        onClick={() => updateLayer(selectedLayer.id, { fillImage: "" })}
+                      >
+                        Remove image
+                      </button>
+                    ) : null}
                   </div>
+                  {selectedLayer.kind === "rect" ? (
+                    <NumberField
+                      label="Radius"
+                      value={selectedLayer.radius}
+                      min={0}
+                      onChange={(radius) => updateLayer(selectedLayer.id, { radius })}
+                    />
+                  ) : null}
                 </section>
+              )}
 
+              {selectedLayer.kind === "image" ? (
                 <section className="og-editor-panel">
-                  <h3 className="og-editor-panel-title">Arrange</h3>
-                  <div className="og-editor-actions">
-                    <button
-                      type="button"
-                      className="og-editor-button"
-                      onClick={() => moveSelected(1)}
-                      aria-label="Bring layer forward"
-                    >
-                      <ArrowUp size={13} aria-hidden="true" /> Forward
-                    </button>
-                    <button
-                      type="button"
-                      className="og-editor-button"
-                      onClick={() => moveSelected(-1)}
-                      aria-label="Send layer backward"
-                    >
-                      <ArrowDown size={13} aria-hidden="true" /> Backward
-                    </button>
-                    <button
-                      type="button"
-                      className="og-editor-button danger"
-                      onClick={deleteSelected}
-                    >
-                      <Trash2 size={13} aria-hidden="true" /> Delete
-                    </button>
-                  </div>
-                </section>
-              </>
-            ) : (
-              <div className="og-editor-empty">Select a layer to edit it.</div>
-            )}
-
-            <section className="og-editor-panel">
-              <h3 className="og-editor-panel-title">Layers</h3>
-              <div className="og-editor-layer-list">
-                {layers.map((layer, index) => (
+                  <h3 className="og-editor-panel-title">Image</h3>
                   <button
-                    key={layer.id}
                     type="button"
-                    className={`og-editor-layer-item${selectedId === layer.id ? " selected" : ""}`}
-                    aria-pressed={selectedId === layer.id}
-                    onClick={() => setSelectedId(layer.id)}
+                    className="og-editor-button"
+                    onClick={() => openFilePicker(selectedLayer.id)}
                   >
-                    <span>
-                      {index + 1}. {layer.name}
-                    </span>
-                    <span className="og-editor-badge">{layer.kind}</span>
+                    <ImagePlus size={13} aria-hidden="true" /> Replace image
                   </button>
-                ))}
-              </div>
-            </section>
+                </section>
+              ) : null}
 
-            <section className="og-editor-panel og-editor-reset-panel">
-              <h3 className="og-editor-panel-title">Sync with form</h3>
-              <p className="og-editor-reset-copy">
-                Overwrites the site label, headline and description on the canvas with the text from
-                the form. Other text layers are left alone. Undo brings back the old text.
-              </p>
-              <button
-                type="button"
-                className="og-editor-button danger"
-                onClick={applyFormText}
-                title="Overwrite canvas text with the text currently in the form"
-              >
-                <RotateCcw size={13} aria-hidden="true" /> Reset text to form values
-              </button>
-            </section>
-          </aside>
-        </div>
+              <section className="og-editor-panel">
+                <h3 className="og-editor-panel-title">Position &amp; size</h3>
+                <div className="og-editor-grid">
+                  <NumberField
+                    label="X"
+                    value={selectedLayer.x}
+                    onChange={(x) => updateLayer(selectedLayer.id, { x })}
+                  />
+                  <NumberField
+                    label="Y"
+                    value={selectedLayer.y}
+                    onChange={(y) => updateLayer(selectedLayer.id, { y })}
+                  />
+                  <NumberField
+                    label="Width"
+                    value={selectedLayer.width}
+                    min={1}
+                    onChange={(width) => updateLayer(selectedLayer.id, { width })}
+                  />
+                  <NumberField
+                    label="Height"
+                    value={selectedLayer.height}
+                    min={1}
+                    onChange={(height) => updateLayer(selectedLayer.id, { height })}
+                  />
+                </div>
+              </section>
 
-        <footer className="og-editor-footer">
-          <span>
-            {error ? (
-              <span className="og-editor-error" role="alert">
-                {error}
-              </span>
-            ) : (
-              "Delete removes the selected layer · Drag to move · Drag corners to resize · Shift keeps ratio"
-            )}
-          </span>
-          <span>{layers.length} layers</span>
-        </footer>
+              <section className="og-editor-panel">
+                <h3 className="og-editor-panel-title">Arrange</h3>
+                <div className="og-editor-actions">
+                  <button
+                    type="button"
+                    className="og-editor-button"
+                    onClick={() => moveSelected(1)}
+                    aria-label="Bring layer forward"
+                  >
+                    <ArrowUp size={13} aria-hidden="true" /> Forward
+                  </button>
+                  <button
+                    type="button"
+                    className="og-editor-button"
+                    onClick={() => moveSelected(-1)}
+                    aria-label="Send layer backward"
+                  >
+                    <ArrowDown size={13} aria-hidden="true" /> Backward
+                  </button>
+                  <button
+                    type="button"
+                    className="og-editor-button danger"
+                    onClick={deleteSelected}
+                  >
+                    <Trash2 size={13} aria-hidden="true" /> Delete
+                  </button>
+                </div>
+              </section>
+            </>
+          ) : (
+            <div className="og-editor-empty">Select a layer to edit it.</div>
+          )}
 
-        <input
-          ref={fileRef}
-          className="og-editor-file-input"
-          type="file"
-          accept="image/*"
-          onChange={handleFile}
-          aria-label="Choose an image file"
-          tabIndex={-1}
-        />
+          <section className="og-editor-panel">
+            <h3 className="og-editor-panel-title">Layers</h3>
+            <div className="og-editor-layer-list">
+              {layers.map((layer, index) => (
+                <button
+                  key={layer.id}
+                  type="button"
+                  className={`og-editor-layer-item${selectedId === layer.id ? " selected" : ""}`}
+                  aria-pressed={selectedId === layer.id}
+                  onClick={() => setSelectedId(layer.id)}
+                >
+                  <span>
+                    {index + 1}. {layer.name}
+                  </span>
+                  <span className="og-editor-badge">{layer.kind}</span>
+                </button>
+              ))}
+            </div>
+          </section>
+
+          <section className="og-editor-panel og-editor-reset-panel">
+            <h3 className="og-editor-panel-title">Card details</h3>
+            {props.details}
+            <button
+              type="button"
+              className="og-editor-button"
+              onClick={applyFormText}
+              title="Put this text in the Site label, Headline and Description layers. Undo brings the old text back."
+            >
+              <RotateCcw size={13} aria-hidden="true" /> Use this text on the card
+            </button>
+          </section>
+        </aside>
       </div>
-    </div>,
-    document.body,
+
+      <footer className="og-editor-footer">
+        <span>
+          {error ? (
+            <span className="og-editor-error" role="alert">
+              {error}
+            </span>
+          ) : (
+            "Delete removes the selected layer · Drag to move · Drag corners to resize · Shift keeps ratio"
+          )}
+        </span>
+        <span>{layers.length} layers</span>
+      </footer>
+
+      <input
+        ref={fileRef}
+        className="og-editor-file-input"
+        type="file"
+        accept="image/*"
+        onChange={handleFile}
+        aria-label="Choose an image file"
+        tabIndex={-1}
+      />
+    </section>
   );
+}
+
+function savedLayers(draft: OgEditorDraft | null | undefined): Layer[] | null {
+  if (!draft || !Array.isArray(draft.layers)) return null;
+  return draft.layers.every((layer) => layer && typeof layer.id === "string") ? draft.layers : null;
 }

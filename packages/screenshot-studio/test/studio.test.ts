@@ -8,6 +8,7 @@ import {
   presetForStore,
   variantBoardName,
 } from "../src/lib/store-rules";
+import { findPreset, listPresets } from "../src/lib/presets";
 import {
   applyCollectionHandleDrag,
   boardBounds,
@@ -15,6 +16,7 @@ import {
   COLLECTION_HANDLE,
   collectionOrigin,
   fitCamera,
+  panCamera,
   patchCollection,
   removeSceneCollection,
   zoomCamera,
@@ -143,6 +145,56 @@ describe("store rules", () => {
     expect(collections[1]?.y).toBeGreaterThan(source.y);
   });
 
+  it("clones a phone strip for tablets in a size Play takes", () => {
+    const board = { ...defaultBoard("Launch"), sliceCount: 2 };
+    const phone = createDeviceNode("phone-punch", board, 1);
+    const next = cloneSceneCollection(board, [phone], "col-main", undefined, "tablet");
+    const strip = boardCollections(next.board)[1]!;
+    expect(strip).toMatchObject({
+      name: "Scenes · Tablet",
+      store: "play",
+      presetId: "tablet-9x16",
+    });
+    const size = findPreset(strip.store, strip.presetId)!;
+    expect(size.width / size.height).toBe(9 / 16);
+    const tablet = next.nodes[1]!;
+    if (tablet.type !== "device") throw new Error("expected a device");
+    expect(tablet.model).toBe("tablet-portrait");
+    expect(deviceLooksStretched(tablet)).toBe(false);
+    // Still inside the second slice.
+    expect(tablet.x).toBeGreaterThanOrEqual(size.width);
+    expect(tablet.x + tablet.width).toBeLessThanOrEqual(size.width * 2);
+  });
+
+  it("keeps pictures in proportion on a Chromebook strip and crops backgrounds", () => {
+    const board = defaultBoard("Launch");
+    const picture = (id: string, box: { x: number; y: number; width: number; height: number }) => ({
+      ...createOverlayNode(board, { kind: "image", slice: 0, imageId: "shot" }),
+      ...box,
+      id,
+    });
+    const next = cloneSceneCollection(
+      board,
+      [
+        picture("back", { x: 0, y: 0, width: 1080, height: 1920 }),
+        picture("screen", { x: 90, y: 480, width: 900, height: 1800 }),
+      ],
+      "col-main",
+      undefined,
+      "chromebook",
+    );
+    const [back, screen] = next.nodes.slice(2);
+    expect(back).toMatchObject({ x: 0, y: 0, width: 1920, height: 1080, imageFit: "cover" });
+    expect(screen!.width / screen!.height).toBeCloseTo(0.5, 2);
+    expect(screen!.x + screen!.width / 2).toBeCloseTo(960, 0);
+    expect(screen).not.toHaveProperty("imageFit");
+  });
+
+  it("keeps strips in the retired tablet size as they were", () => {
+    expect(findPreset("play", "tablet-portrait")).toMatchObject({ width: 1600, height: 2560 });
+    expect(listPresets().map((preset) => preset.id)).not.toContain("tablet-portrait");
+  });
+
   it("removes a cloned strip and its nodes", () => {
     const board = defaultBoard("Launch");
     const phone = createDeviceNode("phone-punch", board, 0);
@@ -197,6 +249,20 @@ describe("store rules", () => {
     expect(zoomCamera(start, { x: 0, y: 0 }, 120).zoom).toBeCloseTo(0.923, 3);
     const closest = { zoom: 2.5, pan: { x: 7, y: 9 } };
     expect(zoomCamera(closest, { x: 50, y: 50 }, -120)).toEqual(closest);
+  });
+
+  it("scrolls up and down, and sideways with Shift however the browser reports it", () => {
+    const start = { zoom: 1, pan: { x: 10, y: 20 } };
+    const pan = (deltaX: number, deltaY: number, shiftKey: boolean) =>
+      panCamera(start, { deltaX, deltaY, shiftKey }).pan;
+    expect(pan(0, 120, false)).toEqual({ x: 10, y: -100 });
+    // Shift+wheel, already turned sideways by the browser.
+    expect(pan(120, 0, true)).toEqual({ x: -110, y: 20 });
+    expect(pan(-120, 0, true)).toEqual({ x: 130, y: 20 });
+    // Shift+wheel, left as it was.
+    expect(pan(0, 120, true)).toEqual({ x: -110, y: 20 });
+    // Two fingers sideways on a trackpad.
+    expect(pan(30, 4, false)).toEqual({ x: -20, y: 20 });
   });
 
   it("folds title-bar drag into the filmstrip origin", () => {

@@ -402,7 +402,7 @@ export const HELP_GUIDES: HelpGuide[] = [
       "Give it a logo and it produces a consistent set of brand files: favicons, an app icon, a social sharing card and a web manifest, all derived from the same artwork and colors.",
     goodFor: [
       "Turning one logo into a coherent favicon and icon set",
-      "Building an Open Graph card that matches your brand — generate one automatically or create a custom card in the built-in visual editor.",
+      "Building an Open Graph card that matches your brand — generate one automatically or design your own in OG Images.",
       "Keeping a project's brand files in one place",
       "Handing a repeatable recipe to an MCP agent",
     ],
@@ -415,7 +415,7 @@ export const HELP_GUIDES: HelpGuide[] = [
     features: [
       "The source artwork stays in the project and can be swapped without redoing the form.",
       "Outputs are editable tool documents — reopen the tool to change colors and regenerate.",
-      "The visual editor lets you drag layers, use templates and save your own as a global template.",
+      "The social card has its own page, OG Images, and the design you make there is used here.",
       "Custom social-card designs are stored as project assets and reused on regeneration.",
       "The same generation is available to agents through MCP.",
     ],
@@ -437,7 +437,7 @@ export const HELP_GUIDES: HelpGuide[] = [
           {
             title: "Fine-tune the social card",
             detail:
-              "Open the visual editor. Drag layers into place, try a template, or save your layout as a global template for later projects.",
+              "Click Open visual editor to go to OG Images. Drag layers into place or try a template; the card is saved back to Brand Assets by itself.",
           },
           {
             title: "Generate the set",
@@ -458,11 +458,11 @@ export const HELP_GUIDES: HelpGuide[] = [
           {
             title: "Save the design",
             detail:
-              "In the visual editor, choose Save as template and give it a name. It is saved in the app's global template file, shared by every project and visible to AI agents.",
+              "In OG Images, choose Save as template and give it a name. It is saved in the app's global template file, shared by every project and visible to AI agents.",
           },
           {
             title: "Switch projects",
-            detail: "Use the project switcher in the sidebar and open Brand Assets there.",
+            detail: "Use the project switcher in the sidebar and open OG Images there.",
           },
           {
             title: "Apply the template",
@@ -498,9 +498,10 @@ export const HELP_GUIDES: HelpGuide[] = [
       {
         keys: ["Click"],
         title: "Open visual editor",
-        detail: "Edit the social card visually: move layers, change colors and apply templates.",
-        target: 'button[aria-label="Open visual editor"]',
-        tour: "The visual editor is where you fine-tune the social card instead of guessing values.",
+        detail:
+          "Open the OG Images page to design the social card: move layers, change colors and apply templates.",
+        target: 'button[data-tour="open-og-editor"]',
+        tour: "This opens OG Images, where you design the social card. It is saved back here by itself.",
       },
       {
         keys: ["Click"],
@@ -547,6 +548,76 @@ export const HELP_GUIDES: HelpGuide[] = [
         keys: ["⇧?"],
         title: "Keyboard shortcuts",
         detail: "Open the shortcut reference for the current screen.",
+      },
+    ],
+  },
+  {
+    slug: "og",
+    name: "OG Images",
+    summary: "Design the card people see when your link is shared.",
+    whatItIs:
+      "A layer editor for Open Graph images, the pictures that social apps and chats show next to a link. Start from a template or a blank card; the finished PNG is saved to Brand Assets by itself.",
+    goodFor: [
+      "One strong card for a site, app or repository",
+      "Letting an agent design a card while you watch and adjust",
+      "Keeping a card style as a template for other projects",
+    ],
+    notGoodFor: [
+      "A different card for every page of a site — generate those in your site's build",
+      "Store screenshots — use Screenshot Studio or Web Store Shots",
+    ],
+    features: [
+      "Every template adapts to the length of your title and leaves a place for your mark.",
+      "Changes save as you go, and Brand Assets uses the latest card.",
+      "An agent's edits appear live and can be undone like your own.",
+    ],
+    workflows: [
+      {
+        title: "Design a card",
+        summary: "From a template to a finished og.png.",
+        steps: [
+          {
+            title: "Fill in the card details",
+            detail: "Add a title, description and site label in the panel on the right.",
+          },
+          {
+            title: "Pick a template",
+            detail: "Click Templates and choose a layout. It uses your text and your brand mark.",
+          },
+          {
+            title: "Adjust the layers",
+            detail:
+              "Drag a layer to move it, drag its corners to resize it, and change its colours in the panel.",
+          },
+          {
+            title: "Use the card",
+            detail:
+              "Click Export PNG for the file alone, or generate the set in Brand Assets to get it with the icons and tags.",
+          },
+        ],
+      },
+    ],
+    controls: [
+      {
+        keys: ["Click"],
+        title: "Templates",
+        detail: "Choose a ready-made layout, or one you saved from another project.",
+        target: 'button[aria-label="Choose a template"]',
+        tour: "Start from a template. It fills in your title, your text and your brand mark.",
+      },
+      {
+        keys: ["Click"],
+        title: "Add a layer",
+        detail: "Add text, rectangles, ellipses and images, then drag them into place.",
+        target: 'button[aria-label="Add rectangle"]',
+        tour: "Add shapes, text and images here, then drag them around on the card.",
+      },
+      {
+        keys: ["Click"],
+        title: "Export PNG",
+        detail: "Save the card as og.png in the project's exports.",
+        target: 'button[aria-label="Export PNG"]',
+        tour: "The card is saved to Brand Assets as you work. Export gives you the PNG by itself.",
       },
     ],
   },
@@ -598,7 +669,7 @@ export const HELP_GUIDES: HelpGuide[] = [
           {
             title: "Generate the assets",
             detail:
-              "Click Generate. iOS icons, Android adaptive icons, notification icons and splash screens are added to the project library.",
+              "Click Generate. iOS icons, Android adaptive icons, the 512 × 512 Google Play icon, notification icons and splash screens are added to the project library.",
           },
           {
             title: "Inspect and copy config",
@@ -721,7 +792,7 @@ export const HELP_GUIDES: HelpGuide[] = [
       "Whole boards can be saved as global templates and applied in any project.",
       "Device presets cover phones, tablets, foldables and desktops from both stores.",
       "The asset drawer previews images with zoom and arrow-key navigation.",
-      "Wheel zooms toward the cursor and dragging pans the canvas.",
+      "Scroll moves the board up and down, Shift + scroll moves it sideways, and Ctrl + scroll zooms at the pointer.",
       "Store rules can be applied to keep slices within platform requirements.",
     ],
     workflows: [
@@ -778,7 +849,7 @@ export const HELP_GUIDES: HelpGuide[] = [
           {
             title: "Build an Android / large-screen board",
             detail:
-              "Use the foldable, tablet and desktop presets — Google Play increasingly expects large-screen support.",
+              "Use Clone for tablet or Clone for Chromebook to copy a phone strip into the size Google Play asks for. Then replace the phone screenshots with ones from that device.",
           },
           {
             title: "Reuse the layout elsewhere",
@@ -798,7 +869,7 @@ export const HELP_GUIDES: HelpGuide[] = [
           {
             title: "Zoom toward what matters",
             detail:
-              "Scroll to zoom at the pointer and drag the canvas to pan. This works all the way to the edges of the board.",
+              "Hold Ctrl and scroll, or pinch on a trackpad, to zoom at the pointer. Scroll to move up and down, and hold Shift to move sideways.",
           },
           {
             title: "Undo freely",
@@ -890,11 +961,12 @@ export const HELP_GUIDES: HelpGuide[] = [
         tour: "Export produces one PNG per scene, ready for the store listing.",
       },
       {
-        keys: ["Wheel", "Drag"],
+        keys: ["Scroll", "Shift", "Ctrl"],
         title: "Zoom and pan",
-        detail: "Scroll to zoom toward the pointer; drag the canvas to pan around it.",
+        detail:
+          "Scroll to move up and down, Shift + scroll to move sideways, and Ctrl + scroll or pinch to zoom.",
         target: '[data-testid="recenter-canvas"]',
-        tour: "Scroll to zoom where your cursor is, and drag to pan around the board.",
+        tour: "Scroll to move the board, hold Shift to go sideways, and hold Ctrl to zoom where your cursor is.",
       },
     ],
   },
@@ -918,7 +990,7 @@ export const HELP_GUIDES: HelpGuide[] = [
     ],
     features: [
       "Every export is rendered at the exact upload size rather than resized afterwards.",
-      "Screenshots can contain up to five scenes; Save set writes them all as a ZIP.",
+      "Screenshots can contain up to five scenes; Save set writes each one as its own PNG.",
       "Crop mode fills the frame at 100%, so there are no letterbox bars.",
       "The browser frame uses your website as its address label.",
       "Compose mode is directly manipulable: drag the headline, brand, supporting line or browser window on the preview.",
@@ -983,7 +1055,7 @@ export const HELP_GUIDES: HelpGuide[] = [
           {
             title: "Export one or all",
             detail:
-              "Save PNG exports the active scene; Save set packages every scene as a ZIP at the chosen listing size.",
+              "Save PNG exports the active scene; Save set saves every scene as its own PNG at the chosen listing size.",
           },
         ],
       },
@@ -1083,7 +1155,7 @@ export const HELP_GUIDES: HelpGuide[] = [
       "Favorites float to the top and are stored per project.",
       "The search box filters by sound name as you type.",
       "Mix combines selected sounds into one WAV.",
-      "The WAVs view shows only sounds that have been exported.",
+      "WAVs saves every sound in the list as its own file in the project folder.",
       "Press / from anywhere in the tool to start searching.",
     ],
     workflows: [
@@ -1112,9 +1184,9 @@ export const HELP_GUIDES: HelpGuide[] = [
               "Download a single sound as WAV, or select a few and choose Mix to combine them into one file.",
           },
           {
-            title: "Check what you exported",
+            title: "Save the whole list",
             detail:
-              "Use WAVs to show only the sounds you have exported in this project, so you can see what is ready to use.",
+              "Use WAVs to save every sound in the list as its own file in the project folder. Search first to narrow the list.",
           },
         ],
       },
@@ -1183,7 +1255,7 @@ export const HELP_GUIDES: HelpGuide[] = [
       {
         keys: ["Click"],
         title: "WAVs",
-        detail: "Show only sounds that have been exported in this project.",
+        detail: "Save every sound in the list as its own WAV file.",
         target: 'button[data-tour="wavs-tab"]',
       },
       {
@@ -1423,27 +1495,6 @@ export const INSPECT_TOUR_STEPS: TourStep[] = [
   },
 ];
 
-async function openOgEditor(): Promise<void> {
-  document.querySelector<HTMLButtonElement>('button[data-tour="open-og-editor"]')?.click();
-  for (let attempt = 0; attempt < 20; attempt += 1) {
-    if (document.querySelector(".og-editor-dialog")) return;
-    await wait(150);
-  }
-}
-
-async function addOgRectangle(): Promise<void> {
-  document.querySelector<HTMLButtonElement>('button[aria-label="Add rectangle"]')?.click();
-  await wait(300);
-}
-
-async function closeOgEditor(): Promise<void> {
-  document.querySelector<HTMLButtonElement>('button[aria-label="Close visual editor"]')?.click();
-  for (let attempt = 0; attempt < 20; attempt += 1) {
-    if (!document.querySelector(".og-editor-dialog")) return;
-    await wait(150);
-  }
-}
-
 async function generateBrandKit(): Promise<void> {
   document.querySelector<HTMLButtonElement>('button[data-tour="generate"]')?.click();
   for (let attempt = 0; attempt < 24; attempt += 1) {
@@ -1489,30 +1540,11 @@ export const BRAND_TOUR_STEPS: TourStep[] = [
   },
   {
     id: "brand-open-editor",
-    title: "Open the visual editor",
+    title: "OG Images",
     content:
-      "The visual editor lets you lay out that card by hand. We will open it and add one rectangle.",
+      "The card has its own page, OG Images, where you lay it out by hand or let an agent do it. The finished card comes back here by itself.",
     target: 'button[data-tour="open-og-editor"]',
     placement: "bottom",
-    before: openOgEditor,
-  },
-  {
-    id: "brand-add-rectangle",
-    title: "Add a rectangle",
-    content:
-      "Layers such as rectangles, text and images can be added here and moved around on the card.",
-    target: 'button[aria-label="Add rectangle"]',
-    placement: "bottom",
-    before: addOgRectangle,
-  },
-  {
-    id: "brand-close-editor",
-    title: "Close the editor",
-    content:
-      "Your design is saved with the project. Closing the editor keeps everything you changed.",
-    target: "body",
-    placement: "center",
-    before: closeOgEditor,
   },
   {
     id: "brand-generate",
@@ -1623,7 +1655,7 @@ export const STUDIO_TOUR_STEPS: TourStep[] = [
     id: "studio-clone",
     title: "Clone for another version",
     content:
-      "Clone the board to make a second version — for example one layout for Android and another for Apple.",
+      "Clone the strip to make another version: for Android or Apple, or in the tablet or Chromebook size for Google Play.",
     target: 'button[data-testid="clone-board"]',
     placement: "bottom",
   },
@@ -1631,7 +1663,7 @@ export const STUDIO_TOUR_STEPS: TourStep[] = [
     id: "studio-export",
     title: "Export the board",
     content:
-      "That is the essentials. Hit Export and every slice is downloaded as a PNG, ready for the store listing.",
+      "That is the essentials. Hit Export and every slice is saved to your project folder as its own PNG, ready for the store listing.",
     target: 'button[data-testid="export-board"]',
     placement: "bottom",
   },
@@ -1645,6 +1677,7 @@ export interface QuickStart {
 export const QUICK_STARTS: QuickStart[] = [
   { slug: "compose", workflow: 0 },
   { slug: "brand", workflow: 0 },
+  { slug: "og", workflow: 0 },
   { slug: "studio", workflow: 0 },
   { slug: "web-store", workflow: 0 },
   { slug: "inspect", workflow: 0 },
@@ -1658,10 +1691,10 @@ export const HELP_TEXT_LINKS: Record<string, { label: string; slug: string }> = 
     label: "Icon Compose",
     slug: "compose",
   },
-  "Building an Open Graph card that matches your brand — generate one automatically or create a custom card in the built-in visual editor.":
+  "Building an Open Graph card that matches your brand — generate one automatically or design your own in OG Images.":
     {
-      label: "built-in visual editor",
-      slug: "brand",
+      label: "OG Images",
+      slug: "og",
     },
 };
 
@@ -1669,6 +1702,7 @@ export const HELP_TOOL_PACKAGES: Record<string, string> = {
   compose: "svg-compose",
   inspect: "social-inspect",
   brand: "brand-assets",
+  og: "og-images",
   expo: "expo-assets",
   studio: "screenshot-studio",
   "web-store": "web-store",

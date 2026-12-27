@@ -204,3 +204,12 @@ func nilScopeForTest(projectID string, handler http.Handler) projectScope {
 	store := NewStore(fsutil.DataRoot())
 	return store.scopePath(projectID)
 }
+
+func TestStudioOfARemovedProjectIsNotFound(t *testing.T) {
+	_, handler := newTestProjectsHandler(t)
+	recorder := serveProjects(t, handler, http.MethodGet, "/api/projects/p_000000000000/studio", "")
+	requireProjectsStatus(t, recorder, http.StatusNotFound)
+	if !strings.Contains(recorder.Body.String(), errProjectNotFound.Error()) {
+		t.Fatalf("unhelpful error: %s", recorder.Body.String())
+	}
+}

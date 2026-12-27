@@ -1,6 +1,8 @@
 export type ToolId =
   | "compose"
   | "brand"
+  /** OG Images: a page of its own that edits the card in the "brand" document. */
+  | "og"
   | "expo"
   | "studio"
   | "web-store"
@@ -13,6 +15,7 @@ export type AssetId = `a_${string}`;
 export const TOOL_IDS: readonly ToolId[] = [
   "compose",
   "brand",
+  "og",
   "expo",
   "studio",
   "web-store",

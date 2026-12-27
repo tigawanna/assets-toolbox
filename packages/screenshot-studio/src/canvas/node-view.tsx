@@ -1,5 +1,6 @@
 import { Circle, Ellipse, Group, Image as KonvaImage, Line, Rect, Star, Text } from "react-konva";
 
+import { coverFit } from "@/canvas/band-view";
 import { useImage } from "@/canvas/use-image";
 import { DeviceFrame, roundedClip } from "@/devices/device-frame";
 import type { AssetRow, LineNode, LinePointEdit, ShapeNode, StudioNode } from "@/lib/studio";
@@ -72,6 +73,7 @@ function clipToShape(ctx: CanvasRenderingContext2D, node: ShapeNode): void {
 
 function ImageShapeNode({ node, assets, panning, onSelect }: NodeViewProps & { node: ShapeNode }) {
   const image = useImage(assetUrl(assets, node.imageId));
+  const box = { x: 0, y: 0, width: node.width, height: node.height };
   return (
     <Group
       {...handlers(node, panning, onSelect)}
@@ -82,7 +84,7 @@ function ImageShapeNode({ node, assets, panning, onSelect }: NodeViewProps & { n
       {image === undefined ? (
         <SolidShape node={node} />
       ) : (
-        <KonvaImage image={image} width={node.width} height={node.height} />
+        <KonvaImage image={image} {...(node.imageFit === "cover" ? coverFit(image, box) : box)} />
       )}
     </Group>
   );

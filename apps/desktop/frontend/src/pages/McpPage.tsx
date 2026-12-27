@@ -4,6 +4,7 @@ import { Check, Copy, Search } from "lucide-react";
 
 import { ProjectIdChip } from "../components/ProjectIdChip";
 import { ToolHeader, ToolHeaderButton } from "../components/ToolHeader";
+import { setFollowingAgent, useFollowingAgent } from "../lib/follow-agent";
 import { getActiveProjectId, getProjectClient } from "../lib/projects/client";
 import "./mcp.css";
 
@@ -22,6 +23,12 @@ interface NestedTool {
   mutating?: boolean;
 }
 
+interface LiveServer {
+  /** Empty when the server could not start. */
+  url: string;
+  tools: Array<{ name: string; description: string }>;
+}
+
 type WailsRuntime = {
   EventsOn: (event: string, callback: (...data: unknown[]) => void) => () => void;
 };
@@ -30,6 +37,7 @@ const TOOL_GROUPS: Record<string, string> = {
   projects: "Projects",
   assets: "Assets",
   brand: "Brand Assets",
+  og: "OG Images",
   compose: "Icon Compose",
   expo: "Expo Assets",
   studio: "Screenshot Studio",
@@ -56,8 +64,10 @@ function snippet(value: unknown): string {
 }
 
 export function McpPage() {
+  const followingAgent = useFollowingAgent();
   const [calls, setCalls] = useState<McpCall[]>([]);
   const [tools, setTools] = useState<NestedTool[]>([]);
+  const [live, setLive] = useState<LiveServer>({ url: "", tools: [] });
   const [toolQuery, setToolQuery] = useState("");
   const [error, setError] = useState("");
   const [copied, setCopied] = useState("");
@@ -109,6 +119,15 @@ export function McpPage() {
   }, []);
 
   useEffect(() => {
+    void fetch("/api/mcp/live")
+      .then((response) => response.json() as Promise<LiveServer>)
+      .then(setLive)
+      .catch(() => {
+        // Browser preview: there is no window for an agent to work in.
+      });
+  }, []);
+
+  useEffect(() => {
     void refresh();
     void fetch("/mcp", {
       method: "POST",
@@ -143,9 +162,10 @@ export function McpPage() {
     });
   }, []);
 
-  const httpServer = { url: `${window.location.origin}/mcp` };
+  const httpServer = { type: "http", url: live.url };
+  const liveCommand = `claude mcp add --transport http assets-toolbox-live ${live.url}`;
   const stdioServer = { command: "assets-toolbox", env: { ASSETS_TOOLBOX_MCP_STDIO: "1" } };
-  const httpConfig = snippet({ mcpServers: { "assets-toolbox": httpServer } });
+  const httpConfig = snippet({ mcpServers: { "assets-toolbox-live": httpServer } });
   const stdioConfig = snippet({ mcpServers: { "assets-toolbox": stdioServer } });
   const httpServerOnly = snippet(httpServer);
   const stdioServerOnly = snippet(stdioServer);
@@ -189,7 +209,7 @@ export function McpPage() {
         <div className="mcp-config-grid">
           <div>
             <div className="mcp-config-head">
-              <h3>HTTP (Wails app)</h3>
+              <h3>Live (this window)</h3>
               <div className="mcp-copy-actions">
                 <button type="button" onClick={() => void copyConfig(httpConfig, "http")}>
                   {copied === "http" ? <Check size={12} /> : <Copy size={12} />}
@@ -201,7 +221,25 @@ export function McpPage() {
                 </button>
               </div>
             </div>
+            <p className="mcp-note">
+              {live.url
+                ? "Works while the app is open. You see every edit as the agent makes it."
+                : "The live server is not running."}
+            </p>
             <pre>{httpConfig}</pre>
+            <details>
+              <summary>Claude Code command</summary>
+              <pre>{liveCommand}</pre>
+            </details>
+            <details>
+              <summary>Watch the agent, or let it work quietly</summary>
+              <p className="mcp-note">
+                Just say it: &ldquo;let me watch&rdquo; or &ldquo;I only need the files&rdquo;. In
+                Claude Code you can also start with one of these. The first designs with you on the
+                board; the second leaves your window alone and exports the finished files.
+              </p>
+              <pre>{"/mcp__assets-toolbox-live__watch\n/mcp__assets-toolbox-live__quiet"}</pre>
+            </details>
             <details>
               <summary>Server entry only (no mcpServers wrapper)</summary>
               <pre>{httpServerOnly}</pre>
@@ -224,6 +262,10 @@ export function McpPage() {
                 </button>
               </div>
             </div>
+            <p className="mcp-note">
+              For scripts and closed-app work. It edits the saved files from outside, so changes
+              arrive in one jump.
+            </p>
             <pre>{stdioConfig}</pre>
             <details>
               <summary>Server entry only (no mcpServers wrapper)</summary>
@@ -237,6 +279,22 @@ export function McpPage() {
         </div>
       </section>
 
+      <section className="mcp-section">
+        <h2>Follow agent</h2>
+        <p className="mcp-note">
+          When an agent starts editing a board, card, drawing or listing, the app opens its page
+          first, so you can watch the edit happen.
+        </p>
+        <label className="mcp-follow">
+          <input
+            type="checkbox"
+            checked={followingAgent}
+            onChange={(event) => setFollowingAgent(event.currentTarget.checked)}
+          />
+          Open the page an agent is editing
+        </label>
+      </section>
+
       <section className="mcp-section mcp-project-panel">
         <h2>This project</h2>
         <p className="mcp-note">
@@ -248,6 +306,21 @@ export function McpPage() {
         ) : (
           <p className="mcp-note">Open a project to copy its ID.</p>
         )}
+      </section>
+
+      <section className="mcp-section">
+        <h2>Live tools</h2>
+        <p className="mcp-note">Only on the live server. They work on the board you have open.</p>
+        <dl className="mcp-live-tools">
+          {live.tools.map((tool) => (
+            <div key={tool.name}>
+              <dt>
+                <code>{tool.name}</code>
+              </dt>
+              <dd>{tool.description}</dd>
+            </div>
+          ))}
+        </dl>
       </section>
 
       <section className="mcp-section">

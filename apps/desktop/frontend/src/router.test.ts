@@ -18,6 +18,7 @@ describe("TanStack desktop routes", () => {
     ["/packages/social-inspect", "/packages/social-inspect"],
     ["/packages/expo-assets", "/packages/expo-assets"],
     ["/packages/brand-assets", "/packages/brand-assets"],
+    ["/packages/og-images", "/packages/og-images"],
     ["/packages/unknown", "/packages/$slug"],
   ])("matches %s without a router shim", (path, route) => {
     expect(router.matchRoutes(path).at(-1)?.fullPath).toBe(route);

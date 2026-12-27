@@ -79,7 +79,9 @@ describe("desktop Compose workspace scope", () => {
     expect(state.getDocument).toHaveBeenCalledWith(PROJECT_ID, "compose");
 
     const saved = await svgComposeCapabilities.workspace.save(input, PROJECT_ID);
-    expect(state.saveDocument).toHaveBeenCalledWith(PROJECT_ID, "compose", input);
+    expect(state.saveDocument).toHaveBeenCalledWith(PROJECT_ID, "compose", input, {
+      base: updatedAt,
+    });
     expect(saved.updatedAt).toBe(updatedAt);
     expect(saved.id).toBe(PROJECT_ID);
   });

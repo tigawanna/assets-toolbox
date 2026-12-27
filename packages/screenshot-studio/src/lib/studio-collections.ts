@@ -49,6 +49,14 @@ async function clear(collection: AnyStudioCollection): Promise<void> {
   for (const row of rows) await collection.delete(row.id).when("settled");
 }
 
+/** Make a stored row equal to `next`, including fields that `next` no longer has. */
+function overwrite<T extends object>(draft: T, next: T): void {
+  for (const key of Object.keys(draft) as Array<keyof T>) {
+    if (!(key in next)) draft[key] = undefined as T[keyof T];
+  }
+  Object.assign(draft, next);
+}
+
 /**
  * Create an isolated row projection for one mounted Studio. Collection IDs and
  * the serialization queue are scoped to this instance; nothing is module-global.
@@ -92,7 +100,7 @@ export function createStudioCollections(scopeId: string) {
     if (current.length === 1 && current[0]?.id === next.id) {
       await board
         .update(next.id, (draft) => {
-          Object.assign(draft, next);
+          overwrite(draft, next);
         })
         .when("settled");
       return;
@@ -108,7 +116,7 @@ export function createStudioCollections(scopeId: string) {
     if (current.some((row) => row.id === next.id)) {
       await nodes
         .update(next.id, (draft) => {
-          Object.assign(draft, next);
+          overwrite(draft, next);
         })
         .when("settled");
     } else {
@@ -131,11 +139,19 @@ export function createStudioCollections(scopeId: string) {
   }
 
   async function replaceAssetRow(next: AssetRow): Promise<void> {
-    const current = await queryOnce((q) =>
-      q.from({ row: assets }).select(({ row }) => ({ id: row.id })),
-    );
-    if (current.some((row) => row.id === next.id)) return;
-    await assets.insert(next).when("settled");
+    const current = assets.get(next.id);
+    if (current === undefined) {
+      await assets.insert(next).when("settled");
+      return;
+    }
+    if (current.data === next.data && current.name === next.name && current.mime === next.mime) {
+      return;
+    }
+    await assets
+      .update(next.id, (draft) => {
+        overwrite(draft, next);
+      })
+      .when("settled");
   }
 
   async function appendEventRows(all: EventRow[]): Promise<void> {

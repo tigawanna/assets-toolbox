@@ -18,10 +18,11 @@ import {
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { flushSync } from "react-dom";
 
-import { exportSnapshotSlices, snapshotsZipBytes } from "@/canvas/export-slices";
-import { bytesDataUrl, downloadBlob } from "@/lib/zip";
+import { usePanelOpen } from "@/lib/panel-state";
+import { exportSnapshotSlices, saveSnapshotSlices } from "@/canvas/export-slices";
 import { CanvasHost } from "@/canvas/canvas-host";
 import type { StudioFlush } from "@/ui/capabilities";
+import type { StudioMutations } from "@/ui/mutations";
 import { useStudioCapabilities } from "@/ui/capabilities";
 import { StudioPortalProvider } from "@/ui/portal";
 import { StudioSlicePreview, type StudioPreviewItem } from "@/ui/slice-preview";
@@ -52,7 +53,8 @@ import {
   setBandSpan,
   sliceSelectionId,
 } from "@/lib/bands";
-import { listPresets } from "@/lib/presets";
+import { findPreset, listPresets } from "@/lib/presets";
+import type { CloneFormat } from "@/lib/store-rules";
 import {
   boardCollections,
   collectionAsBoard,
@@ -63,7 +65,7 @@ import {
   removeSceneCollection,
   selectionCollection,
 } from "@/lib/scenes";
-import { fileSlug } from "@/lib/store-rules";
+import { studioRef } from "@/lib/refs";
 import {
   DEFAULT_BOARD_ID,
   MAX_SLICES,
@@ -72,6 +74,8 @@ import {
   moveLayer,
   writeBoardFill,
   type ShapeKind,
+  type AssetRow,
+  type BoardRow,
   type StoreName,
   type StudioNode,
   type StudioSnapshot,
@@ -85,6 +89,15 @@ function busyLabel(busy: string): string {
   return "Working…";
 }
 
+/** The board on screen, for a host that lets an agent work on it. */
+export interface StudioLiveBoard {
+  projectId: string;
+  mutations: StudioMutations;
+  /** What the canvas shows right now. */
+  read(): { board: BoardRow; nodes: StudioNode[]; assets: AssetRow[] };
+  selection(): string | null;
+}
+
 export type StudioProps = {
   projectId: string;
   onReady?: (flush: StudioFlush | null) => void;
@@ -94,6 +107,8 @@ export type StudioProps = {
   reloadKey?: number;
   embedded?: boolean;
   portalContainer?: Element | null;
+  /** Called with the board once it is loaded and on screen, and with null when it leaves. */
+  onLive?: (board: StudioLiveBoard | null) => void;
 };
 
 export function Studio({
@@ -105,6 +120,7 @@ export function Studio({
   reloadKey,
   embedded = false,
   portalContainer,
+  onLive,
 }: StudioProps) {
   return (
     <StudioPortalProvider embedded={embedded} container={portalContainer}>
@@ -117,6 +133,7 @@ export function Studio({
           templatesPanel={templatesPanel}
           reloadKey={reloadKey}
           embedded={embedded}
+          onLive={onLive}
         />
       </HotkeysProvider>
     </StudioPortalProvider>
@@ -131,6 +148,7 @@ function StudioShell({
   templatesPanel,
   reloadKey,
   embedded,
+  onLive,
 }: {
   projectId: string;
   onReady?: (flush: StudioFlush | null) => void;
@@ -139,6 +157,7 @@ function StudioShell({
   templatesPanel?: ReactNode;
   reloadKey?: number;
   embedded: boolean;
+  onLive?: (board: StudioLiveBoard | null) => void;
 }) {
   const api = useStudioCapabilities();
   const { collections, mutations } = useStudioRuntime();
@@ -153,9 +172,10 @@ function StudioShell({
   );
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [error, setError] = useState("");
-  const [leftOpen, setLeftOpen] = useState(true);
-  const [rightOpen, setRightOpen] = useState(true);
+  const [leftOpen, setLeftOpen] = usePanelOpen("library-sidebar");
+  const [rightOpen, setRightOpen] = usePanelOpen("inspector-sidebar");
   const [reloading, setReloading] = useState(false);
+  const [loadAttempt, setLoadAttempt] = useState(0);
   const [nameDraft, setNameDraft] = useState("Untitled");
   const [stripDraft, setStripDraft] = useState("Scenes");
   const [busy, setBusy] = useState("");
@@ -165,6 +185,8 @@ function StudioShell({
   const [previewIndex, setPreviewIndex] = useState(0);
   const [hydratedProjectId, setHydratedProjectId] = useState<string | null>(null);
   const hydrated = hydratedProjectId === projectId;
+  const selectionRef = useRef(selectedId);
+  selectionRef.current = selectedId;
   const undoRef = useRef<() => void>(() => {});
   const disposalTicket = useRef(0);
   const undoing = useRef(false);
@@ -231,6 +253,14 @@ function StudioShell({
   const events = recentEvents.data ?? [];
   const total = eventTotal.data[0]?.total ?? 0;
   const playPresets = presets.filter((preset) => preset.store === "play");
+  // A strip made in a size that is no longer offered still shows its own size.
+  const activePreset = findPreset(activeCollection.store, activeCollection.presetId);
+  if (
+    activePreset?.store === "play" &&
+    !playPresets.some((preset) => preset.id === activePreset.id)
+  ) {
+    playPresets.push(activePreset);
+  }
   const appPresets = presets.filter((preset) => preset.store === "app-store");
 
   function isProjectCurrent(generation: number): boolean {
@@ -302,7 +332,7 @@ function StudioShell({
     return () => {
       cancelled = true;
     };
-  }, [mutations, projectId, reloadKey]);
+  }, [mutations, projectId, reloadKey, loadAttempt]);
 
   useEffect(() => {
     const unregister = api.lifecycle?.register(flush);
@@ -328,6 +358,21 @@ function StudioShell({
       reportError(cause, "Could not refresh", mutations.captureGeneration()),
     );
   }, [hydrated, mutations]);
+
+  useEffect(() => {
+    if (!hydrated || onLive === undefined) return;
+    onLive({
+      projectId,
+      mutations,
+      read: () => ({
+        board: collections.board.toArray[0] ?? defaultBoard(),
+        nodes: collections.nodes.toArray,
+        assets: collections.assets.toArray,
+      }),
+      selection: () => selectionRef.current,
+    });
+    return () => onLive(null);
+  }, [collections, hydrated, mutations, onLive, projectId]);
 
   useEffect(() => {
     if (!nameEditing.current && nameRevision.current === 0) setNameDraft(board.name);
@@ -380,6 +425,16 @@ function StudioShell({
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [selected, span]);
+
+  async function copyRef(targetId: string | null) {
+    const generation = mutations.captureGeneration();
+    const ref = studioRef(projectId, targetId, board, nodes);
+    try {
+      await (api.copyText?.(ref) ?? navigator.clipboard.writeText(ref));
+    } catch (cause: unknown) {
+      reportError(cause, "Could not copy the ID", generation);
+    }
+  }
 
   function save(work: () => Promise<StudioSnapshot | null>) {
     const generation = mutations.captureGeneration();
@@ -746,13 +801,17 @@ function StudioShell({
     }
   }
 
-  async function cloneCurrent(store?: StoreName, collectionId = activeCollection.id) {
+  async function cloneCurrent(
+    store?: StoreName,
+    collectionId = activeCollection.id,
+    format?: CloneFormat,
+  ) {
     const generation = mutations.captureGeneration();
     if (!isProjectCurrent(generation)) return;
     markBusy("clone");
     setError("");
     try {
-      const snapshot = await mutations.cloneCollection({ collectionId, store });
+      const snapshot = await mutations.cloneCollection({ collectionId, store, format });
       if (snapshot === null || !isProjectCurrent(generation)) return;
       const added = boardCollections(snapshot.board).at(-1);
       if (added !== undefined) setSelectedId(collectionSelectionId(added.id));
@@ -795,13 +854,7 @@ function StudioShell({
     markBusy("export");
     setError("");
     try {
-      const filename = `${fileSlug(board.name)}.zip`;
-      const archive = await snapshotsZipBytes([{ board, nodes, events, assets }]);
-      const path = api.export?.saveZip
-        ? await api.export.saveZip(filename, bytesDataUrl("application/zip", archive), projectId)
-        : null;
-      if (!path)
-        downloadBlob(new Blob([archive as BlobPart], { type: "application/zip" }), filename);
+      await saveSnapshotSlices({ board, nodes, events, assets }, projectId, api.export);
     } catch (cause: unknown) {
       reportError(cause, "Could not export", generation);
     } finally {
@@ -905,7 +958,21 @@ function StudioShell({
         className={`screenshot-studio-root grid ${embedded ? "h-full" : "h-screen"} place-items-center bg-background text-sm text-muted-foreground`}
         data-studio-theme={embedded ? "host" : "standalone"}
       >
-        {error === "" ? "Opening board…" : error}
+        {error === "" ? (
+          "Opening board…"
+        ) : (
+          <div role="alert" className="grid justify-items-center gap-3 px-6 text-center">
+            <p>This board could not be opened. {error}</p>
+            <div className="flex gap-2">
+              <Button variant="outline" size="sm" onClick={onHome}>
+                Go back
+              </Button>
+              <Button size="sm" onClick={() => setLoadAttempt((attempt) => attempt + 1)}>
+                Try again
+              </Button>
+            </div>
+          </div>
+        )}
       </div>
     );
   }
@@ -1062,6 +1129,7 @@ function StudioShell({
           disabled={busy !== ""}
           onDuplicate={() => void cloneCurrent()}
           onCloneStore={(store) => void cloneCurrent(store)}
+          onCloneFormat={(format) => void cloneCurrent(undefined, undefined, format)}
         />
         {onSaveTemplate ? (
           <div className="relative">
@@ -1255,6 +1323,7 @@ function StudioShell({
                 onDeleteSlice={() => void deleteSelectedSlice()}
                 onDuplicateCollection={(id) => void cloneCurrent(undefined, id)}
                 onRemoveCollection={(id) => void deleteCurrentStrip(id)}
+                onCopyRef={(id) => void copyRef(id)}
               />
               <DevicesPanel
                 onDevice={(model: DeviceModelId) =>
@@ -1324,7 +1393,9 @@ function StudioShell({
             onPatchNode={(id, patch, label) => void commitNode(id, patch, label)}
             onBringToFront={(id) => stackNode(id, "front")}
             onSendToBack={(id) => stackNode(id, "back")}
+            onCopyRef={(id) => void copyRef(id)}
             subscribeFitCamera={mutations.commands.subscribeFitCamera}
+            subscribeShowEdit={mutations.commands.subscribeShowEdit}
           />
         </main>
         {rightOpen ? (

@@ -16,20 +16,20 @@ Back to the [usage guide](./usage.md) and [README](../README.md).
 
 MCP is Streamable HTTP on the **same origin as the running studio** (`http://127.0.0.1:4320/mcp` by default). It does not open SQLite files itself — it talks to the live server, so it sees the same files as the UI and emits the same live-update events.
 
-| Tool                | What it does                                                                                         |
-| ------------------- | ---------------------------------------------------------------------------------------------------- |
-| `list_boards`       | Names, ids, store, slice counts                                                                      |
-| `get_open_board`    | The board currently open in the studio tab                                                           |
-| `get_board`         | Scene strips and layers for one `projectId` (no image bytes). Omit `projectId` to use the open board |
-| `create_board`      | New empty board                                                                                      |
-| `clone_collection`  | Duplicate a strip on that board; optional `store`: `app-store` or `play`                             |
-| `delete_collection` | Remove a strip (not the last one)                                                                    |
-| `apply_store_rules` | Resize / swap device family on a strip                                                               |
-| `add_device`        | Place a device on a slice                                                                            |
-| `add_text`          | Add a headline or subtext on a slice                                                                 |
-| `add_asset`         | Import a local image into the board library; returns `assetId`                                       |
-| `update_board`      | Rename a board/strip, or set slice count, store, preset, or solid background                         |
-| `patch_node`        | Edit a layer: text, screen asset, position, hidden, name                                             |
+| Tool                | What it does                                                                                                          |
+| ------------------- | --------------------------------------------------------------------------------------------------------------------- |
+| `list_boards`       | Names, ids, store, slice counts                                                                                       |
+| `get_open_board`    | The board currently open in the studio tab                                                                            |
+| `get_board`         | Scene strips and layers for one `projectId` (no image bytes). Omit `projectId` to use the open board                  |
+| `create_board`      | New empty board                                                                                                       |
+| `clone_collection`  | Duplicate a strip on that board; optional `store`: `app-store` or `play`; optional `format`: `tablet` or `chromebook` |
+| `delete_collection` | Remove a strip (not the last one)                                                                                     |
+| `apply_store_rules` | Resize / swap device family on a strip                                                                                |
+| `add_device`        | Place a device on a slice                                                                                             |
+| `add_text`          | Add a headline or subtext on a slice                                                                                  |
+| `add_asset`         | Import a local image into the board library; returns `assetId`                                                        |
+| `update_board`      | Rename a board/strip, or set slice count, store, preset, or solid background                                          |
+| `patch_node`        | Edit a layer: text, screen asset, position, hidden, name                                                              |
 
 Call `initialize` before `tools/list`. Mutating tools take `projectId` from `list_boards`; `clone_collection` / `delete_collection` also need `collectionId` from `get_board`.
 

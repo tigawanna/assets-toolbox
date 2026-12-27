@@ -1,6 +1,7 @@
 import {
   AudioWaveform,
   Frame,
+  GalleryHorizontalEnd,
   Monitor,
   Palette,
   Scan,
@@ -16,6 +17,7 @@ const icons: Record<PackageIconName, LucideIcon> = {
   shapes: Shapes,
   scan: Scan,
   swatchbook: Palette,
+  card: GalleryHorizontalEnd,
   device: Smartphone,
   frame: Frame,
   monitor: Monitor,
