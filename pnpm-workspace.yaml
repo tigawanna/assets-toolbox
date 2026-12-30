@@ -11,7 +11,7 @@ catalog:
   "@arethetypeswrong/cli": 0.18.5
   "@shadcn/lint": 0.2.5
   typescript: 7.0.2
-  vite-plus: 1.6.0
+  vite-plus: 1.12.0
   vite: npm:@voidzero-dev/vite-plus-core@1.6.0
 
 peerDependencyRules:
