@@ -228,6 +228,19 @@ export const installCommands = [
   "npx @tigawanna/cabra-sound studio",
 ];
 
+const installerRepo = "https://github.com/tigawanna/app-installer";
+const installerFiles = `${installerRepo}/releases/latest/download`;
+
+// App Installer: a small program that installs, updates and removes the desktop apps.
+export const installer = {
+  help: `${installerRepo}#open-it-the-first-time`,
+  downloads: [
+    { platform: "Windows", href: `${installerFiles}/app-installer-windows-amd64.exe` },
+    { platform: "macOS", href: `${installerFiles}/app-installer-darwin-universal.zip` },
+    { platform: "Linux", href: `${installerFiles}/app-installer-linux-amd64` },
+  ],
+};
+
 export const links = {
   github: repo,
   releases: `${repo}/releases`,

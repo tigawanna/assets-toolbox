@@ -4,6 +4,7 @@
     features,
     hero,
     installCommands,
+    installer,
     links,
     stats,
     steps,
@@ -209,6 +210,19 @@
           <li><span>Binary</span><span>15 MB · Linux · Windows · macOS</span></li>
           <li><span>Theme</span><span>Light · Dark · Black · System · Custom</span></li>
         </ul>
+        <h3 class="install-title">Download the installer</h3>
+        <p class="install-note">
+          A small app that installs, updates and removes assets-toolbox for you.
+          <a href={installer.help} target="_blank" rel="noreferrer">Opening it the first time</a>
+        </p>
+        <div class="installer-links">
+          {#each installer.downloads as download (download.platform)}
+            <a class="btn btn-outline" href={download.href}>
+              {download.platform} <span class="btn-arrow" aria-hidden="true">↓</span>
+            </a>
+          {/each}
+        </div>
+        <h3 class="install-title">Or run one command on Linux or macOS</h3>
         <div class="desktop-install footer-cmd">
           <code class="mono"
             ><span class="prompt" aria-hidden="true">$</span> {installCommands[0]}</code
