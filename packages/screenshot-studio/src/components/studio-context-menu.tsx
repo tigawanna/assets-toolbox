@@ -15,13 +15,13 @@ import { parseBandSelection, parseSliceSelection, spanLabel } from "@/lib/bands"
 import {
   boardCollections,
   collectionFill,
+  collectionFrame,
   findCollection,
   findCollectionForBand,
   parseCollectionSelection,
 } from "@/lib/scenes";
 import {
   DEFAULT_BOARD_ID,
-  MAX_SLICES,
   deviceAspectLocked,
   deviceLooksStretched,
   restoreDeviceAspect,
@@ -182,7 +182,7 @@ export function StudioContextItems({
   }
 
   if (span !== null) {
-    const canDuplicate = collection.sliceCount + span.count <= MAX_SLICES;
+    const canDuplicate = collection.sliceCount + span.count <= collectionFrame(collection).max;
     const canDelete = collection.sliceCount > 1 && span.count < collection.sliceCount;
     return (
       <>

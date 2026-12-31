@@ -28,7 +28,7 @@ func TestLivePromptsStartEitherWayOfWorking(t *testing.T) {
 func TestEveryLiveEditCanBeQuiet(t *testing.T) {
 	for _, tool := range liveTools() {
 		_, quiet := tool.InputSchema["properties"].(map[string]any)["quiet"]
-		edits := !strings.Contains("studio_look studio_picture studio_export studio_finish", tool.Name)
+		edits := !strings.Contains("studio_look studio_sizes studio_picture studio_export studio_finish", tool.Name)
 		if quiet != edits {
 			t.Errorf("%s: quiet = %v, want %v", tool.Name, quiet, edits)
 		}

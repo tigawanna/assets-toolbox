@@ -1,6 +1,6 @@
 import { deviceModel, type DeviceModelId } from "@/devices/catalog";
 import { normalizeBands, type SliceBand } from "@/lib/bands";
-import { findPreset, type PresetChoice, type StoreName } from "@/lib/presets";
+import { presetOrDefault, type PresetChoice, type StoreName } from "@/lib/presets";
 
 export type { StoreName };
 export type { SliceBand };
@@ -217,17 +217,10 @@ export function defaultBoard(name = "Untitled"): BoardRow {
 }
 
 export function boardSize(board: BoardRow): PresetChoice {
-  return (
-    findPreset(board.store, board.presetId) ?? {
-      store: board.store,
-      id: board.presetId,
-      label: board.presetId,
-      width: 1080,
-      height: 1920,
-    }
-  );
+  return presetOrDefault(board.store, board.presetId);
 }
 
+/** The most slices any store takes. A strip's own size can allow fewer. */
 export const MAX_SLICES = 10;
 
 function uid(prefix: string): string {

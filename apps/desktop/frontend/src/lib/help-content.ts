@@ -790,7 +790,7 @@ export const HELP_GUIDES: HelpGuide[] = [
     features: [
       "Boards and their layers are saved per project and persist between sessions.",
       "Whole boards can be saved as global templates and applied in any project.",
-      "Device presets cover phones, tablets, foldables and desktops from both stores.",
+      "Add strips has the exact sizes Google Play and the App Store take, from phone to desktop, and how many images each one allows.",
       "The asset drawer previews images with zoom and arrow-key navigation.",
       "Scroll moves the board up and down, Shift + scroll moves it sideways, and Ctrl + scroll zooms at the pointer.",
       "Store rules can be applied to keep slices within platform requirements.",
@@ -802,14 +802,14 @@ export const HELP_GUIDES: HelpGuide[] = [
           "A device frame on the board is the final output: its bounds are the image the store will show.",
         steps: [
           {
-            title: "Choose a scene size",
+            title: "Add strips for your store",
             detail:
-              "Pick phone, tall phone or tablet for the strip. This sets the size of every slice inside it.",
+              "Click Add strips, open Google Play or App Store, tick the sizes you need and press Enter. Each strip is already cut into slices of the exact size the store asks for.",
           },
           {
             title: "Add the scenes you need",
             detail:
-              "Use + to add a slice for each step of your story. A strip can contain several subsections, and each one exports as its own image.",
+              "Use + to add a slice for each step of your story, up to what the store takes. Each slice exports as its own image.",
           },
           {
             title: "Place your screenshots",
@@ -876,9 +876,9 @@ export const HELP_GUIDES: HelpGuide[] = [
             detail: "Ctrl Z steps back through changes; the History panel shows the full sequence.",
           },
           {
-            title: "Apply store rules before exporting",
+            title: "Check the slice count before exporting",
             detail:
-              "Use the App Store or Google Play presets to check the strip against each platform's requirements.",
+              "A strip with too few or too many images for its store says so next to the slice count. Use App Store or Google Play under Store rules to switch a strip to the other store.",
           },
         ],
       },
@@ -905,14 +905,22 @@ export const HELP_GUIDES: HelpGuide[] = [
       },
       {
         keys: ["Click"],
-        title: "Scene size",
-        detail: "Pick the device class for this strip: phone, tall phone or tablet.",
-        target: 'select[aria-label="Scene size"]',
+        title: "Add strips",
+        detail:
+          "Add an empty strip for each store size you tick, in the exact pixels the store takes.",
+        target: 'button[data-testid="add-strips"]',
+        tour: "Open a store, tick the sizes you need, and get a ready-cut strip for each.",
+      },
+      {
+        keys: ["Click"],
+        title: "Strip size",
+        detail: "See or change the store size of the selected strip.",
+        target: 'button[data-testid="strip-size"]',
       },
       {
         keys: ["+ / −"],
         title: "Add or remove slices",
-        detail: "Change how many scenes this strip contains.",
+        detail: "Change how many images this strip has, up to what the store takes.",
         target: 'button[title="Remove the last slice"]',
       },
       {

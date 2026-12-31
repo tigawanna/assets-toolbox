@@ -10,6 +10,28 @@ shows the released entries below, so an update can explain itself without openin
 
 ## [Unreleased]
 
+### Added
+
+- **Store sizes in Screenshot Studio.** **Add strips** lists the sizes each store takes. Open Google Play or
+  App Store, tick what you need or select all, and press Enter: you get one empty strip per size, already cut into
+  slices with the exact pixels. Google Play covers phone, tablet, desktop, foldable, feature graphic, XR, Wear OS, TV
+  and car. App Store covers iPhone, iPad and Mac.
+- **Strips know how many images the store takes.** You cannot add more slices than that, and a strip with too
+  few or too many says so in the toolbar and the inspector.
+- **Ask for a missing store or size** with the link in the same menu. It opens a GitHub issue to fill in.
+- **Agents can use the store sizes.** `studio_sizes` lists them and `studio_add_strip` adds a strip in one of them.
+
+### Changed
+
+- Exported screenshots start with the store and device they are for, such as
+  `android-play-store-phone-my-app-01.png` or `ios-app-store-tablet-my-app-01.png`.
+- The size of a strip is picked from the same menu, one store at a time, instead of one long list.
+- Cloning a Chromebook strip for Apple now makes a Mac strip instead of a landscape iPhone one.
+
+### Fixed
+
+- A board opens centred in Screenshot Studio, also in a narrow window, and Recenter fits boards with many strips.
+
 ## [0.3.0] - 2026-12-27
 
 Design together with your agent. It works on the board you have open, one visible change at a time,

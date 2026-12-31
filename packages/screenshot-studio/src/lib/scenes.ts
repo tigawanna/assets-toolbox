@@ -1,4 +1,4 @@
-import { findPreset, type PresetChoice, type StoreName } from "@/lib/presets";
+import { presetOrDefault, type PresetChoice, type StoreName } from "@/lib/presets";
 import {
   parseBoardFill,
   writeBoardFill,
@@ -122,15 +122,7 @@ export function mirrorBoard(board: BoardRow): BoardRow {
 }
 
 export function collectionFrame(collection: SceneCollection): PresetChoice {
-  return (
-    findPreset(collection.store, collection.presetId) ?? {
-      store: collection.store,
-      id: collection.presetId,
-      label: collection.presetId,
-      width: 1080,
-      height: 1920,
-    }
-  );
+  return presetOrDefault(collection.store, collection.presetId);
 }
 
 export function collectionFill(collection: SceneCollection): BoardFill {
@@ -287,7 +279,8 @@ export interface Camera {
   pan: { x: number; y: number };
 }
 
-const MIN_ZOOM = 0.08;
+/** Small enough to see a strip for every device of two stores at once. */
+const MIN_ZOOM = 0.02;
 const MAX_ZOOM = 2.5;
 
 export function fitCamera(

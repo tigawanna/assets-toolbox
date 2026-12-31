@@ -33,6 +33,7 @@ export { StudioRuntimeProvider, useStudioRuntime, type StudioRuntimeValue } from
 
 export type {
   AddAssetInput,
+  AddCollectionsInput,
   AddDeviceInput,
   AddDevicePairInput,
   AddLineInput,

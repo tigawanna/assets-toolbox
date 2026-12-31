@@ -43,6 +43,7 @@ const (
 - Decide first how the user wants to work. If they want to watch, are refining a design with you, or did not say: work live, which is the default. The board opens and every edit is animated. If they only want finished files, or say they are busy or away: pass quiet: true on every edit. The board is not opened or animated, and it is faster. Do not ask which one; follow what they say, and switch when they do.
 - This is shared work. The user may step in at any moment and move, rewrite or delete things. Keep what they did and continue from there.
 - Start with studio_look. It returns the open board, what the user has selected ("this one"), and a ref for each strip and layer.
+- For store screenshots, call studio_sizes first and add one strip per size with studio_add_strip, so every image already has the pixels the store asks for. A strip's "problem" says when the store would turn it down.
 - Work in small steps, in the order a designer would. Use studio_group for changes that belong together, such as one slide: they still play one by one, and the user can undo them at once. Never rebuild the board with studio.put_board, which replaces everything at once and hides your work.
 - Users paste refs such as screenshot-studio/p_123/layer/text-1. Pass them as they are.
 - Every layer and strip has a version. Send back the one you last saw when you change or delete it. If the user changed it since, the edit is refused and you get its current state: respect what they did.
@@ -142,12 +143,20 @@ func liveTools() []liveTool {
 				"projectId": project(), "refs": arrayProp(),
 				"version": described(strProp(), "orderVersion from studio_look"),
 			}, "refs")},
+		{"studio_add_strip", "Add an empty strip in the exact size a store asks for. Its slices are the images to upload, so fill them edge to edge. On a board nobody has used yet it replaces the starting strip.",
+			objectSchema(map[string]any{
+				"projectId": project(),
+				"store":     choiceProp("Listing the strip is for", "play", "app-store"),
+				"size":      described(strProp(), "Size id from studio_sizes, for example phone-portrait or iphone-6-9"),
+				"slices":    countProp("Number of slices. Leave out for the usual number", 1, 10),
+				"name":      described(strProp(), "Leave out to name it after its size"),
+			}, "store", "size")},
 		{"studio_edit_strip", "Change a strip: name, slices, size, position or background. With slice, the background covers that slice only.",
 			objectSchema(map[string]any{
 				"projectId": project(), "strip": strip("Strip ref or id. Leave out for the selected or first strip"),
 				"version": version(), "name": strProp(), "slices": countProp("Number of slices", 1, 10),
 				"store": choiceProp("Listing the strip is for", "play", "app-store"),
-				"size":  described(strProp(), "Frame size id, for example phone-portrait or iphone-6-9"),
+				"size":  described(strProp(), "Size id from studio_sizes, for example phone-portrait or iphone-6-9"),
 				"x":     numProp("Position on the board"), "y": numProp("Position on the board"),
 				"background":      described(strProp(), "#rrggbb"),
 				"backgroundImage": described(strProp(), "Image id"),
@@ -184,6 +193,8 @@ func liveTools() []liveTool {
 		}
 	}
 	return append(tools,
+		liveTool{"studio_sizes", "List the sizes each store takes: exact pixels, and the fewest and most images. Read it before planning screenshots for a store.",
+			objectSchema(map[string]any{})},
 		liveTool{"studio_picture", "See what slices look like, drawn as they will export. Pass a layer ref for its slices, a slice number, or neither for the whole strip.",
 			objectSchema(map[string]any{
 				"projectId": project(), "ref": described(strProp(), "Layer, slice or strip ref"),

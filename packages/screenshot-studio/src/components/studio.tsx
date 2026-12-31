@@ -3,6 +3,7 @@ import { HotkeysProvider, useHotkeys, useFormatForDisplay } from "@tanstack/reac
 import { useLiveQuery } from "@tanstack/react-db";
 import {
   BookmarkPlus,
+  CircleAlert,
   Download,
   Eye,
   Library,
@@ -28,6 +29,7 @@ import { StudioPortalProvider } from "@/ui/portal";
 import { StudioSlicePreview, type StudioPreviewItem } from "@/ui/slice-preview";
 import { useStudioRuntime } from "@/ui/provider";
 import { ScreenshotStudioIcon } from "@/components/brand-icon";
+import { AddStripsMenu, StripSizeMenu } from "@/components/store-presets-menu";
 import { BoardCloneMenu } from "@/components/board-clone-menu";
 import { StudioSheet } from "@/components/studio-sheet";
 import { SettingsDrawer } from "@/components/settings-drawer";
@@ -53,8 +55,9 @@ import {
   setBandSpan,
   sliceSelectionId,
 } from "@/lib/bands";
-import { findPreset, listPresets } from "@/lib/presets";
+import { countLabel, presetOrDefault } from "@/lib/presets";
 import type { CloneFormat } from "@/lib/store-rules";
+import { stripProblem, type NewStrip } from "@/lib/strips";
 import {
   boardCollections,
   collectionAsBoard,
@@ -68,7 +71,6 @@ import {
 import { studioRef } from "@/lib/refs";
 import {
   DEFAULT_BOARD_ID,
-  MAX_SLICES,
   defaultBoard,
   layerOrder,
   moveLayer,
@@ -83,6 +85,7 @@ import {
 
 function busyLabel(busy: string): string {
   if (busy === "delete-strip") return "Deleting strip…";
+  if (busy === "add-strips") return "Adding strips…";
   if (busy === "clone") return "Duplicating strip…";
   if (busy === "export") return "Exporting…";
   if (busy === "preview") return "Rendering preview…";
@@ -203,7 +206,6 @@ function StudioShell({
   const rightHint = formatHotkey(embedded ? "]" : "Mod+L");
   const duplicateHint = formatHotkey("Mod+D");
   const undoHint = formatHotkey("Mod+Z");
-  const presets = listPresets();
   const board = boardQuery.data[0] ?? defaultBoard();
   const nodes = nodeQuery.data ?? [];
   const assets = assetQuery.data ?? [];
@@ -252,16 +254,8 @@ function StudioShell({
   if (selected?.type === "shape") assetActiveId = selected.imageId;
   const events = recentEvents.data ?? [];
   const total = eventTotal.data[0]?.total ?? 0;
-  const playPresets = presets.filter((preset) => preset.store === "play");
-  // A strip made in a size that is no longer offered still shows its own size.
-  const activePreset = findPreset(activeCollection.store, activeCollection.presetId);
-  if (
-    activePreset?.store === "play" &&
-    !playPresets.some((preset) => preset.id === activePreset.id)
-  ) {
-    playPresets.push(activePreset);
-  }
-  const appPresets = presets.filter((preset) => preset.store === "app-store");
+  const activePreset = presetOrDefault(activeCollection.store, activeCollection.presetId);
+  const activeProblem = stripProblem(activeCollection);
 
   function isProjectCurrent(generation: number): boolean {
     return mutations.isCurrent(generation);
@@ -273,6 +267,11 @@ function StudioShell({
   }
 
   const flush = mutations.flush;
+
+  function openUrl(url: string) {
+    if (api.openUrl === undefined) window.open(url, "_blank", "noopener,noreferrer");
+    else api.openUrl(url);
+  }
 
   useHotkeys([
     { hotkey: embedded ? "[" : "Mod+B", callback: () => setLeftOpen((open) => !open) },
@@ -708,7 +707,7 @@ function StudioShell({
   async function duplicateSelectedSlice() {
     const generation = mutations.captureGeneration();
     if (!isProjectCurrent(generation) || span === null) return;
-    if (activeCollection.sliceCount + span.count > MAX_SLICES) return;
+    if (activeCollection.sliceCount + span.count > activePreset.max) return;
     const copyStart = span.start + span.count;
     try {
       await mutations.cloneSlices({
@@ -798,6 +797,25 @@ function StudioShell({
       reportError(cause, "Could not reload", generation);
     } finally {
       if (isProjectCurrent(generation)) setReloading(false);
+    }
+  }
+
+  async function addStoreStrips(strips: NewStrip[]) {
+    const generation = mutations.captureGeneration();
+    if (!isProjectCurrent(generation)) return;
+    markBusy("add-strips");
+    setError("");
+    try {
+      const snapshot = await mutations.addCollections({ strips });
+      if (snapshot === null || !isProjectCurrent(generation)) return;
+      const first = boardCollections(snapshot.board).at(-strips.length);
+      if (first !== undefined) setSelectedId(collectionSelectionId(first.id));
+      // The canvas measures the board it last drew, so let it draw the new strips first.
+      window.setTimeout(() => mutations.commands.fitCamera(), 60);
+    } catch (cause: unknown) {
+      reportError(cause, "Could not add the strips", generation);
+    } finally {
+      if (isProjectCurrent(generation)) setBusy("");
     }
   }
 
@@ -1024,7 +1042,7 @@ function StudioShell({
               void commitBoardName(nameBaseline.current);
             }
           }}
-          className="h-7 w-28 min-w-0 border-transparent bg-transparent px-1.5 text-xs tracking-tight shadow-none hover:border-border focus-visible:border-ring"
+          className="h-7 w-28 min-w-20 border-transparent bg-transparent px-1.5 text-xs tracking-tight shadow-none hover:border-border focus-visible:border-ring"
         />
         <Input
           aria-label="Scene strip name"
@@ -1058,37 +1076,22 @@ function StudioShell({
               void commitStripName(stripBaseline.current);
             }
           }}
-          className="h-7 w-24 min-w-0 border-transparent bg-transparent px-1.5 text-xs tracking-tight shadow-none hover:border-border focus-visible:border-ring"
+          className="h-7 w-24 min-w-20 border-transparent bg-transparent px-1.5 text-xs tracking-tight shadow-none hover:border-border focus-visible:border-ring"
         />
-        <select
-          aria-label="Scene size"
-          className="h-7 w-32 min-w-0 rounded-md border border-border bg-popover px-1.5 text-xs"
-          value={`${activeCollection.store}:${activeCollection.presetId}`}
-          onChange={(event) => {
-            const raw = event.target.value;
-            const sep = raw.indexOf(":");
-            const store = raw.slice(0, sep) as "play" | "app-store";
-            const presetId = raw.slice(sep + 1);
+        <AddStripsMenu
+          disabled={busy !== ""}
+          onAdd={(strips) => void addStoreStrips(strips)}
+          onOpenUrl={openUrl}
+        />
+        <StripSizeMenu
+          current={activePreset}
+          onPick={({ store, id }) =>
             save(() =>
-              mutations.patchBoard({ collectionId: activeCollection.id, store, presetId }),
-            );
-          }}
-        >
-          <optgroup label="Google Play">
-            {playPresets.map((preset) => (
-              <option key={`play:${preset.id}`} value={`play:${preset.id}`}>
-                {embedded ? preset.label : `${preset.label} · ${preset.width}×${preset.height}`}
-              </option>
-            ))}
-          </optgroup>
-          <optgroup label="App Store">
-            {appPresets.map((preset) => (
-              <option key={`app-store:${preset.id}`} value={`app-store:${preset.id}`}>
-                {embedded ? preset.label : `${preset.label} · ${preset.width}×${preset.height}`}
-              </option>
-            ))}
-          </optgroup>
-        </select>
+              mutations.patchBoard({ collectionId: activeCollection.id, store, presetId: id }),
+            )
+          }
+          onOpenUrl={openUrl}
+        />
         <div className="flex shrink-0 items-center gap-0.5 text-xs">
           <Button
             variant="outline"
@@ -1107,17 +1110,31 @@ function StudioShell({
           >
             −
           </Button>
-          <span className="min-w-12 text-center text-xs text-muted-foreground">
-            {activeCollection.sliceCount} slices
+          <span
+            className={`flex min-w-12 items-center justify-center gap-1 text-xs tabular-nums ${activeProblem === null ? "text-muted-foreground" : "text-destructive"}`}
+            data-testid="slice-count"
+            title={activeProblem ?? `${activePreset.label}: ${countLabel(activePreset)}`}
+          >
+            {activeProblem === null ? null : (
+              <CircleAlert className="size-3" role="img" aria-label={activeProblem} />
+            )}
+            {activeCollection.sliceCount} of {activePreset.max}
           </span>
           <Button
             variant="outline"
             size="xs"
+            title={
+              activeCollection.sliceCount >= activePreset.max
+                ? `The store takes at most ${activePreset.max} here`
+                : "Add a slice"
+            }
+            aria-label="Add a slice"
+            disabled={activeCollection.sliceCount >= activePreset.max}
             onClick={() =>
               save(() =>
                 mutations.patchBoard({
                   collectionId: activeCollection.id,
-                  sliceCount: Math.min(MAX_SLICES, activeCollection.sliceCount + 1),
+                  sliceCount: activeCollection.sliceCount + 1,
                 }),
               )
             }

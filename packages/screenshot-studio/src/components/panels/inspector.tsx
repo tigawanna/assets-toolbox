@@ -36,9 +36,12 @@ import { Textarea } from "@/components/ui/textarea";
 import { DEVICE_GROUPS, DEVICE_MODELS, type DeviceModelId } from "@/devices/catalog";
 import { useCopyDraft } from "@/hooks/use-copy-draft";
 import { spanLabel } from "@/lib/bands";
+import { countLabel, sizeLabel } from "@/lib/presets";
+import { findCollection } from "@/lib/scenes";
 import { storeLabel } from "@/lib/store-rules";
+import { stripProblem } from "@/lib/strips";
 import {
-  MAX_SLICES,
+  boardSize,
   deviceAspectLocked,
   deviceLooksStretched,
   deviceRadii,
@@ -238,6 +241,8 @@ export function Inspector({
 }) {
   const copy = useCopyDraft(node, onPatch);
   const fill = parseBoardFill(board.background);
+  const size = boardSize(board);
+  const problem = stripProblem(findCollection(board));
   const showSpan = span !== null;
   const showBoard = !showSpan && (boardSelected || node === null);
   const showNode = !showSpan && !showBoard && node !== null;
@@ -267,7 +272,15 @@ export function Inspector({
                 {storeLabel(board.store)}
               </span>
               <span aria-hidden>·</span>
-              <span>{board.sliceCount} slices</span>
+              <span>{size.label}</span>
+              <span aria-hidden>·</span>
+              <span className="tabular-nums">{sizeLabel(size)}</span>
+            </p>
+            <p
+              className={`text-xs leading-relaxed ${problem === null ? "text-muted-foreground" : "text-destructive"}`}
+              data-testid="strip-check"
+            >
+              {problem ?? `Takes ${countLabel(size)}. This strip has ${board.sliceCount}.`}
             </p>
           </div>
         </CollapsibleSection>
@@ -314,7 +327,7 @@ export function Inspector({
                   icon={Copy}
                   hint={duplicateHint}
                   data-testid="duplicate-slice"
-                  disabled={board.sliceCount + span.count > MAX_SLICES}
+                  disabled={board.sliceCount + span.count > size.max}
                   title={`Duplicate (${duplicateHint})`}
                   onClick={onDuplicateSlice}
                 >

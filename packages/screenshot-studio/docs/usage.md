@@ -34,12 +34,14 @@ The published `screenshot-studio` binary spawns the prebuilt `.output/server/ind
 
 ## 2. Editor workflow
 
-1. **Create a board** from the landing list. Set size and slice count — these apply to the **active scene strip**, not the whole project.
+1. **Create a board** from the landing list. Then **Add strips**: open a store, tick the sizes you need, and press Enter. Each becomes an empty strip whose slices are the exact pixels that store asks for. The size and slice count in the header apply to the **active scene strip**, and the count stops at what the store takes.
 2. **Place devices and text.** Drop Play and App Store devices on the same strip if one layout serves both stores. **Phones · both stores** stacks a pair.
 3. **Clone per store.** Right-click a strip title bar for **Duplicate strip** or **Delete strip**. The header **Clone** can retarget Apple / Android, or copy the strip in Google Play's tablet or Chromebook size; the home **Clone** duplicates the whole board file. The last remaining strip cannot be deleted.
 4. **Arrange.** Drag the strip title bar to move a collection; ordinary drag moves devices and text. Scroll moves the board up and down, Shift + scroll moves it sideways, and Ctrl + scroll or a pinch zooms. **Recenter** (or `0`) fits every strip back into view after zooming/panning.
 5. **Style slices.** Click a numbered slice to give it its own fill. Rename the strip in the header or inspector.
-6. **Export.** **Export** saves every scene strip on the board as separate PNG files, one per slice.
+6. **Export.** **Export** saves every scene strip on the board as separate PNG files, one per slice. Names start with the store and device, such as `android-play-store-phone-my-app-01.png`.
+
+If a store or size is missing, the link at the bottom of the **Add strips** menu opens a GitHub issue to ask for it.
 
 ## 3. Where files live
 

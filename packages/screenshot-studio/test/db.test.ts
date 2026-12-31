@@ -9,6 +9,7 @@ import { closeStudio, openStudio } from "../src/server/connection";
 import { listEvents } from "../src/server/queries";
 import { events } from "../src/server/schema";
 import {
+  addCollections,
   addDevice,
   addDevicePair,
   applyBoardStore,
@@ -176,6 +177,25 @@ describe("studio event log", () => {
     expect(next.board.presetId).toBe("iphone-6-9");
     expect(next.nodes[0]?.type).toBe("device");
     if (next.nodes[0]?.type === "device") expect(next.nodes[0].model).toBe("iphone-island");
+  });
+
+  it("adds several store strips as one step that undo takes back", () => {
+    const path = databasePath();
+    addDevice("phone-punch", 0, path);
+    const next = addCollections(
+      [
+        { store: "play", presetId: "chromebook" },
+        { store: "app-store", presetId: "mac" },
+      ],
+      path,
+    );
+    expect(next.board.collections?.map((strip) => strip.presetId)).toEqual([
+      "phone-portrait",
+      "chromebook",
+      "mac",
+    ]);
+    expect(next.events.at(-1)?.label).toBe("Add 2 strips");
+    expect(undoLast(path).board.collections).toHaveLength(1);
   });
 
   it("clones a scene strip onto the same board", () => {

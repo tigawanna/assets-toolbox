@@ -3,6 +3,7 @@ import { createServerFn } from "@tanstack/react-start";
 
 import type { DeviceModelId } from "@/devices/catalog";
 import { DEVICE_MODEL_IDS } from "@/devices/catalog";
+import type { NewStrip } from "@/lib/strips";
 import type { BoardRow, EventKind, StoreName } from "@/lib/studio";
 import { readStudio } from "./queries";
 import {
@@ -14,6 +15,7 @@ import {
   addShape as addShapeFn,
   addText as addTextFn,
   applyBoardStore as applyBoardStoreFn,
+  addCollections as addCollectionsFn,
   cloneCollection as cloneCollectionFn,
   removeCollection as removeCollectionFn,
   duplicateNode as duplicateNodeFn,
@@ -103,6 +105,13 @@ export const applyStore = createServerFn({ method: "POST" })
   .handler(async ({ data }) =>
     applyBoardStoreFn(data.store, pathOf(data.projectId), data.collectionId),
   );
+
+export const addCollections = createServerFn({ method: "POST" })
+  .validator((data: { projectId?: string; strips: NewStrip[] }) => {
+    if (!Array.isArray(data.strips)) throw new Error("Pick at least one size");
+    return data;
+  })
+  .handler(async ({ data }) => addCollectionsFn(data.strips, pathOf(data.projectId)));
 
 export const cloneCollection = createServerFn({ method: "POST" })
   .validator(

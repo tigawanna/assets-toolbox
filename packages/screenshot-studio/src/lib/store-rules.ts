@@ -1,5 +1,5 @@
 import { DEVICE_PAIRS, deviceFamily, type DeviceModelId } from "@/devices/catalog";
-import { findPreset, type StoreName } from "@/lib/presets";
+import { findPreset, presetOrDefault, type StoreName } from "@/lib/presets";
 import {
   boardCollections,
   collectionAsBoard,
@@ -30,12 +30,6 @@ import {
   type StudioSnapshot,
 } from "@/lib/studio";
 
-/** Play listing caps at 8 phone screenshots. App Store allows 10. */
-export const STORE_SLICE_LIMIT: Record<StoreName, number> = {
-  play: 8,
-  "app-store": 10,
-};
-
 const PLAY_TO_APP: Record<string, string> = {
   "phone-portrait": "iphone-6-9",
   "phone-tall": "iphone-6-9",
@@ -47,7 +41,7 @@ const PLAY_TO_APP: Record<string, string> = {
   "foldable-square": "iphone-6-9",
   "foldable-wide": "iphone-6-9-landscape",
   "foldable-cover": "iphone-6-9",
-  chromebook: "iphone-6-9-landscape",
+  chromebook: "mac",
   wear: "iphone-6-9",
   tv: "iphone-6-9-landscape",
   "tv-banner": "iphone-6-9-landscape",
@@ -66,6 +60,7 @@ const APP_TO_PLAY: Record<string, string> = {
   "ipad-12-9": "tablet-9x16",
   "ipad-13-landscape": "tablet-16x9",
   "ipad-12-9-landscape": "tablet-16x9",
+  mac: "chromebook",
 };
 
 const DEFAULT_PRESET: Record<StoreName, string> = {
@@ -222,14 +217,8 @@ export function applyStoreRules(
 ): { board: BoardRow; nodes: StudioNode[] } {
   const from = boardSize(snapshot.board);
   const presetId = presetForStore(snapshot.board, store);
-  const to = findPreset(store, presetId) ?? {
-    store,
-    id: presetId,
-    label: presetId,
-    width: from.width,
-    height: from.height,
-  };
-  const sliceCount = Math.min(snapshot.board.sliceCount, STORE_SLICE_LIMIT[store]);
+  const to = presetOrDefault(store, presetId);
+  const sliceCount = Math.min(snapshot.board.sliceCount, to.max);
   const board: BoardRow = {
     ...snapshot.board,
     store,
@@ -325,10 +314,10 @@ export function applyFormatRules(
   const landscape = from.width > from.height;
   const tabletPreset = landscape ? "tablet-16x9" : "tablet-9x16";
   const presetId = format === "chromebook" ? "chromebook" : tabletPreset;
-  const sliceCount = Math.min(snapshot.board.sliceCount, STORE_SLICE_LIMIT.play);
+  const to = presetOrDefault("play", presetId);
+  const sliceCount = Math.min(snapshot.board.sliceCount, to.max);
   const board: BoardRow = { ...snapshot.board, store: "play", presetId, sliceCount };
   board.background = writeBoardFill(boardFillFor(board));
-  const to = boardSize(board);
   const model = (current: DeviceModelId): DeviceModelId => {
     if (format === "chromebook") return current === "browser" ? current : "laptop";
     return landscape ? "tablet" : "tablet-portrait";

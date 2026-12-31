@@ -11,7 +11,6 @@ import {
   createShapeNode,
   createTextNode,
   defaultBoard,
-  MAX_SLICES,
   nextStackZ,
   nodeZ,
   parseEventSnapshot,
@@ -24,6 +23,7 @@ import {
 } from "@/lib/studio";
 import type { DeviceModelId } from "@/devices/catalog";
 import { findPreset, type StoreName } from "@/lib/presets";
+import { addedLabel, addStrips, checkSliceCount, type NewStrip } from "@/lib/strips";
 import {
   applyStoreToCollection,
   cloneSceneCollection,
@@ -367,9 +367,7 @@ export function duplicateSlices(
     const { collection } = frameFor(board, collectionId);
     const srcStart = Math.max(0, Math.min(collection.sliceCount - 1, Math.floor(start)));
     const srcCount = Math.max(1, Math.min(Math.floor(count), collection.sliceCount - srcStart));
-    if (collection.sliceCount + srcCount > MAX_SLICES) {
-      throw new Error(`At most ${MAX_SLICES} slices`);
-    }
+    checkSliceCount(collection, collection.sliceCount + srcCount);
     const filled = writeCollectionFill(collection);
     const fill = boardFillFor({ ...board, ...filled });
     const preset = collectionFrame(collection);
@@ -497,6 +495,7 @@ export function updateBoard(
       if (findPreset(next.store, next.presetId) === undefined) {
         throw new Error(`Unknown preset ${next.store}/${next.presetId}`);
       }
+      checkSliceCount({ ...next, sliceCount: collection.sliceCount }, next.sliceCount);
       board = patchCollection(current, collection.id, next);
     } else {
       board = { ...current, ...rest };
@@ -676,6 +675,25 @@ export function applyBoardStore(
           `Apply ${storeLabel(store)} rules to ${collection.name}`,
           { id: next.board.id, x: 0, y: 0 },
           JSON.stringify({ store, collectionId: collection.id }),
+        ),
+      )
+      .run();
+  });
+}
+
+export function addCollections(strips: NewStrip[], path = defaultDatabasePath()): StudioSnapshot {
+  const database = openStudio(path);
+  return change(database, (tx) => {
+    const next = addStrips(currentBoard(tx), listNodes(tx), strips);
+    writeBoard(tx, next.board);
+    tx.insert(events)
+      .values(
+        eventFor(
+          latestSeq(tx) + 1,
+          "board",
+          addedLabel(next.added),
+          { id: next.board.id, x: 0, y: 0 },
+          JSON.stringify({ collectionIds: next.added.map((strip) => strip.id) }),
         ),
       )
       .run();

@@ -3,6 +3,7 @@ import type { StudioFlush, StudioHostApi } from "@tigawanna/screenshot-studio/ui
 import { copyText } from "../dev-error-report";
 import { completeDesktopFlush, onDesktopFlush, setDesktopModuleActive } from "../desktop";
 import { saveProjectExports } from "../exports";
+import { openExternal } from "../github";
 import { pickProjectFiles } from "../project-files";
 import { notify } from "../toast";
 import * as browser from "./browser-fns";
@@ -40,6 +41,7 @@ export function createDesktopStudioApi(): StudioHostApi {
     },
     stripsSlices: {
       applyStore: (input) => browser.applyStore({ data: input }),
+      addCollections: (input) => browser.addCollections({ data: input }),
       cloneCollection: (input) => browser.cloneCollection({ data: input }),
       removeCollection: (input) => browser.removeCollection({ data: input }),
       cloneSlices: (input) => browser.cloneSlices({ data: input }),
@@ -63,6 +65,7 @@ export function createDesktopStudioApi(): StudioHostApi {
       if (!(await copyText(text))) throw new Error("Could not copy the ID");
       notify({ title: "ID copied", detail: text });
     },
+    openUrl: openExternal,
     files: {
       pickImageFiles: () =>
         pickProjectFiles({

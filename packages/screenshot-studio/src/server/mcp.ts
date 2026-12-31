@@ -3,11 +3,13 @@ import { readFileSync } from "node:fs";
 import { extname, basename } from "node:path";
 
 import { DEVICE_MODEL_IDS, type DeviceModelId } from "@/devices/catalog";
+import { listPresets } from "@/lib/presets";
 import { boardCollections } from "@/lib/scenes";
 import { writeBoardFill, type StoreName } from "@/lib/studio";
 
 import {
   addAsset,
+  addCollections,
   addDevice,
   addText,
   applyBoardStore,
@@ -57,6 +59,28 @@ const TOOLS = [
     inputSchema: {
       type: "object",
       properties: { name: { type: "string" } },
+    },
+  },
+  {
+    name: "list_sizes",
+    description:
+      "Every store size a scene strip can have: store, presetId, exact pixels, and how many images the store takes.",
+    inputSchema: { type: "object", properties: {}, additionalProperties: false },
+  },
+  {
+    name: "add_collection",
+    description:
+      "Add an empty scene strip in the exact size a store asks for. Get store and presetId from list_sizes.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        projectId: { type: "string" },
+        store: { type: "string", enum: ["play", "app-store"] },
+        presetId: { type: "string" },
+        slices: { type: "number" },
+        name: { type: "string" },
+      },
+      required: ["projectId", "store", "presetId"],
     },
   },
   {
@@ -224,6 +248,7 @@ async function callTool(name: string, raw: unknown): Promise<unknown> {
     return createProject(nameValue);
   }
   if (name === "get_open_board") return describeOpenBoard();
+  if (name === "list_sizes") return listPresets();
   let projectId = typeof params.projectId === "string" ? params.projectId : "";
   if (projectId === "") {
     const open = describeOpenBoard();
@@ -241,6 +266,23 @@ async function callTool(name: string, raw: unknown): Promise<unknown> {
       eventCount: snapshot.events.length,
       assetCount: snapshot.assets.length,
     };
+  }
+  if (name === "add_collection") {
+    const store = asStore(params.store);
+    if (store === undefined) throw new Error("store must be play or app-store");
+    const snapshot = addCollections(
+      [
+        {
+          store,
+          presetId: typeof params.presetId === "string" ? params.presetId : "",
+          slices: typeof params.slices === "number" ? params.slices : undefined,
+          name: typeof params.name === "string" ? params.name : undefined,
+        },
+      ],
+      path,
+    );
+    const collections = boardCollections(snapshot.board);
+    return { id: projectId, collectionId: collections.at(-1)?.id, collections };
   }
   if (name === "clone_collection") {
     const collectionId = typeof params.collectionId === "string" ? params.collectionId : "";

@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button";
 import { StudioContextMenuContent, type StudioMenuActions } from "@/components/studio-context-menu";
 import { ContextMenu, ContextMenuTrigger } from "@/components/ui/context-menu";
 import { parseBandSelection, parseSliceSelection } from "@/lib/bands";
+import { sizeLabel } from "@/lib/presets";
 import { storeLabel } from "@/lib/store-rules";
 import {
   boardBounds,
@@ -104,6 +105,7 @@ export function StudioStage({
   const menuTriggerRef = useRef<HTMLSpanElement>(null);
   const transformerRef = useRef<Konva.Transformer>(null);
   const [size, setSize] = useState({ width: 900, height: 600 });
+  const [measured, setMeasured] = useState(false);
   const [camera, setCamera] = useState<Camera>({ zoom: 0.28, pan: { x: 40, y: 40 } });
   const { zoom, pan } = camera;
   const [fitted, setFitted] = useState(false);
@@ -144,6 +146,7 @@ export function StudioStage({
     });
     observer.observe(element);
     setSize({ width: element.clientWidth, height: element.clientHeight });
+    setMeasured(true);
     return () => observer.disconnect();
   }, []);
 
@@ -154,10 +157,10 @@ export function StudioStage({
   }
 
   useEffect(() => {
-    if (fitted || size.height < 80) return;
+    if (fitted || !measured || size.height < 80) return;
     applyFit();
     setFitted(true);
-  }, [fitted, size.height, size.width]);
+  }, [fitted, measured, size.height, size.width]);
 
   useEffect(() => subscribeFitCamera(() => applyFit()), [subscribeFitCamera]);
 
@@ -598,7 +601,10 @@ export function StudioStage({
                 <Text
                   x={100}
                   y={-COLLECTION_HANDLE + 28}
-                  text={`${collection.name} · ${storeLabel(collection.store)}`}
+                  width={Math.max(0, handleWidth - 120)}
+                  wrap="none"
+                  ellipsis
+                  text={`${collection.name} · ${storeLabel(collection.store)} · ${sizeLabel(size)}`}
                   fontSize={48}
                   fontStyle="bold"
                   fill="#d6ead0"

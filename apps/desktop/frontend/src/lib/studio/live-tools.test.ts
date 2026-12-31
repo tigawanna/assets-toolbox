@@ -199,6 +199,26 @@ describe("live studio tools", () => {
     });
   });
 
+  it("lists store sizes and adds a strip in one of them", async () => {
+    const { sizes } = (await runLiveStudioTool("studio_sizes", {})) as {
+      sizes: Record<string, unknown>[];
+    };
+    expect(sizes).toContainEqual(
+      expect.objectContaining({ store: "play", size: "chromebook", width: 1920, height: 1080 }),
+    );
+    await runLiveStudioTool("studio_add_layer", { kind: "headline" });
+    const made = await runLiveStudioTool("studio_add_strip", { store: "play", size: "chromebook" });
+    expect(made).toMatchObject({
+      strip: { name: "Desktop", slices: 4, maxSlices: 8, sliceWidth: 1920, sliceHeight: 1080 },
+    });
+    expect(boardCollections(live.read().board)).toHaveLength(2);
+    await live.mutations.undo();
+    expect(boardCollections(live.read().board)).toHaveLength(1);
+    await expect(
+      runLiveStudioTool("studio_add_strip", { store: "app-store", size: "chromebook" }),
+    ).rejects.toThrow("mac (2880 × 1800)");
+  });
+
   it("copies and deletes strips", async () => {
     const strip = boardCollections(live.read().board)[0]!.id;
     const copy = (await runLiveStudioTool("studio_copy_strip", { strip })) as {

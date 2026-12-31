@@ -5,7 +5,7 @@ import { Layer, Stage } from "react-konva";
 
 import { BoardContent } from "@/canvas/board-content";
 import { boardCollections, collectionAsBoard, nodesInCollection } from "@/lib/scenes";
-import { fileSlug } from "@/lib/store-rules";
+import { exportStem } from "@/lib/strips";
 import { assetUrl, boardFillFor, boardSize, type StudioSnapshot } from "@/lib/studio";
 import { encodeOpaquePng } from "@/lib/png";
 import { bytesDataUrl, dataUrlToBytes, downloadBlob, uniqueFileNames } from "@/lib/files";
@@ -163,7 +163,7 @@ function collectionSnapshots(snapshot: StudioSnapshot): StudioSnapshot[] {
     ...snapshot,
     board: {
       ...collectionAsBoard(snapshot.board, collection),
-      name: `${snapshot.board.name} · ${collection.name}`,
+      name: exportStem(snapshot.board.name, collection),
     },
     nodes: nodesInCollection(snapshot.nodes, collection.id, fallbackId),
   }));
@@ -302,14 +302,14 @@ function exportOneStrip(snapshot: StudioSnapshot): Promise<{ name: string; dataU
   const { width, height } = boardSize(snapshot.board);
   const { sliceCount } = snapshot.board;
   return drawOffscreen(snapshot, { x: 0, width, height, scale: 1 }, async (stage) => {
-    const slug = fileSlug(snapshot.board.name);
+    const stem = snapshot.board.name;
     const files: { name: string; dataUrl: string }[] = [];
     const pad = String(sliceCount).length;
     for (let index = 0; index < sliceCount; index += 1) {
       stage.x(-index * width);
       stage.draw();
       files.push({
-        name: `${slug}-${String(index + 1).padStart(Math.max(2, pad), "0")}.png`,
+        name: `${stem}-${String(index + 1).padStart(Math.max(2, pad), "0")}.png`,
         dataUrl: await sliceDataUrl(stage, width, height),
       });
     }
@@ -366,7 +366,7 @@ export async function exportSnapshotSlices(
   const wanted = boardCollections(snapshot.board).map(
     (item) => collectionId === undefined || item.id === collectionId,
   );
-  // Slice names already start with the board and strip name, so they can share one folder.
+  // Slice names already start with the store, size, board and strip, so they can share one folder.
   for (const [index, strip] of collectionSnapshots(snapshot).entries()) {
     if (wanted[index]) files.push(...(await exportOneStrip(strip)));
   }

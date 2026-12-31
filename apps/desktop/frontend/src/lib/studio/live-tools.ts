@@ -15,8 +15,10 @@ import {
   resizeDevice,
   retargetDevice,
   selectionCollection,
+  sizeLabel,
   setBandSpan,
   stackNodes,
+  stripProblem,
   studioRef,
   writeBoardFill,
   type AssetRow,
@@ -316,6 +318,10 @@ function describeStrip(live: StudioLiveBoard, strip: SceneCollection) {
     store: strip.store,
     size: strip.presetId,
     slices: strip.sliceCount,
+    minSlices: frame.min,
+    maxSlices: frame.max,
+    /** Why the store would turn the strip down, when it would. */
+    problem: stripProblem(strip) ?? undefined,
     sliceWidth: frame.width,
     sliceHeight: frame.height,
     background: fill.color,
@@ -526,6 +532,42 @@ function stripBackground(view: View, strip: SceneCollection, args: Args): string
   });
 }
 
+function checkSize(store: StoreName, size: string): void {
+  if (findPreset(store, size) !== undefined) return;
+  const sizes = listPresets().filter((preset) => preset.store === store);
+  const list = sizes.map((preset) => `${preset.id} (${sizeLabel(preset)})`).join(", ");
+  throw new Error(`Pass a size for that store: ${list}`);
+}
+
+/** The sizes stores take, so an agent plans its artwork in the right pixels from the start. */
+function listSizes() {
+  return {
+    sizes: listPresets().map((preset) => ({
+      store: preset.store,
+      size: preset.id,
+      name: preset.label,
+      width: preset.width,
+      height: preset.height,
+      minSlices: preset.min,
+      maxSlices: preset.max,
+      note: preset.hint,
+    })),
+  };
+}
+
+async function addStrip(live: Board, args: Args) {
+  const store = text(args, "store") as StoreName;
+  const presetId = text(args, "size")!;
+  checkSize(store, presetId);
+  const snapshot = await live.edits.addCollections({
+    strips: [{ store, presetId, slices: number(args, "slices"), name: text(args, "name") }],
+  });
+  const strip = snapshot === null ? undefined : boardCollections(snapshot.board).at(-1);
+  if (strip === undefined) throw new Error("The board closed before the strip was added");
+  await live.show({ id: collectionSelectionId(strip.id), label: "New strip" });
+  return changedStrip(live, strip.id);
+}
+
 async function editStrip(live: Board, args: Args) {
   const strip = findStrip(live, text(args, "strip"));
   checkStrip(live, strip, args);
@@ -536,10 +578,7 @@ async function editStrip(live: Board, args: Args) {
   if (slice !== undefined && slice > (slices ?? strip.sliceCount)) {
     throw new Error(`${strip.name} has ${slices ?? strip.sliceCount} slices`);
   }
-  if ((store || presetId) && !findPreset(store ?? strip.store, presetId ?? strip.presetId)) {
-    const sizes = listPresets().filter((preset) => preset.store === (store ?? strip.store));
-    throw new Error(`Pass a size for that store: ${sizes.map((preset) => preset.id).join(", ")}`);
-  }
+  if (store || presetId) checkSize(store ?? strip.store, presetId ?? strip.presetId);
   const change = {
     name: text(args, "name"),
     store,
@@ -663,6 +702,7 @@ const EDITS: Record<string, { step: string; run: (live: Board, args: Args) => Pr
     studio_delete_layer: { step: "Deleting a layer", run: deleteLayer },
     studio_duplicate_layer: { step: "Copying a layer", run: duplicateLayer },
     studio_order_layers: { step: "Restacking layers", run: orderLayers },
+    studio_add_strip: { step: "Adding a strip", run: addStrip },
     studio_edit_strip: { step: "Editing a strip", run: editStrip },
     studio_copy_strip: { step: "Copying a strip", run: copyStrip },
     studio_delete_strip: { step: "Deleting a strip", run: deleteStrip },
@@ -736,7 +776,14 @@ async function exportBoard(args: Args) {
   );
   const folder = await saveProjectExports(projectId, "studio", files, "Screenshots saved");
   if (folder === null) throw new Error("The files can only be saved from the desktop app");
-  return { folder, files: files.map((file) => file.name) };
+  const problems = boardCollections(live.read().board)
+    .filter((strip) => wanted === undefined || strip.id === findStrip(live, wanted).id)
+    .flatMap((strip) => stripProblem(strip) ?? []);
+  return {
+    folder,
+    files: files.map((file) => file.name),
+    ...(problems.length > 0 && { problems }),
+  };
 }
 
 interface Step {
@@ -846,6 +893,7 @@ async function run(tool: string, args: Args): Promise<unknown> {
     noteAgentStep("Looking at the board", false);
     return look(args);
   }
+  if (tool === "studio_sizes") return listSizes();
   if (tool === "studio_picture") {
     noteAgentStep("Checking how it looks", false);
     return takePicture(args);

@@ -3,6 +3,7 @@ import { createContext, useContext, type ReactNode } from "react";
 
 import type { ProjectSummary, StudioSettings } from "@/core/types";
 import type { DeviceModelId } from "@/devices/catalog";
+import type { NewStrip } from "@/lib/strips";
 import type { EventKind, ShapeKind, StoreName, StudioSnapshot } from "@/lib/studio";
 
 export type StudioFlush = () => Promise<boolean>;
@@ -135,6 +136,12 @@ export interface ApplyStoreInput {
   collectionId?: string;
 }
 
+export interface AddCollectionsInput {
+  projectId: string;
+  /** Added in this order, as one step in the history. */
+  strips: NewStrip[];
+}
+
 export interface CloneCollectionInput {
   projectId: string;
   collectionId: string;
@@ -206,6 +213,8 @@ export interface StudioHostApi {
   };
   stripsSlices: {
     applyStore(input: ApplyStoreInput): Promise<StudioSnapshot>;
+    /** Adds empty strips in store sizes. */
+    addCollections(input: AddCollectionsInput): Promise<StudioSnapshot>;
     cloneCollection(input: CloneCollectionInput): Promise<StudioSnapshot>;
     removeCollection(input: RemoveCollectionInput): Promise<StudioSnapshot>;
     cloneSlices(input: SliceRangeInput): Promise<StudioSnapshot>;
@@ -228,6 +237,8 @@ export interface StudioHostApi {
   };
   /** Copies text the host's way, and tells the user. Without it the browser clipboard is used. */
   copyText?(text: string): Promise<void>;
+  /** Opens a web page in the user's browser. Without it a new tab is used. */
+  openUrl?(url: string): void;
   /** Optional in-app browser for images in the project folder or standard picture folders. */
   files?: {
     pickImageFiles?(): Promise<File[] | null>;

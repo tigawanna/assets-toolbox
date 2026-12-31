@@ -22,6 +22,8 @@ MCP is Streamable HTTP on the **same origin as the running studio** (`http://127
 | `get_open_board`    | The board currently open in the studio tab                                                                            |
 | `get_board`         | Scene strips and layers for one `projectId` (no image bytes). Omit `projectId` to use the open board                  |
 | `create_board`      | New empty board                                                                                                       |
+| `list_sizes`        | Every store size: exact pixels and how many images the store takes                                                    |
+| `add_collection`    | Add an empty strip in one of those sizes                                                                              |
 | `clone_collection`  | Duplicate a strip on that board; optional `store`: `app-store` or `play`; optional `format`: `tablet` or `chromebook` |
 | `delete_collection` | Remove a strip (not the last one)                                                                                     |
 | `apply_store_rules` | Resize / swap device family on a strip                                                                                |

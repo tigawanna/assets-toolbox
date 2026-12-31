@@ -1,6 +1,7 @@
 import type { StudioCollections } from "@/ui/collections";
 import type {
   AddAssetInput,
+  AddCollectionsInput,
   AddDeviceInput,
   AddDevicePairInput,
   AddLineInput,
@@ -48,6 +49,7 @@ export type StudioEdits = Pick<
   | "addAsset"
   | "cloneSelectedNode"
   | "reorderStack"
+  | "addCollections"
   | "cloneCollection"
   | "removeCollection"
 >;
@@ -105,6 +107,9 @@ export interface StudioMutations {
     optimisticNodes?: StudioNode[],
   ): Promise<SnapshotResult<StudioSnapshot>>;
   applyStore(input: WithoutProject<ApplyStoreInput>): Promise<SnapshotResult<StudioSnapshot>>;
+  addCollections(
+    input: WithoutProject<AddCollectionsInput>,
+  ): Promise<SnapshotResult<StudioSnapshot>>;
   cloneCollection(
     input: WithoutProject<CloneCollectionInput>,
   ): Promise<SnapshotResult<StudioSnapshot>>;
@@ -426,6 +431,7 @@ export function createStudioMutations({
         () => api.nodesAssets.reorderStack(scoped(input)),
         optimisticNodes === undefined ? undefined : () => collections.replaceNodes(optimisticNodes),
       ),
+    addCollections: (input) => persist(() => api.stripsSlices.addCollections(scoped(input))),
     cloneCollection: (input) => persist(() => api.stripsSlices.cloneCollection(scoped(input))),
     removeCollection: (input, optimisticProjection) =>
       persistLive(

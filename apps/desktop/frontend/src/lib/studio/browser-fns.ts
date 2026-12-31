@@ -2,6 +2,12 @@ import type { DeviceModelId } from "@tigawanna/screenshot-studio/core";
 import { duplicateSliceRange, removeSliceRange } from "@tigawanna/screenshot-studio/core";
 import { findPreset, type StoreName } from "@tigawanna/screenshot-studio/core";
 import {
+  addedLabel,
+  addStrips,
+  checkSliceCount,
+  type NewStrip,
+} from "@tigawanna/screenshot-studio/core";
+import {
   boardCollections,
   collectionAsBoard,
   collectionFrame,
@@ -21,7 +27,6 @@ import {
   createTextNode,
   defaultBoard,
   eventGroup,
-  MAX_SLICES,
   nextStackZ,
   parseEventSnapshot,
   writeBoardFill,
@@ -829,6 +834,7 @@ export const patchBoard: Fn<
         if (findPreset(next.store, next.presetId) === undefined) {
           throw new Error(`Unknown preset ${next.store}/${next.presetId}`);
         }
+        checkSliceCount({ ...next, sliceCount: collection.sliceCount }, next.sliceCount);
         board = patchCollection(current, collection.id, next);
       } else {
         board = { ...current, ...rest };
@@ -938,9 +944,7 @@ export const cloneSlices: Fn<
         1,
         Math.min(Math.floor(data.count ?? 1), collection.sliceCount - srcStart),
       );
-      if (collection.sliceCount + srcCount > MAX_SLICES) {
-        throw new Error(`At most ${MAX_SLICES} slices`);
-      }
+      checkSliceCount(collection, collection.sliceCount + srcCount);
       const filled = writeCollectionFill(collection);
       const fill = boardFillFor({ ...board, ...filled });
       const preset = collectionFrame(collection);
@@ -1070,6 +1074,19 @@ export const applyStore: Fn<
       }
     },
   );
+
+export const addCollections: Fn<ProjectRef & { strips: NewStrip[] }, StudioSnapshot> = async ({
+  data,
+}) =>
+  commit(data, { kind: "board", label: "Add strips", node: { id: "", x: 0, y: 0 } }, (snapshot) => {
+    const next = addStrips(snapshot.board, snapshot.nodes, data.strips);
+    snapshot.board = next.board;
+    const last = snapshot.events.at(-1);
+    if (last) {
+      last.nodeId = next.board.id;
+      last.label = addedLabel(next.added);
+    }
+  });
 
 export const cloneCollection: Fn<
   ProjectRef & { collectionId: string; store?: StoreName; format?: CloneFormat },

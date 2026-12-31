@@ -47,6 +47,7 @@ export function createStandaloneStudioApi(): StudioHostApi {
     },
     stripsSlices: {
       applyStore: (input) => fns.applyStore({ data: input }),
+      addCollections: (input) => fns.addCollections({ data: input }),
       cloneCollection: (input) => fns.cloneCollection({ data: input }),
       removeCollection: (input) => fns.removeCollection({ data: input }),
       cloneSlices: (input) => fns.cloneSlices({ data: input }),
